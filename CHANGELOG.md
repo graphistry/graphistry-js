@@ -68,6 +68,12 @@ Combined changes from PRs #208, #210, and #211.
 
 * Fix DEVELOP.md documentation.
 
+## 5.1.8 - 2025-07-16
+
+### Fix
+
+* Fix DEVELOP.md documentation.
+
 ## 5.1.6 - 2025-07-09
 
 ### Fix
