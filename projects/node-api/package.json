@@ -14,7 +14,8 @@
     ".": {
       "import": "./dist/index.js",
       "require": "./dist/cjs/index.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",

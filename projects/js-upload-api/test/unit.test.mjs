@@ -160,6 +160,62 @@ test('a file given by id is not uploaded again', async () => {
     assert.ok(!requests.some(({ path }) => path.startsWith('api/v2/upload/files/')));
 });
 
+test('binary file data is sent as bytes, whatever its binary type', async () => {
+    const { fetch, requests } = mockFetch();
+    const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, fetch);
+    const bytes = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]);
+    const samples = {
+        ArrayBuffer: bytes.buffer.slice(0),
+        DataView: new DataView(bytes.buffer.slice(0)),
+        Int32Array: new Int32Array(bytes.buffer.slice(0))
+    };
+    for (const [kind, data] of Object.entries(samples)) {
+        await new EdgeFile(data, 'arrow').upload(client);
+        const { body } = requests.filter(({ path }) => path.startsWith('api/v2/upload/files/')).pop().init;
+        assert.notStrictEqual(typeof body, 'string', `${kind} was sent as ${JSON.stringify(body)}`);
+        assert.strictEqual(body.byteLength, 8, kind);
+        assert.strictEqual(data.agent_name, undefined, `${kind} got metadata written onto it`);
+    }
+});
+
+test('File.upload fails when the server did not store the data', async () => {
+    const { fetch } = mockFetch({ 'api/v2/upload/files/': () => [200, { is_uploaded: false, is_valid: true }] });
+    const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, fetch);
+    await assert.rejects(new EdgeFile({ s: ['a'], d: ['b'] }).upload(client), /upload response/);
+});
+
+test('File.upload on a file given by id resolves without uploading', async () => {
+    const { fetch, requests } = mockFetch();
+    const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, fetch);
+    const file = await new EdgeFile('existing-file-id').upload(client);
+    assert.strictEqual(file.fileID, 'existing-file-id');
+    assert.ok(!requests.some(({ path }) => path.startsWith('api/v2/files/') || path.startsWith('api/v2/upload/files/')));
+});
+
+test('datasetURL encodes the URL options', async () => {
+    const { fetch } = mockFetch();
+    const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, fetch);
+    const dataset = new Dataset({}, new EdgeFile('existing-file-id'), [], { bg: '#fff', title: 'a&b c', play: 0 });
+    await dataset.upload(client);
+    const url = new URL(dataset.datasetURL);
+    assert.strictEqual(url.searchParams.get('dataset'), 'dataset-1');
+    assert.strictEqual(url.searchParams.get('bg'), '#fff');
+    assert.strictEqual(url.searchParams.get('title'), 'a&b c');
+    assert.strictEqual(url.searchParams.get('play'), '0');
+    assert.strictEqual(url.hash, '');
+});
+
+test('checkStale is false for the same settings and true when one changes', async () => {
+    const { fetch } = mockFetch();
+    const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, fetch);
+    assert.strictEqual(client.checkStale('user', PASSWORD, 'https', 'graphistry.test'), false);
+    assert.strictEqual(client.checkStale('user', PASSWORD, 'https', 'graphistry.test', 'https://graphistry.test'), false);
+    assert.strictEqual(client.checkStale('user', 'other', 'https', 'graphistry.test'), true);
+    assert.strictEqual(client.checkStale('user', PASSWORD, 'https', 'graphistry.test', 'https://public.example'), true);
+    const pkey = new ClientPKey('pkey-id', PKEY_SECRET, '', 'https', 'graphistry.test', undefined, fetch);
+    assert.strictEqual(pkey.checkStale('pkey-id', PKEY_SECRET, 'https', 'graphistry.test'), false);
+});
+
 let failed = 0;
 for (const { name, fn } of tests) {
     try {

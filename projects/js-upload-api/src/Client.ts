@@ -130,8 +130,8 @@ export class Client extends AbstractClient {
         if (this.host !== host) {
             return true;
         }
-        // clientProtocolHostname changed
-        if (this.clientProtocolHostname !== clientProtocolHostname) {
+        // clientProtocolHostname changed (unset means the constructor default, protocol://host)
+        if (this.clientProtocolHostname !== (clientProtocolHostname || `${protocol}://${host}`)) {
             return true;
         }
         return false;

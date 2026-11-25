@@ -220,10 +220,10 @@ export class Dataset {
         if (!this._usedClientProtocolHostname) {
             throw new Error('No client protocol hostname yet');
         }
-        const xtra = Object.keys(this.urlOpts).length 
-            ? `&${Object.keys(this.urlOpts).map(k => `${k}=${this.urlOpts[k]}`).join('&')}`
+        const xtra = Object.keys(this.urlOpts).length
+            ? `&${Object.keys(this.urlOpts).map(k => `${encodeURIComponent(k)}=${encodeURIComponent(String(this.urlOpts[k]))}`).join('&')}`
             : '';
-        return `${this._usedClientProtocolHostname}/graph/graph.html?dataset=${this._datasetID}${xtra}`;
+        return `${this._usedClientProtocolHostname}/graph/graph.html?dataset=${encodeURIComponent(this._datasetID)}${xtra}`;
     }
     
     ////////////////////////////////////////////////////////////////////////////////

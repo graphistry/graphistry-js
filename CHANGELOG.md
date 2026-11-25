@@ -16,6 +16,11 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 * **js-upload-api**: A request rejected with HTTP 401 logs in again once with the stored credentials and is retried, so long-running clients survive token expiry.
 * **js-upload-api**: A non-JSON response (proxy error page) is reported with its HTTP status instead of a JSON `SyntaxError`, and a rejected login throws `Error('Auth token failure')` with the server response on `error.response` instead of `[object Object]`.
 * **js-upload-api**: `Dataset.upload` fails when a file upload or validation fails, instead of creating a dataset from it.
+* **js-upload-api**: Binary file data given as an `ArrayBuffer` or `DataView` is uploaded as bytes; it was sent as JSON and arrived as `{"agent_name": ...}` instead of the data. Metadata is no longer written onto any binary data.
+* **js-upload-api**: `File.upload` fails when the server did not store the data (it checked the creation flag), and works on a file given by an existing id instead of always throwing.
+* **js-upload-api**: `Dataset.datasetURL` encodes the URL options and the dataset id.
+* **js-upload-api**: `checkStale` returns false for unchanged settings when the public hostname is left at its default; it always returned true.
+* **node-api**: The package exports `./package.json`, so the reported agent version is the real version instead of `unknown` for CommonJS consumers.
 * **client-api**: A page with several embedded graphs keeps each graph bound to its own visualization. Each graph accepts the `init` handshake, selection, label and play messages only from its own iframe (the message `source`); before, an earlier graph adopted the next graph's workbook, so its commands and callbacks reached the wrong graph.
 * **client-api**: After the handshake, messages to the visualization (acknowledgement, Falcor requests, subscriptions) are sent to the iframe's origin, learned from its `init`, instead of to any origin, and Falcor replies from other origins are ignored.
 * **client-api**: A repeated `init` from the same page (sent on boot and again for each `ready`) keeps the current state instead of building a new model and data source each time; a reload into another session replaces the state and releases the old data source. Each iframe `load` now sends `ready` again.

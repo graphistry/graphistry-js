@@ -136,8 +136,8 @@ export abstract class AbstractClient {
             method: 'POST',
             headers,
             body:
-                //TypedArray
-                ArrayBuffer.isView(data) && !(data instanceof DataView) ? data
+                // binary data (ArrayBuffer, typed array, DataView) is sent as is; anything else as JSON
+                data instanceof ArrayBuffer || ArrayBuffer.isView(data) ? data
                 : JSON.stringify(data),
         })
         return response;
