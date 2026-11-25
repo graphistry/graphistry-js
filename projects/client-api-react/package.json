@@ -57,6 +57,7 @@
     "build:docs": "rimraf docs && jsdoc -c jsdoc-conf.json -R ./README.md -d docs",
     "prebuild:docs": "rimraf docs",
     "lint": "eslint src",
+    "test:unit": "esbuild test/embed.test.mjs --bundle --platform=node --format=esm --outfile=build/embed.test.mjs && node build/embed.test.mjs",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build --disable-telemetry -o docs-build -s ./assets"
   },

@@ -1,0 +1,67 @@
+// Unit tests for the <Graphistry> embed URL and panel toggle helpers. Run with `npm run test:unit`
+// (bundles with esbuild, then runs in plain Node with assert; no test framework).
+import assert from 'assert';
+import { graphURL, panelToggle } from '../src/embed.js';
+
+const tests = [];
+const test = (name, fn) => tests.push({ name, fn });
+
+const base = {
+    graphistryHost: 'https://hub.example', play: 5, showInfo: true, showMenu: false,
+    showSplashScreen: false, dataset: 'my dataset'
+};
+
+test('plain values give the same URL as before, so iframe keys and sessions do not change', () => {
+    const props = { ...base, type: 'arrow', controls: 'abc', session: 's1', workbook: 'w1', queryParamExtra: { bg: '#fff' } };
+    // the URL the component built before the values were encoded
+    const before = `${props.graphistryHost}/graph/graph.html?play=5000&info=true&menu=false&splashAfter=false`
+        + `&dataset=${encodeURIComponent(props.dataset)}&type=arrow&controls=abc&session=s1&workbook=w1&bg=%23fff`;
+    assert.strictEqual(graphURL(props), before);
+});
+
+test('a value cannot add or override query parameters', () => {
+    const url = new URL(graphURL({ ...base, workbook: 'w1&session=other&cloneSession=x', controls: 'a#b', type: 'vgraph&play=0' }));
+    assert.deepStrictEqual(url.searchParams.getAll('session'), []);
+    assert.deepStrictEqual(url.searchParams.getAll('cloneSession'), []);
+    assert.deepStrictEqual(url.searchParams.getAll('play'), ['5000']);
+    assert.strictEqual(url.searchParams.get('workbook'), 'w1&session=other&cloneSession=x');
+    assert.strictEqual(url.searchParams.get('controls'), 'a#b');
+    assert.strictEqual(url.hash, '');
+});
+
+test('unset optional values are left out', () => {
+    const url = new URL(graphURL(base));
+    for (const key of ['type', 'controls', 'session', 'workbook']) {
+        assert.strictEqual(url.searchParams.has(key), false, key);
+    }
+});
+
+test('togglePanel opens a named panel and closes the open one when it becomes false or unset', () => {
+    const panels = ['filters', 'exclusions', 'scene', 'labels', 'layout'];
+    assert.deepStrictEqual(panelToggle(undefined, 'filters', panels), { panelName: 'filters', isEnabling: true });
+    assert.deepStrictEqual(panelToggle('filters', false, panels), { panelName: 'filters', isEnabling: false });
+    assert.deepStrictEqual(panelToggle('filters', 'false', panels), { panelName: 'filters', isEnabling: false });
+    assert.deepStrictEqual(panelToggle('filters', undefined, panels), { panelName: 'filters', isEnabling: false });
+    assert.strictEqual(panelToggle(undefined, false, panels), null);
+    assert.strictEqual(panelToggle('filters', 'filters', panels), null);
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+        assert.strictEqual(panelToggle(undefined, 'nope', panels), null);
+    } finally {
+        console.warn = warn;
+    }
+});
+
+let failed = 0;
+for (const { name, fn } of tests) {
+    try {
+        await fn();
+        console.log(`ok - ${name}`);
+    } catch (e) {
+        failed++;
+        console.log(`not ok - ${name}\n  ${(e && e.stack) || e}`);
+    }
+}
+console.log(`# pass ${tests.length - failed}\n# fail ${failed}`);
+process.exitCode = failed ? 1 : 0;

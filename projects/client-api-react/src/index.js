@@ -9,6 +9,7 @@ import * as gAPI from '@graphistry/client-api';
 import { ajax, catchError, first, forkJoin, map, of, switchMap, tap } from '@graphistry/client-api';  // avoid explicit rxjs dep
 import { bg } from './bg';
 import { bindings, panelNames, calls } from './bindings.js';
+import { graphURL, panelToggle } from './embed.js';
 import { Client as ClientBase, ClientPKey as ClientPKeyBase, selectionUpdates, subscribeLabels, playUpdates } from '@graphistry/client-api';
 
 export const Client = ClientBase;
@@ -267,22 +268,10 @@ function propsToCommands({ g, props, prevState, axesMap, tolerateLoadErrors }) {
         commands['axes'] = of(g).pipe(encodeAxis(props.axes));
     }
 
-    const enabledPanels = [];
-    const disabledPanels = [];
-    if (prevState.togglePanel !== props.togglePanel) {
-        if (props.togglePanel !== undefined && props.togglePanel !== false && props.togglePanel !== 'false') {
-            if (panelNames.indexOf(props.togglePanel) !== -1) {
-                enabledPanels.push(props.togglePanel);
-            } else {
-                console.warn('Unknown togglePanel', { togglePane: props.togglePanel });
-            }
-        } else {
-            disabledPanels.push(props.togglePanel);
-        }
-    }
-    if (enabledPanels.length || disabledPanels.length) {
-        const isEnabling = !!enabledPanels.length;
-        const panelName = isEnabling ? enabledPanels[0] : disabledPanels[0];
+    // false or unset closes the panel that was open (it used to throw on the false value)
+    const toggle = panelToggle(prevState.togglePanel, props.togglePanel, panelNames);
+    if (toggle) {
+        const { panelName, isEnabling } = toggle;
         const propName = panelNameToPropName(panelName);
         commands[propName] =
             of(g).pipe(
@@ -294,7 +283,7 @@ function propsToCommands({ g, props, prevState, axesMap, tolerateLoadErrors }) {
                     payload: { g, panelName, propName, props, tolerateLoadErrors }
                 }));
     }
-    console.debug('togglePanel', { togglePanel: props.togglePanel, enabledPanels, disabledPanels, commands });
+    console.debug('togglePanel', { togglePanel: props.togglePanel, toggle, commands });
 
 
     /*
@@ -380,15 +369,15 @@ function generateIframeRef({
                         (g) => of(g).pipe(
                             tap((g) => {
                                 console.debug('new graphistryJS2', g);
+                                // client-api emits again only for a new page state (a reload into another
+                                // session) and releases the previous one, so g follows every emission
+                                setG(g);
                                 if (!loaded) {
                                     console.debug('iframe loader taking over', g)
                                     loaded = true;
-                                    setG(g);
                                     setLoading(false);
                                     setLoadingMessage('');
                                     setFirstRun(true);
-                                } else {
-                                    console.debug('iframe init not ready yet', g)
                                 }
                             }),
                             switchMap((g) => {
@@ -564,26 +553,10 @@ const Graphistry = forwardRef((props, ref) => {
         }
     }, [g, onPlayComplete])
 
-    const playNormalized = typeof play === 'boolean' ? play : (play | 0) * 1000;
-    const optionalParams = (type ? `&type=${type}` : ``) +
-        (controls ? `&controls=${controls}` : ``) +
-        (session ? `&session=${session}` : ``) +
-        (workbook ? `&workbook=${workbook}` : ``);
-
-    let extraParams = '';
-    if (props.queryParamExtra) {
-        for (const [key, value] of Object.entries(props.queryParamExtra)) {
-            extraParams += `&${encodeURIComponent(key)}=${encodeURIComponent(value)}`;
-        }
-    }
-
-    const url = `${graphistryHost || ''}/graph/graph.html${''
-        }?play=${playNormalized
-        }&info=${showInfo
-        }&menu=${showMenu
-        }&splashAfter=${showSplashScreen
-        }&dataset=${encodeURIComponent(dataset)
-        }${optionalParams}${extraParams}`;
+    const url = graphURL({
+        graphistryHost, play, showInfo, showMenu, showSplashScreen, dataset,
+        type, controls, session, workbook, queryParamExtra: props.queryParamExtra
+    });
 
     //Initial frame load and settings
     const iframeRef = generateIframeRef({

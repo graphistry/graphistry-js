@@ -26,11 +26,15 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 * **client-api**: `encodeDefaultPointColor` and `encodeDefaultEdgeColor` take the same arguments as `encodePointColor` (`[attribute, variation, colorsOrMapping]`); the variation and the colors or mapping were dropped or shifted.
 * **client-api**: `updateSetting` accepts `neighborhoodHighlight` and `neighborhoodHighlightHops` (the documented names, also used by the React props); the misspelled names keep working.
 * **client-api**: `saveWorkbook` reports success with the call result instead of throwing.
+* **client-api-react**: Every iframe URL value (`type`, `controls`, `session`, `workbook` included) is URL encoded, so a prop value cannot add or override query parameters. Plain values give the same URL as before.
+* **client-api-react**: The component follows each new client-api state (a reload into another session) instead of keeping the first one, so prop updates, ref calls and the selection, label and play callbacks go to the current visualization.
+* **client-api-react**: `togglePanel={false}` (or unset) closes the panel that was open instead of throwing and dropping the initial settings.
 
 ### Tests
 
 * **js-upload-api**: Add unit tests with a mocked fetch (`npm run test:unit`, after `npm run build`).
 * **client-api**: Add embed protocol tests with fake viz frames, including several graphs on one page (`npm run test:unit`).
+* **client-api-react**: Add unit tests for the iframe URL and panel toggling (`npm run test:unit`).
 
 ## 5.1.6 - 2025-07-09
 
