@@ -72,7 +72,9 @@ class FakeFrame {
         };
     }
     toParent(data) {
-        setTimeout(() => fakeWindow.dispatchEvent(messageEvent(data, this.window, this.origin)), 0);
+        // a browser delivers a copy of each posted message (structured clone)
+        const copy = JSON.parse(JSON.stringify(data));
+        setTimeout(() => fakeWindow.dispatchEvent(messageEvent(copy, this.window, this.origin)), 0);
     }
     init() {
         this.toParent({ type: 'init', agent: 'graphistryjs', cache: this.cache(), subscriptionAPIVersion: 1 });
@@ -94,6 +96,9 @@ class FakeFrame {
                 // a call answers with the workbook id, like the viz save route
                 const w = this.workbook;
                 reply({ kind: 'N', value: { jsonGraph: { workbooksById: { [w]: { id: w } } }, paths: [['workbooksById', w, 'id']] } });
+            } else if (data.method === 'get') {
+                // a get answers from the page's own workbook and view
+                reply({ kind: 'N', value: { jsonGraph: this.cache(), paths: data.pathSets || [] } });
             } else {
                 const jsonGraph = (data.jsonGraphEnvelope && data.jsonGraphEnvelope.jsonGraph) || {};
                 reply({ kind: 'N', value: { jsonGraph, paths: (data.jsonGraphEnvelope && data.jsonGraphEnvelope.paths) || [] } });
@@ -213,6 +218,22 @@ test('a repeated init from the same page keeps one state and one data source', a
     a.sub.unsubscribe();
     await tick(10);
     assert.strictEqual(messageListeners(), before, 'window message listeners left behind after unsubscribe');
+});
+
+test('partial inits of the same workbook (as the page streams its first read) give one state', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const iframe = new FakeIframe(frame);
+    const a = connect(iframe);
+    await waitFor(() => a.states.length >= 1, 'state');
+    // the viz page posts one init per partial result of its first read, as jsonGraph envelopes
+    const { workbooks, workbooksById } = frame.cache();
+    const envelope = (jsonGraph) => ({ type: 'init', agent: 'graphistryjs', subscriptionAPIVersion: 1, cache: { jsonGraph, paths: [] } });
+    frame.toParent(envelope({ workbooks, workbooksById: { w1: { id: 'w1' } } }));
+    frame.toParent(envelope({ workbooksById: { w1: { views: workbooksById.w1.views, viewsById: workbooksById.w1.viewsById } } }));
+    frame.toParent(envelope({ workbooks, workbooksById }));
+    await tick(40);
+    assert.strictEqual(a.states.length, 1, `emitted ${a.states.length} states for one workbook`);
+    a.sub.unsubscribe();
 });
 
 test('a reload into a new session replaces the state and releases the old data source', async () => {
