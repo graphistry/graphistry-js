@@ -103,6 +103,9 @@ COPY \
     projects/js-upload-api/.eslintignore \
     projects/js-upload-api/.eslintrc.cjs \
     /opt/graphistry-js/projects/js-upload-api/
+COPY \
+    projects/js-upload-api/test \
+    /opt/graphistry-js/projects/js-upload-api/test
 
 COPY --from=base_js \
     /opt/graphistry-js/projects/client-api \

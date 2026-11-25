@@ -36,6 +36,10 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 * **client-api**: Add embed protocol tests with fake viz frames, including several graphs on one page (`npm run test:unit`).
 * **client-api-react**: Add unit tests for the iframe URL and panel toggling (`npm run test:unit`).
 
+### Infra
+
+* **CI**: Use Compose v2 (`docker compose`), as the v1 `docker-compose` binary is no longer on GitHub runners, update `actions/checkout` to v4, and run the unit tests of js-upload-api, client-api and client-api-react in the built image.
+
 ## 5.1.6 - 2025-07-09
 
 ### Fix

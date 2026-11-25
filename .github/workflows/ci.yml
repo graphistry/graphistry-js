@@ -14,8 +14,10 @@ on:
       "projects/client-api/package.json",
       "projects/client-api/package-lock.json",
       "projects/client-api/src/**",
+      "projects/client-api/test/**",
       "projects/client-api-react/assets/**",
       "projects/client-api-react/src/**",
+      "projects/client-api-react/test/**",
       "projects/client-api-react/.babelrc",
       "projects/client-api-react/.eslintrc",
       "projects/client-api-react/index.js",
@@ -26,7 +28,8 @@ on:
       "package.json",
       "package-lock.json",
       "docker-compose.yml",
-      "Dockerfile"
+      "Dockerfile",
+      ".github/workflows/ci.yml"
     ]
   pull_request:
     types: [opened, synchronize] # Workflow triggering events
@@ -48,17 +51,22 @@ jobs:
 
     steps:
     - name: "Checkout"
-      uses: actions/checkout@v2
+      uses: actions/checkout@v4
       with:
         fetch-depth: 0
 
+    # Compose v2 (`docker compose`): the v1 `docker-compose` binary is no longer on GitHub runners
     - name: "Build and lint"
       run: |
-        docker-compose build
+        docker compose build
 
     - name: "Lint"
       run: |
-        docker-compose run --rm --entrypoint=/usr/local/bin/node graphistry-js ./node_modules/lerna/dist/cli.js run lint
+        docker compose run --rm --entrypoint=/usr/local/bin/node graphistry-js ./node_modules/lerna/dist/cli.js run lint
+
+    - name: "Unit tests"
+      run: |
+        docker compose run --rm --entrypoint=/bin/sh graphistry-js -c "set -e; cd projects/js-upload-api && npm run test:unit; cd ../client-api && npm run test:unit; cd ../client-api-react && npm run test:unit"
 
     #- name: Storybook 🔧
     #  run: ./tools/storybook.sh
