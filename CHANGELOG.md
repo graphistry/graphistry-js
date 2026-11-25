@@ -22,6 +22,10 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 * **client-api**: When the last subscriber of `graphistryJS(iframe)` unsubscribes, its iframe and window listeners and data source are released.
 * **client-api**: Command methods on the state (`g.updateSetting(...)`, `g.addFilter(...)` and the other `g.<command>` methods) run once against the current state instead of again on every later state, `<command>CB` callbacks report success, the callback is no longer passed to the command as an extra argument, and errors of the methods without a callback are logged instead of dropped.
 * **client-api**: `selectionUpdates` no longer replaces the whole client cache on each selection.
+* **client-api**: `encodeDefaultSize`, `encodeDefaultPointSize` and `encodeDefaultEdgeSize` work (they always threw).
+* **client-api**: `encodeDefaultPointColor` and `encodeDefaultEdgeColor` take the same arguments as `encodePointColor` (`[attribute, variation, colorsOrMapping]`); the variation and the colors or mapping were dropped or shifted.
+* **client-api**: `updateSetting` accepts `neighborhoodHighlight` and `neighborhoodHighlightHops` (the documented names, also used by the React props); the misspelled names keep working.
+* **client-api**: `saveWorkbook` reports success with the call result instead of throwing.
 
 ### Tests
 

@@ -223,11 +223,15 @@ export function makeCaller(modelName, ...args) {
  *    .subscribe();
  **/
 export function makeCallerJSON(modelName, ...args) {
+    // makeCaller emits a GraphistryState whose result is the Falcor call result ({ json })
     return switchMap(g =>
         of(g)
             .pipe(
                 makeCaller(modelName, ...args),
-                map(({ json }) => json.toJSON())));
+                map((state) => {
+                    const { json } = state.result || {};
+                    return state.updateStateWithResult(json && json.toJSON ? json.toJSON() : json);
+                })));
 }
 
 
@@ -907,15 +911,12 @@ export function encodeDefaultEdgeIcons(opts) {
 chainList.encodeDefaultEdgeIcons = encodeDefaultEdgeIcons;
 
 export function encodeDefaultSize(graphType, attribute, mapping) {
-    const { view } = this;
-    return new this(view.set(
-        $value(`encodings.defaults.${graphType}.size`,
-            {
-                reset: attribute === undefined, name: 'user_' + Math.random(),
-                encodingType: 'size', graphType, attribute, mapping
-            }))
-        .map(({ json }) => json.toJSON())
-        .toPromise());
+    const value = $value(`encodings.defaults.${graphType}.size`,
+        {
+            reset: attribute === undefined, name: 'user_' + Math.random(),
+            encodingType: 'size', graphType, attribute, mapping
+        });
+    return makeSetter('view', value);
 }
 chainList.encodeDefaultSize = encodeDefaultSize;
 
@@ -947,38 +948,45 @@ export function encodeDefaultEdgeSize(opts) {
 }
 chainList.encodeDefaultEdgeSize = encodeDefaultEdgeSize;
 
-export function encodeDefaultColor(graphType, attribute, variation, mapping) {
+export function encodeDefaultColor(graphType, attribute, variation, colorsOrMapping) {
+
+    const colorDict = Array.isArray(colorsOrMapping) ? { colors: colorsOrMapping } : { mapping: colorsOrMapping };
+
     const value = $value(`encodings.defaults.${graphType}.color`,
         {
             reset: attribute === undefined, variation, name: 'user_' + Math.random(),
-            encodingType: 'color', graphType, attribute, mapping
+            encodingType: 'color', graphType, attribute, ...colorDict
         });
     return makeSetter('view', value);
 }
 chainList.encodeDefaultColor = encodeDefaultColor;
 
+// Same argument shape as encodePointColor: str attribute, or [attribute, variation, colorsOrMapping]
 export function encodeDefaultPointColor(opts) {
     const args = ['point'];
     if (opts !== undefined) {
-        const attribute = opts instanceof Array ? opts[0] : opts;
-        args.push(attribute);
-        if (opts instanceof Array && opts.length > 1) {
-            const mapping = opts[1];
-            args.push(mapping);
+        if (opts instanceof Array) {
+            for (let v of opts) {
+                args.push(v);
+            }
+        } else if (typeof (opts) === 'string') {
+            args.push(opts);
         }
     }
     return encodeDefaultColor.apply(this, args);
 }
 chainList.encodeDefaultPointColor = encodeDefaultPointColor;
 
+// Same argument shape as encodeEdgeColor: str attribute, or [attribute, variation, colorsOrMapping]
 export function encodeDefaultEdgeColor(opts) {
     const args = ['edge'];
     if (opts !== undefined) {
-        const attribute = opts instanceof Array ? opts[0] : opts;
-        args.push(attribute);
-        if (opts instanceof Array && opts.length > 1) {
-            const mapping = opts[1];
-            args.push(mapping);
+        if (opts instanceof Array) {
+            for (let v of opts) {
+                args.push(v);
+            }
+        } else if (typeof (opts) === 'string') {
+            args.push(opts);
         }
     }
     return encodeDefaultColor.apply(this, args);
@@ -1342,6 +1350,9 @@ const G_API_SETTINGS = {
     'edgeCurvature': ['view', 'scene.renderer.edges.curvature'],
     'pointOpacity': ['view', 'scene.renderer.points.opacity'],
     'pointSize': ['view', 'scene.renderer.points.scaling'],
+    'neighborhoodHighlight': ['view', 'scene.renderer.points.neighborhoodHighlight'],
+    'neighborhoodHighlightHops': ['view', 'scene.renderer.points.neighborhoodHighlightHops'],
+    // misspelled names kept for existing callers
     'neighbhorhoodHighlight': ['view', 'scene.renderer.points.neighborhoodHighlight'],
     'neighbhorhoodHighlightHops': ['view', 'scene.renderer.points.neighborhoodHighlightHops'],
 

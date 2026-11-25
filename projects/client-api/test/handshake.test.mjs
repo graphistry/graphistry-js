@@ -90,8 +90,14 @@ class FakeFrame {
             this.init();
         } else if (data.type === 'falcor-operation') {
             const reply = (message) => this.toParent({ type: `falcor-operation-${data.id}`, ...message });
-            const jsonGraph = (data.jsonGraphEnvelope && data.jsonGraphEnvelope.jsonGraph) || {};
-            reply({ kind: 'N', value: { jsonGraph, paths: (data.jsonGraphEnvelope && data.jsonGraphEnvelope.paths) || [] } });
+            if (data.method === 'call') {
+                // a call answers with the workbook id, like the viz save route
+                const w = this.workbook;
+                reply({ kind: 'N', value: { jsonGraph: { workbooksById: { [w]: { id: w } } }, paths: [['workbooksById', w, 'id']] } });
+            } else {
+                const jsonGraph = (data.jsonGraphEnvelope && data.jsonGraphEnvelope.jsonGraph) || {};
+                reply({ kind: 'N', value: { jsonGraph, paths: (data.jsonGraphEnvelope && data.jsonGraphEnvelope.paths) || [] } });
+            }
             reply({ kind: 'C' });
         }
     }
@@ -251,6 +257,67 @@ test('the pipeable operators still drive the frame', async () => {
     await waitFor(() => results.length >= 1, 'operator result');
     assert.strictEqual(frame.operations().filter(({ data }) => data.method === 'set').length, 1);
     sub.unsubscribe();
+});
+
+// Run g.<name>CB(...args) and resolve with its result, or reject with its error or a timeout.
+async function runCommand(g, name, ...args) {
+    return withTimeout(new Promise((resolve, reject) => {
+        try {
+            g[`${name}CB`](...args, (err, val) => (err ? reject(err) : resolve(val)));
+        } catch (e) {
+            reject(e);
+        }
+    }), 1000, `${name} callback`);
+}
+const lastSet = (frame) => {
+    const sets = frame.operations().filter(({ data }) => data.method === 'set');
+    return sets.length ? JSON.stringify(sets[sets.length - 1].data.jsonGraphEnvelope) : '';
+};
+
+test('encodeDefaultPointSize sets the default point size encoding', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    await runCommand(a.latest(), 'encodeDefaultPointSize', 'degree');
+    assert.ok(lastSet(frame).includes('"encodings","defaults","point","size"'), lastSet(frame));
+    assert.ok(lastSet(frame).includes('"attribute":"degree"'), lastSet(frame));
+    a.sub.unsubscribe();
+});
+
+test('encodeDefaultPointColor passes the variation and the mapping like encodePointColor', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    await runCommand(a.latest(), 'encodeDefaultPointColor', ['type', 'categorical', { a: '#f00' }]);
+    const sent = lastSet(frame);
+    assert.ok(sent.includes('"variation":"categorical"'), sent);
+    assert.ok(sent.includes('"mapping":{"a":"#f00"}'), sent);
+    await runCommand(a.latest(), 'encodeDefaultEdgeColor', ['weight', 'continuous', ['#000', '#fff']]);
+    assert.ok(lastSet(frame).includes('"colors":["#000","#fff"]'), lastSet(frame));
+    a.sub.unsubscribe();
+});
+
+test('the neighborhoodHighlight settings are accepted, and the old misspelled names still work', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    await runCommand(a.latest(), 'updateSetting', 'neighborhoodHighlight', 'incoming');
+    assert.ok(lastSet(frame).includes('"neighborhoodHighlight"'), lastSet(frame));
+    await runCommand(a.latest(), 'updateSetting', 'neighborhoodHighlightHops', 2);
+    assert.ok(lastSet(frame).includes('"neighborhoodHighlightHops"'), lastSet(frame));
+    await runCommand(a.latest(), 'updateSetting', 'neighbhorhoodHighlight', 'both');
+    assert.ok(lastSet(frame).includes('"neighborhoodHighlight"'), lastSet(frame));
+    a.sub.unsubscribe();
+});
+
+test('saveWorkbook reports success with the call result', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    const g = await runCommand(a.latest(), 'saveWorkbook');
+    assert.ok(frame.operations().some(({ data }) => data.method === 'call' && JSON.stringify(data.callPath).includes('save')));
+    assert.ok(g && g.result !== undefined, 'no call result on the returned state');
+    a.sub.unsubscribe();
 });
 
 let failed = 0;
