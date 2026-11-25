@@ -16,10 +16,17 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 * **js-upload-api**: A request rejected with HTTP 401 logs in again once with the stored credentials and is retried, so long-running clients survive token expiry.
 * **js-upload-api**: A non-JSON response (proxy error page) is reported with its HTTP status instead of a JSON `SyntaxError`, and a rejected login throws `Error('Auth token failure')` with the server response on `error.response` instead of `[object Object]`.
 * **js-upload-api**: `Dataset.upload` fails when a file upload or validation fails, instead of creating a dataset from it.
+* **client-api**: A page with several embedded graphs keeps each graph bound to its own visualization. Each graph accepts the `init` handshake, selection, label and play messages only from its own iframe (the message `source`); before, an earlier graph adopted the next graph's workbook, so its commands and callbacks reached the wrong graph.
+* **client-api**: After the handshake, messages to the visualization (acknowledgement, Falcor requests, subscriptions) are sent to the iframe's origin, learned from its `init`, instead of to any origin, and Falcor replies from other origins are ignored.
+* **client-api**: A repeated `init` from the same page (sent on boot and again for each `ready`) keeps the current state instead of building a new model and data source each time; a reload into another session replaces the state and releases the old data source. Each iframe `load` now sends `ready` again.
+* **client-api**: When the last subscriber of `graphistryJS(iframe)` unsubscribes, its iframe and window listeners and data source are released.
+* **client-api**: Command methods on the state (`g.updateSetting(...)`, `g.addFilter(...)` and the other `g.<command>` methods) run once against the current state instead of again on every later state, `<command>CB` callbacks report success, the callback is no longer passed to the command as an extra argument, and errors of the methods without a callback are logged instead of dropped.
+* **client-api**: `selectionUpdates` no longer replaces the whole client cache on each selection.
 
 ### Tests
 
 * **js-upload-api**: Add unit tests with a mocked fetch (`npm run test:unit`, after `npm run build`).
+* **client-api**: Add embed protocol tests with fake viz frames, including several graphs on one page (`npm run test:unit`).
 
 ## 5.1.6 - 2025-07-09
 
