@@ -38,6 +38,8 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 * **client-api-react**: Every iframe URL value (`type`, `controls`, `session`, `workbook` included) is URL encoded, so a prop value cannot add or override query parameters. Plain values give the same URL as before.
 * **client-api-react**: The component follows each new client-api state (a reload into another session) instead of keeping the first one, so prop updates, ref calls and the selection, label and play callbacks go to the current visualization.
 * **client-api-react**: `togglePanel={false}` (or unset) closes the panel that was open instead of throwing and dropping the initial settings.
+* **client-api-react**: Unmounting `<Graphistry>` releases its client-api subscription, listeners and data source on React versions before 19 too (they ignore the cleanup returned by the iframe ref callback).
+* **client-api-react**: A prop update in flight is no longer cancelled by the next render, so two quick prop changes both reach the visualization; updates in flight are cancelled only on unmount.
 
 ### Tests
 

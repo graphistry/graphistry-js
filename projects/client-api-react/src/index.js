@@ -312,6 +312,14 @@ function handleUpdates({ g, isFirstRun, axesMap, props }) {
     currState.togglePanel = currTogglePanel;
     prevState.togglePanel = usePrevious(currTogglePanel);
 
+    // Prop updates in flight run to completion: the next render must not cancel them (a quick second
+    // prop change would drop the first). They are cancelled only when the component unmounts.
+    const inFlight = useRef(new Set());
+    useEffect(() => () => {
+        inFlight.current.forEach((sub) => sub.unsubscribe());
+        inFlight.current.clear();
+    }, []);
+
     useEffect(() => {
         console.debug('update any settings', !isFirstRun && g && g.g, { isFirstRun, readyG: g && g.g, props, prevState, currState });
 
@@ -332,9 +340,8 @@ function handleUpdates({ g, isFirstRun, axesMap, props }) {
                     error(e) { console.error('iframe prop change error', e, commands); },
                     complete() { console.debug('iframe prop change done', commands); }
                 });
-            return () => {
-                sub.unsubscribe();
-            }
+            inFlight.current.add(sub);
+            sub.add(() => inFlight.current.delete(sub));
         } else {
             console.debug('no changes to settings', prevState, currState, commands);
         }
@@ -480,6 +487,16 @@ const Graphistry = forwardRef((props, ref) => {
             prevSub.unsubscribe();
         }
     }, [prevSub, gSub]);
+
+    // React before 19 ignores the cleanup returned by the iframe ref callback, so release the
+    // client-api subscription (its listeners and data source) when the component unmounts
+    const gSubRef = useRef(null);
+    gSubRef.current = gSub;
+    useEffect(() => () => {
+        if (gSubRef.current) {
+            gSubRef.current.unsubscribe();
+        }
+    }, []);
 
     useEffect(() => {
         if (gObs && gSub && onUpdateObservableG) {
