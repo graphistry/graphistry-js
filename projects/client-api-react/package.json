@@ -50,7 +50,7 @@
     "build:cjs:js:full": "esbuild --bundle src/index.js  --sourcemap --target=es6 --loader:.js=jsx --format=cjs  --outfile=dist/index.full.cjs.js",
     "build:esm:js:full": "esbuild --bundle src/index.js  --sourcemap --target=es6 --loader:.js=jsx --format=esm  --outfile=dist/index.full.esm.js",
     "build:iife:js:full": "esbuild --bundle src/index.js --sourcemap --target=es6 --loader:.js=jsx --format=iife --outfile=dist/index.full.iife.js --global-name=Graphistry",
-    "build:full:min:js": "npm run build:cjs:js:full && npm run build:esm:js:full && npm run build:iife:js:full",
+    "build:full:min:js": "npm run build:cjs:min:js:full && npm run build:esm:min:js:full && npm run build:iife:min:js:full",
     "build:cjs:min:js:full": "esbuild --bundle src/index.js  --minify --sourcemap --target=es6 --loader:.js=jsx --format=cjs  --outfile=dist/index.full.cjs.min.js",
     "build:esm:min:js:full": "esbuild --bundle src/index.js  --minify --sourcemap --target=es6 --loader:.js=jsx --format=esm  --outfile=dist/index.full.esm.min.js",
     "build:iife:min:js:full": "esbuild --bundle src/index.js --minify --sourcemap --target=es6 --loader:.js=jsx --format=iife --outfile=dist/index.full.iife.min.js --global-name=Graphistry",

@@ -49,6 +49,8 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 ### Infra
 
+* **client-api-react**: `build:full:min:js` builds the minified full bundles (`dist/index.full.*.min.js`); it rebuilt the non-minified ones.
+* **client-api**: `jsnext:main` points to a file the build produces (`dist/index.full.esm.min.js`).
 * **CI**: Use Compose v2 (`docker compose`), as the v1 `docker-compose` binary is no longer on GitHub runners, update `actions/checkout` to v4, and run the unit tests of js-upload-api, client-api and client-api-react in the built image.
 
 ## 5.1.6 - 2025-07-09
