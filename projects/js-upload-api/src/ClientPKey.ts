@@ -193,7 +193,6 @@ export class ClientPKey extends AbstractClient {
         this._token = tok;
 
         if (!this.authTokenValid()) {
-            console.error('auth token failure', {response, personalKeyId: this.personalKeyId, host: this.host});
             throw new Error({'error': 'Auth token failure', ...(response||{})});
         }
 

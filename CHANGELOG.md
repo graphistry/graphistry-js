@@ -5,11 +5,14 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 ## Dev
 
-## 5.1.8 - 2025-07-16
+### Security
 
-### Fix
+* **js-upload-api**: Requests, headers, credentials, tokens and upload payloads are no longer written to the console (carries the 4.6.2 to 4.6.6 logging fix forward to 5.x).
+* **client-api-react**: The legacy ETL upload no longer logs its URL or payload, and encodes `apiKey` in the URL.
 
-* Fix DEVELOP.md documentation.
+### Tests
+
+* **js-upload-api**: Add unit tests with a mocked fetch (`npm run test:unit`, after `npm run build`).
 
 ## 5.1.6 - 2025-07-09
 

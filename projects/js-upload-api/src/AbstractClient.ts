@@ -70,43 +70,37 @@ export abstract class AbstractClient {
      * @param baseHeaders Optionally override base header object to mix with auth header for the upload.
      * @returns The response from the server. 
      */
+    // Requests, headers and payloads are never logged: they carry passwords, personal key secrets,
+    // JWTs and user data, and console output is stdout in Node.
     public async post(uri: string, payload: any, baseHeaders: any = undefined) {
-        console.debug('post', {uri, payload});
         const headers = await this.getSecureHeaders(baseHeaders);
-        console.debug('post', {headers});
         const response = await (await this.postToApi(uri, payload, headers)).json();
-        console.debug('post response', {uri, payload, response});
         return response;
     }
 
     public static isConfigurationValid(userId: string, secret: string, host: string) {
-        console.debug('isConfigurationValid', {userId, secret, host: host});
         return (userId || '') !== '' && (secret || '') !== '' && (host || '') !== '';
     }
 
     protected async getToApi(url: string, headers: any, baseUrl?: string) {
         const resolvedFetch = this.fetch;
-        console.debug('getToApi', {url, headers});
         const response = await resolvedFetch((baseUrl ?? this.getBaseUrl()) + url, {
             method: 'GET',
             headers,
         });
-        console.debug('getToApi', {url, headers});
         return response;
     }
 
     protected async postToApi(url: string, data: any, headers: any, baseUrl?: string) {
         const resolvedFetch = this.fetch;
-        console.debug('postToApi', {url, data, headers});
         const response = await resolvedFetch((baseUrl ?? this.getBaseUrl()) + url, { // change this
             method: 'POST',
             headers,
-            body: 
+            body:
                 //TypedArray
                 ArrayBuffer.isView(data) && !(data instanceof DataView) ? data
                 : JSON.stringify(data),
         })
-        console.debug('postToApi', {url, data, headers, response});
         return response;
     }
 
@@ -124,9 +118,7 @@ export abstract class AbstractClient {
     private async getSecureHeaders(baseHeaders?: any) {
         const headers = baseHeaders || this.getBaseHeaders();
         const tok = await this.getAuthToken();
-        console.debug('getSecureHeaders', {headers, tok});
         headers.Authorization = `Bearer ${tok}`;
-        console.debug('getSecureHeaders', {headers});
         return headers;
     }
 

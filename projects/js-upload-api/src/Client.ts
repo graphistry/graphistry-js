@@ -176,7 +176,6 @@ export class Client extends AbstractClient {
         this._token = tok;
 
         if (!this.authTokenValid()) {
-            console.error('auth token failure', {response, username: this.username, host: this.host});
             throw new Error({'error': 'Auth token failure', ...(response||{})});
         }
 
