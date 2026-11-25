@@ -26,6 +26,10 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 * **client-api**: `encodeDefaultPointColor` and `encodeDefaultEdgeColor` take the same arguments as `encodePointColor` (`[attribute, variation, colorsOrMapping]`); the variation and the colors or mapping were dropped or shifted.
 * **client-api**: `updateSetting` accepts `neighborhoodHighlight` and `neighborhoodHighlightHops` (the documented names, also used by the React props); the misspelled names keep working.
 * **client-api**: `saveWorkbook` reports success with the call result instead of throwing.
+* **client-api**: `selectionUpdates`, `labelUpdates` and `playUpdates` subscribe again when the page in the iframe reloads (it starts without subscriptions), so updates keep arriving after a reload.
+* **client-api**: Falcor requests no longer leave their response handlers behind, and a message with a non-string `type` from another script no longer throws (workarounds for `@graphistry/falcor-socket-datasource` 2.11.3 on the client's own transport instance).
+* **client-api**: When the visualization fails the first read, the retry log shows the visualization's error instead of a generic message.
+* **client-api**: `resetIcons()` and `resetColor()` without a graph type reset points and edges, and `resetSize()` resets point size; they sent the graph type `undefined`, which the visualization rejects.
 * **client-api-react**: Every iframe URL value (`type`, `controls`, `session`, `workbook` included) is URL encoded, so a prop value cannot add or override query parameters. Plain values give the same URL as before.
 * **client-api-react**: The component follows each new client-api state (a reload into another session) instead of keeping the first one, so prop updates, ref calls and the selection, label and play callbacks go to the current visualization.
 * **client-api-react**: `togglePanel={false}` (or unset) closes the panel that was open instead of throwing and dropping the initial settings.

@@ -58,7 +58,17 @@ class FakeFrame {
         this.view = view;
         this.received = [];
         this.dropped = [];
+        // subscription counts per path; the page starts with none, like the viz page
+        this.subscriptions = {};
+        // when set, the next get is answered with this Falcor error
+        this.failNextGet = null;
         this.window = { postMessage: (data, targetOrigin) => this.receive(data, targetOrigin) };
+    }
+    // the page in the iframe reloads: its subscriptions start empty and it says hello again
+    reloadPage(iframe) {
+        this.subscriptions = {};
+        iframe.load();
+        this.init();
     }
     cache() {
         const { workbook: w, view: v } = this;
@@ -79,7 +89,9 @@ class FakeFrame {
     init() {
         this.toParent({ type: 'init', agent: 'graphistryjs', cache: this.cache(), subscriptionAPIVersion: 1 });
     }
+    // label updates reach the parent only while it is subscribed, like the viz page
     labels(labels) {
+        if (!(this.subscriptions['.labels'] > 0)) return;
         this.toParent({ type: 'graphistry-sub-update', agent: 'graphistryjs', path: '.labels', data: { labels, simulating: false } });
     }
     receive(data, targetOrigin) {
@@ -90,6 +102,13 @@ class FakeFrame {
         }
         if (data.type === 'ready') {
             this.init();
+        } else if (data.type === 'graphistry-subscribe' || data.type === 'graphistry-unsubscribe') {
+            const count = this.subscriptions[data.path] || 0;
+            this.subscriptions[data.path] = data.type === 'graphistry-subscribe' ? count + 1 : Math.max(0, count - 1);
+        } else if (data.type === 'falcor-operation' && data.method === 'get' && this.failNextGet) {
+            const error = this.failNextGet;
+            this.failNextGet = null;
+            this.toParent({ type: `falcor-operation-${data.id}`, kind: 'E', error });
         } else if (data.type === 'falcor-operation') {
             const reply = (message) => this.toParent({ type: `falcor-operation-${data.id}`, ...message });
             if (data.method === 'call') {
@@ -168,7 +187,8 @@ test('label updates from another frame are ignored', async () => {
     const seen = [];
     const sub = labelUpdates(a.latest()).subscribe((label$) => label$.subscribe((label) => seen.push(label.id)));
     await tick(10);
-    frameB.labels([{ id: 'from-B' }]);
+    // frame B posts its update to the shared window whether or not graph A subscribed to it
+    frameB.toParent({ type: 'graphistry-sub-update', agent: 'graphistryjs', path: '.labels', data: { labels: [{ id: 'from-B' }], simulating: false } });
     frameA.labels([{ id: 'from-A' }]);
     await tick(30);
     assert.deepStrictEqual(seen, ['from-A']);
@@ -338,6 +358,97 @@ test('saveWorkbook reports success with the call result', async () => {
     const g = await runCommand(a.latest(), 'saveWorkbook');
     assert.ok(frame.operations().some(({ data }) => data.method === 'call' && JSON.stringify(data.callPath).includes('save')));
     assert.ok(g && g.result !== undefined, 'no call result on the returned state');
+    a.sub.unsubscribe();
+});
+
+test('label updates keep arriving after the page in the iframe reloads', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const iframe = new FakeIframe(frame);
+    const a = connect(iframe);
+    await waitFor(() => a.states.length >= 1, 'state');
+    const seen = [];
+    const sub = labelUpdates(a.latest()).subscribe((label$) => label$.subscribe((label) => seen.push(label.id)));
+    await tick(10);
+    frame.labels([{ id: 'before' }]);
+    await tick(20);
+    // same session: the new page starts without subscriptions
+    frame.reloadPage(iframe);
+    await tick(40);
+    frame.labels([{ id: 'after' }]);
+    await tick(30);
+    assert.deepStrictEqual(seen, ['before', 'after']);
+    sub.unsubscribe();
+    await tick(10);
+    assert.strictEqual(frame.subscriptions['.labels'], 0, 'unsubscribe did not reach the reloaded page');
+    a.sub.unsubscribe();
+});
+
+test('Falcor requests leave no handlers behind in the transport', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    for (let i = 0; i < 5; i++) {
+        await runCommand(a.latest(), 'updateSetting', 'pointSize', i + 1);
+    }
+    const { listeners } = a.latest().models.model._source.emitter;
+    assert.deepStrictEqual(Object.keys(listeners), [], 'response handlers left in the transport');
+    a.sub.unsubscribe();
+});
+
+test('a message with a non-string type from the frame origin does not throw', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    const thrown = [];
+    const onError = (e) => thrown.push(e);
+    process.on('uncaughtException', onError);
+    try {
+        // another script in a page of the same origin posts a message of its own
+        fakeWindow.dispatchEvent(messageEvent({ type: 42 }, { postMessage() {} }, frame.origin));
+        frame.toParent({ type: 42 });
+        await tick(30);
+        assert.deepStrictEqual(thrown.map(String), []);
+        await runCommand(a.latest(), 'updateSetting', 'pointSize', 2);
+    } finally {
+        process.removeListener('uncaughtException', onError);
+    }
+    a.sub.unsubscribe();
+});
+
+test('a failed first read is retried and its error detail is logged', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    // the page sends no cache, so the first read goes to the frame, which fails it once
+    frame.init = function () { this.toParent({ type: 'init', agent: 'graphistryjs', cache: {}, subscriptionAPIVersion: 1 }); };
+    frame.failNextGet = { message: 'first read failed: boom' };
+    const logged = [];
+    const error = console.error;
+    console.error = (...args) => logged.push(args.map((x) => (x && x.stack) || JSON.stringify(x) || String(x)).join(' '));
+    try {
+        const a = connect(new FakeIframe(frame));
+        await waitFor(() => a.states.length >= 1, 'state after retry', 3000);
+        assert.ok(logged.some((line) => line.includes('boom')), `error detail not logged: ${logged.join(' | ')}`);
+        a.sub.unsubscribe();
+    } finally {
+        console.error = error;
+    }
+});
+
+test('resetIcons and resetColor without a graph type reset points and edges; resetSize resets points', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    // the encodings written by the last set, as { graphType: { encodingType: value } }
+    const sentEncodings = () => JSON.parse(lastSet(frame)).jsonGraph.workbooksById.w1.viewsById.v1.encodings;
+    const resets = () => Object.entries(sentEncodings()).flatMap(([graphType, byType]) =>
+        Object.entries(byType).map(([encodingType, { value }]) => `${graphType}.${encodingType}:${value.reset}`)).sort();
+    for (const [name, encodingType] of [['resetIcons', 'icon'], ['resetColor', 'color']]) {
+        await runCommand(a.latest(), name);
+        assert.deepStrictEqual(resets(), [`edge.${encodingType}:true`, `point.${encodingType}:true`], name);
+    }
+    await runCommand(a.latest(), 'resetSize');
+    assert.deepStrictEqual(resets(), ['point.size:true']);
+    await runCommand(a.latest(), 'resetIcons', 'edge');
+    assert.deepStrictEqual(resets(), ['edge.icon:true']);
     a.sub.unsubscribe();
 });
 
