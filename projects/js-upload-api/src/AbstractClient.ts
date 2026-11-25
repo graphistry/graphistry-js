@@ -68,14 +68,53 @@ export abstract class AbstractClient {
      * @param uri The URI to upload to.
      * @param payload The payload to upload. 
      * @param baseHeaders Optionally override base header object to mix with auth header for the upload.
-     * @returns The response from the server. 
+     * @returns The response from the server.
      */
-    // Requests, headers and payloads are never logged: they carry passwords, personal key secrets,
-    // JWTs and user data, and console output is stdout in Node.
     public async post(uri: string, payload: any, baseHeaders: any = undefined) {
+        // Requests, headers and payloads are never logged: they carry passwords, personal key
+        // secrets, JWTs and user data, and console output is stdout in Node.
         const headers = await this.getSecureHeaders(baseHeaders);
-        const response = await (await this.postToApi(uri, payload, headers)).json();
-        return response;
+        let response = await this.postToApi(uri, payload, headers);
+        // An expired or revoked token: log in again once with the stored credentials and retry. Only
+        // a request that sent the current token starts the login; concurrent ones reuse it.
+        if (response.status === 401 && this.isServerConfigured()) {
+            if (headers.Authorization === `Bearer ${this._token}`) {
+                this._token = undefined;
+                this._getAuthTokenPromise = undefined;
+                this.startLogin();
+            }
+            response = await this.postToApi(uri, payload, await this.getSecureHeaders(baseHeaders));
+        }
+        return await this.readJson(response, uri);
+    }
+
+    /**
+     * @internal
+     * Start a login and share it with concurrent requests. A failed login is cleared instead of
+     * cached, so the next request logs in again, and it never surfaces as an unhandled rejection.
+     */
+    protected startLogin(): Promise<string> {
+        const pending = this.getAuthToken();
+        this._getAuthTokenPromise = pending;
+        pending.catch(() => {
+            if (this._getAuthTokenPromise === pending) {
+                this._getAuthTokenPromise = undefined;
+            }
+        });
+        return pending;
+    }
+
+    /**
+     * @internal
+     * Parse a JSON response body. A non-JSON body (a proxy error page, an HTML login page) becomes
+     * an error naming the HTTP status instead of a JSON SyntaxError.
+     */
+    protected async readJson(response: any, uri: string) {  // eslint-disable-line @typescript-eslint/no-explicit-any
+        try {
+            return await response.json();
+        } catch (e) {
+            throw new Error(`Unexpected non-JSON response from ${uri} (HTTP ${response && response.status})`);
+        }
     }
 
     public static isConfigurationValid(userId: string, secret: string, host: string) {
@@ -117,7 +156,10 @@ export abstract class AbstractClient {
 
     private async getSecureHeaders(baseHeaders?: any) {
         const headers = baseHeaders || this.getBaseHeaders();
-        const tok = await this.getAuthToken();
+        // Without a valid token, concurrent requests (one per file in a dataset upload) share one login.
+        const tok = await (this.authTokenValid() || !this.isServerConfigured()
+            ? this.getAuthToken()
+            : (this._getAuthTokenPromise || this.startLogin()));
         headers.Authorization = `Bearer ${tok}`;
         return headers;
     }

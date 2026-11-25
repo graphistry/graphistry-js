@@ -312,9 +312,11 @@ export class Dataset {
                 if (!response) {
                     throw new Error('File creation failed 1');
                 }
-                const ok = await file.uploadData(client);
-                if (!ok) {
-                    throw new Error('File upload failed 2');
+                // uploadData returns the server's response object even when the upload or the
+                // validation failed (true only when the file was already uploaded), so check the flags.
+                const results = await file.uploadData(client);
+                if (!file.fileUploaded || (results !== true && !file.fileValidated)) {
+                    throw new Error('File upload failed 2, check file.fileUploadResponse');
                 }
                 return file;
             }));
@@ -340,7 +342,7 @@ export class Dataset {
         this.fillMetadata(bindings, client);
         const dataJsonResults = await client.post('api/v2/upload/datasets/', bindings);
         this._createDatasetResponse = dataJsonResults;
-        const datasetID = dataJsonResults.data.dataset_id;
+        const datasetID = dataJsonResults && dataJsonResults.data && dataJsonResults.data.dataset_id;
         this._datasetID = datasetID;
         this._usedClientProtocolHostname = client.clientProtocolHostname;
         if (!datasetID) {

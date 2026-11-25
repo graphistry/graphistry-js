@@ -86,6 +86,80 @@ test('a personal key login and a dataset upload log no secret, token or row data
     assertNoSecretsLogged(calls);
 });
 
+const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
+const authRequests = (requests) => requests.filter(({ path }) => path.startsWith('api/v2/auth/'));
+const htmlPage = () => [502, undefined];
+const htmlFetchBody = (mock) => async (url, init) => {
+    const response = await mock(url, init);
+    // a proxy error page: the body is not JSON
+    return response.status === 502 ? { ...response, json: async () => { throw new SyntaxError('Unexpected token <'); } } : response;
+};
+
+test('a failed first login is not an unhandled rejection and the next request logs in again', async () => {
+    let logins = 0;
+    const { fetch, requests } = mockFetch({
+        'api/v2/auth/token/generate': () => (++logins === 1 ? htmlPage() : [200, { token: TOKEN }])
+    });
+    const unhandled = [];
+    const onUnhandled = (reason) => unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+        const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, htmlFetchBody(fetch));
+        await tick();
+        assert.deepStrictEqual(unhandled, [], 'the constructor login failure escaped as an unhandled rejection');
+        const dataset = await uploadDataset(client);
+        assert.strictEqual(dataset.datasetID, 'dataset-1');
+        assert.strictEqual(authRequests(requests).length, 2, 'the failed login was cached instead of retried');
+    } finally {
+        process.removeListener('unhandledRejection', onUnhandled);
+    }
+});
+
+test('an expired token is refreshed once with the stored credentials and the request retried', async () => {
+    let logins = 0;
+    const { fetch, requests } = mockFetch({
+        'api/v2/auth/token/generate': () => [200, { token: `${TOKEN}-${++logins}` }],
+        'api/v2/files/': (path, init) => (init.headers.Authorization === `Bearer ${TOKEN}-1`
+            ? [401, { detail: 'token expired' }] : [200, { file_id: 'file-x' }])
+    });
+    const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, fetch);
+    const dataset = await uploadDataset(client);
+    assert.strictEqual(dataset.datasetID, 'dataset-1');
+    assert.strictEqual(authRequests(requests).length, 2);
+});
+
+test('a non-JSON response is reported with its HTTP status', async () => {
+    const { fetch } = mockFetch({ 'api/v2/files/': htmlPage });
+    const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, htmlFetchBody(fetch));
+    await assert.rejects(uploadDataset(client), /non-JSON response from api\/v2\/files\/ \(HTTP 502\)/);
+});
+
+test('a rejected login is an Error with a readable message', async () => {
+    const { fetch } = mockFetch({ 'api/v2/auth/token/generate': () => [400, { non_field_errors: ['bad credentials'] }] });
+    const client = new Client('user', 'wrong', '', 'https', 'graphistry.test', undefined, fetch);
+    await assert.rejects(uploadDataset(client), (e) => {
+        assert.strictEqual(e.message, 'Auth token failure');
+        assert.deepStrictEqual(e.response, { non_field_errors: ['bad credentials'] });
+        return true;
+    });
+});
+
+test('a dataset upload fails when a file does not validate', async () => {
+    const { fetch, requests } = mockFetch({ 'api/v2/upload/files/': () => [200, { is_uploaded: true, is_valid: false }] });
+    const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, fetch);
+    await assert.rejects(uploadDataset(client), /File upload failed/);
+    assert.ok(!requests.some(({ path }) => path.startsWith('api/v2/upload/datasets/')), 'a dataset was created from invalid files');
+});
+
+test('a file given by id is not uploaded again', async () => {
+    const { fetch, requests } = mockFetch();
+    const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, fetch);
+    const dataset = new Dataset({}, new EdgeFile('existing-file-id'));
+    await dataset.upload(client);
+    assert.strictEqual(dataset.datasetID, 'dataset-1');
+    assert.ok(!requests.some(({ path }) => path.startsWith('api/v2/upload/files/')));
+});
+
 let failed = 0;
 for (const { name, fn } of tests) {
     try {

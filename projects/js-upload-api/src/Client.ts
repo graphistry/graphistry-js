@@ -105,7 +105,7 @@ export class Client extends AbstractClient {
         this._password = password;
 
         if (this.isServerConfigured()) {
-            this._getAuthTokenPromise = this.getAuthToken();
+            this.startLogin();
         }
     }
 
@@ -170,13 +170,13 @@ export class Client extends AbstractClient {
             },
             this.getBaseHeaders(),
         );
-        response = await response.json();
+        response = await this.readJson(response, AUTH_API_ENDPOINT);
 
         const tok : string = response.token;
         this._token = tok;
 
         if (!this.authTokenValid()) {
-            throw new Error({'error': 'Auth token failure', ...(response||{})});
+            throw Object.assign(new Error('Auth token failure'), { response });
         }
 
         return tok;
@@ -207,7 +207,7 @@ export class Client extends AbstractClient {
             this.getBaseHeaders(),
             `${protocol}://${host}/`
         );
-        response = await response.json();
+        response = await this.readJson(response, AUTH_API_ENDPOINT);
         return response.token;
     }
 }

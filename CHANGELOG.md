@@ -10,6 +10,13 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 * **js-upload-api**: Requests, headers, credentials, tokens and upload payloads are no longer written to the console (carries the 4.6.2 to 4.6.6 logging fix forward to 5.x).
 * **client-api-react**: The legacy ETL upload no longer logs its URL or payload, and encodes `apiKey` in the URL.
 
+### Fix
+
+* **js-upload-api**: A failed first login no longer crashes Node with an unhandled rejection and is no longer cached: the next request logs in again. Concurrent requests share one login.
+* **js-upload-api**: A request rejected with HTTP 401 logs in again once with the stored credentials and is retried, so long-running clients survive token expiry.
+* **js-upload-api**: A non-JSON response (proxy error page) is reported with its HTTP status instead of a JSON `SyntaxError`, and a rejected login throws `Error('Auth token failure')` with the server response on `error.response` instead of `[object Object]`.
+* **js-upload-api**: `Dataset.upload` fails when a file upload or validation fails, instead of creating a dataset from it.
+
 ### Tests
 
 * **js-upload-api**: Add unit tests with a mocked fetch (`npm run test:unit`, after `npm run build`).
