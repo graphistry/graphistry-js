@@ -362,6 +362,11 @@ function generateIframeRef({
 
     console.debug('@generateIframeRef', { url, props, axesMap, tolerateLoadErrors });
 
+    // The client-api subscription of the attached iframe. It is released when React detaches the
+    // ref: React 19 runs the cleanup returned below, earlier versions call the ref with null. Not in
+    // an effect cleanup: StrictMode runs those on its simulated unmount without calling the ref again.
+    const subRef = useRef(null);
+
     return useCallback(iframe => {
         if (iframe && url) {
             console.debug('@generateIframeRef callback', { iframe, url });
@@ -423,17 +428,26 @@ function generateIframeRef({
                 },
                 complete() { console.debug('iframe init sub complete'); }
             });
+            subRef.current = sub;
             setGSub(sub);
             setGObs(obs);
             return () => {
-                // Not called in practice; maybe only if <Graphistry> itself is unmounted?
+                // React 19 ref cleanup: the iframe was detached (unmount or a new URL)
                 console.debug('iframe unmounted!', iframe);
                 sub.unsubscribe();
+                if (subRef.current === sub) {
+                    subRef.current = null;
+                }
                 setGSub(null); // cause the useEffect to unsubscribe
                 setGObs(null);
             }
         } else {
+            // before React 19 a detached ref is called with null instead of running the cleanup
             console.debug('no iframe', typeof (iframe), { iframe, url });
+            if (subRef.current) {
+                subRef.current.unsubscribe();
+                subRef.current = null;
+            }
             return () => { };
         }
     }, [ url ]);
@@ -487,16 +501,6 @@ const Graphistry = forwardRef((props, ref) => {
             prevSub.unsubscribe();
         }
     }, [prevSub, gSub]);
-
-    // React before 19 ignores the cleanup returned by the iframe ref callback, so release the
-    // client-api subscription (its listeners and data source) when the component unmounts
-    const gSubRef = useRef(null);
-    gSubRef.current = gSub;
-    useEffect(() => () => {
-        if (gSubRef.current) {
-            gSubRef.current.unsubscribe();
-        }
-    }, []);
 
     useEffect(() => {
         if (gObs && gSub && onUpdateObservableG) {
