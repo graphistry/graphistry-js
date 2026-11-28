@@ -1901,7 +1901,7 @@ class GraphistryState {
 
 function wrapCallback(obs, pipeable, withCB = false) {
     return function (...args) {
-        var val, hasVal = false;
+        var val;
         // The callback is not an argument of the command itself.
         const cb = withCB
             && args.length && (args[args.length - 1] instanceof Function)
@@ -1912,9 +1912,11 @@ function wrapCallback(obs, pipeable, withCB = false) {
         return (obs
             .pipe(take(1), pipeable(...args))
             .subscribe(
-                x => { hasVal = true; val = x; },
+                x => { val = x; },
                 e => cb(e),
-                () => { hasVal && cb(null, val) }
+                // success on completion, with the last value if any: some calls (the viz save
+                // route) complete without a value
+                () => { cb(null, val) }
             ));
     };
 }

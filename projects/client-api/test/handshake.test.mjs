@@ -111,8 +111,10 @@ class FakeFrame {
             this.toParent({ type: `falcor-operation-${data.id}`, kind: 'E', error });
         } else if (data.type === 'falcor-operation') {
             const reply = (message) => this.toParent({ type: `falcor-operation-${data.id}`, ...message });
-            if (data.method === 'call') {
-                // a call answers with the workbook id, like the viz save route
+            if (data.method === 'call' && JSON.stringify(data.callPath).includes('"save"')) {
+                // the viz save route saves and completes without a value (schema/workbooks.js)
+            } else if (data.method === 'call') {
+                // other calls answer with the workbook id
                 const w = this.workbook;
                 reply({ kind: 'N', value: { jsonGraph: { workbooksById: { [w]: { id: w } } }, paths: [['workbooksById', w, 'id']] } });
             } else if (data.method === 'get') {
@@ -351,12 +353,21 @@ test('the neighborhoodHighlight settings are accepted, and the old misspelled na
     a.sub.unsubscribe();
 });
 
-test('saveWorkbook reports success with the call result', async () => {
+test('saveWorkbook reports success when the visualization completes the save without a value', async () => {
     const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
     const a = connect(new FakeIframe(frame));
     await waitFor(() => a.states.length >= 1, 'state');
-    const g = await runCommand(a.latest(), 'saveWorkbook');
+    await runCommand(a.latest(), 'saveWorkbook');
     assert.ok(frame.operations().some(({ data }) => data.method === 'call' && JSON.stringify(data.callPath).includes('save')));
+    a.sub.unsubscribe();
+});
+
+test('a command whose call returns a value passes it to the callback', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    // the tick call answers with the workbook id (makeCaller result on the state)
+    const g = await runCommand(a.latest(), 'tickClustering', 1);
     assert.ok(g && g.result !== undefined, 'no call result on the returned state');
     a.sub.unsubscribe();
 });
