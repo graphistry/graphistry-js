@@ -11,6 +11,8 @@ Combined changes from PRs #208, #210, and #211.
 
 * The React package metadata now declares the repository's Apache-2.0 license, and every public package tarball includes the license text.
 
+## 5.1.7 - 2026-11-28
+
 ### Security
 
 * **js-upload-api**: Requests, headers, credentials, tokens and upload payloads are no longer written to the console (carries the 4.6.2 to 4.6.6 logging fix forward to 5.x).
