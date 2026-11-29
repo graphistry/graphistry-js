@@ -5,6 +5,8 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 ## Dev
 
+## 5.1.7 - 2026-11-28
+
 ### Security
 
 * **js-upload-api**: Requests, headers, credentials, tokens and upload payloads are no longer written to the console (carries the 4.6.2 to 4.6.6 logging fix forward to 5.x).
