@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import { graphistryJS } from '@graphistry/client-api/dist/index.full.esm.min.js';
+import { Graphistry } from '@graphistry/client-api-react/dist/index.esm.js';
+import { Client } from '@graphistry/js-upload-api';
+import { Client as NodeClient } from '@graphistry/node-api';
+assert.equal(typeof graphistryJS, 'function');
+assert.equal(typeof Graphistry, 'object');
+assert.equal(typeof Client, 'function');
+assert.equal(typeof NodeClient, 'function');
+console.log('packed ESM imports PASS');

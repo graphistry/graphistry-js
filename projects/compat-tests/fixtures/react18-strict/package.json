@@ -1,0 +1,7 @@
+{
+  "name": "@graphistry/compat-react18-strict",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": { "test": "REACT_FIXTURE=react18-strict node test.cjs" },
+  "dependencies": { "react": "18.3.1", "react-dom": "18.3.1", "jsdom": "26.1.0" }
+}

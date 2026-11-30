@@ -53,6 +53,7 @@
     "prebuild:docs": "rimraf docs",
     "lint": "eslint src",
     "test:unit": "esbuild test/handshake.test.mjs --bundle --platform=node --format=esm --external:@graphistry/falcor-socket-datasource --outfile=build/handshake.test.mjs && node build/handshake.test.mjs",
+    "test:unit:property": "esbuild test/property.test.mjs --bundle --platform=node --format=esm --outfile=build/property.test.mjs && node build/property.test.mjs",
     "clean": "npm run clean:install && npm run clean:build && npm run clean:docs",
     "clean:install": "rimraf node_modules",
     "clean:build": "rimraf dist es libs",
@@ -78,6 +79,7 @@
     "clean-jsdoc-theme": "^4.2.6",
     "esbuild": "0.14.39",
     "eslint": "7.32.0",
+    "fast-check": "^3.23.2",
     "jsdoc": "^4.0.2",
     "jsdoc-babel": "~0.5.0",
     "rimraf": "3.0.2"

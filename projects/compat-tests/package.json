@@ -1,0 +1,9 @@
+{
+  "name": "@graphistry/private-compat-tests",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "test:react-matrix": "node build-react-fixtures.mjs",
+    "test:packed": "node packed-smoke.mjs"
+  }
+}

@@ -15,6 +15,8 @@ on:
       "projects/client-api/package-lock.json",
       "projects/client-api/src/**",
       "projects/client-api/test/**",
+      "projects/client-api-e2e/**",
+      "projects/compat-tests/**",
       "projects/client-api-react/assets/**",
       "projects/client-api-react/src/**",
       "projects/client-api-react/test/**",
@@ -66,7 +68,7 @@ jobs:
 
     - name: "Unit tests"
       run: |
-        docker compose run --rm --entrypoint=/bin/sh graphistry-js -c "set -e; cd projects/js-upload-api && npm run test:unit; cd ../client-api && npm run test:unit; cd ../client-api-react && npm run test:unit"
+        docker compose run --rm --entrypoint=/bin/sh graphistry-js -c "set -e; cd projects/js-upload-api && npm run test:unit; cd ../client-api && npm run test:unit && FC_RUNS=1000 npm run test:unit:property; cd ../client-api-react && npm run test:unit"
 
     #- name: Storybook 🔧
     #  run: ./tools/storybook.sh

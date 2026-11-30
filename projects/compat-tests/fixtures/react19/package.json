@@ -1,0 +1,7 @@
+{
+  "name": "@graphistry/compat-react19",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": { "test": "REACT_FIXTURE=react19 node test.cjs" },
+  "dependencies": { "react": "19.2.4", "react-dom": "19.2.4", "jsdom": "26.1.0" }
+}
