@@ -80,9 +80,11 @@ Object.defineProperty(window.HTMLIFrameElement.prototype, 'contentWindow', {
 
 const rootNode = document.getElementById('root');
 const root = parseInt(React.version, 10) >= 18 ? require('react-dom/client').createRoot(rootNode) : null;
+const apiRef = React.createRef();
 let onConnected = (g) => connected.push(['old', g]);
 function element(session, backgroundColor, callback = onConnected, dataset = 'dataset-1') {
   return React.createElement(Graphistry, {
+    ref: apiRef,
     graphistryHost: vizOrigin, dataset: dataset === null ? undefined : dataset, session, backgroundColor,
     showLoadingIndicator: false, onClientAPIConnected: callback,
     onUpdateObservableG: (error, value) => updateObservable.push([error, value])
@@ -112,6 +114,7 @@ async function waitForIdle() {
   render(isStrict ? React.createElement(React.StrictMode, null, element('s1', 'red')) : element('s1', 'red'));
   await settle();
   assert.ok(document.querySelector('iframe'), 'Graphistry mounted an iframe');
+  assert.ok(apiRef.current && apiRef.current.g, 'the imperative ref exposes the attached client');
   assert.equal(new URL(document.querySelector('iframe').src).searchParams.get('play'), '5000', 'defaultProps supplied the default play setting');
   assert.ok(updateObservable.some(([, value]) => value && value.subscription), 'onUpdateObservableG received the live subscription');
   await waitForIdle();
@@ -134,6 +137,7 @@ async function waitForIdle() {
   await waitForIdle();
   const clearsAfterEmpty = updateObservable.filter(([error, value]) => error === undefined && value === undefined).length;
   assert.ok(clearsAfterEmpty > clearsBeforeEmpty, 'empty dataset detached the iframe and cleared its observable handles');
+  assert.equal(apiRef.current.g, null, 'the imperative ref no longer exposes the disposed client after detach');
 
   render(isStrict ? React.createElement(React.StrictMode, null, element('s2', 'blue', currentCallback, 'dataset-1')) : element('s2', 'blue', currentCallback, 'dataset-1'));
   await settle();
@@ -147,6 +151,7 @@ async function waitForIdle() {
   const clearsAfterUnmount = updateObservable.filter(([error, value]) => error === undefined && value === undefined).length;
   assert.ok(clearsAfterUnmount > clearsBeforeUnmount, 'unmount cleared onUpdateObservableG handles');
   assert.ok(Graphistry.defaultProps && Graphistry.defaultProps.play === 5, 'the component retains its documented defaultProps metadata');
+  assert.deepStrictEqual(errors, [], 'detach/unmount produced no React or Falcor transport errors');
   process.stdout.write(JSON.stringify({ react: React.version, strict: isStrict, connected: connected.length, cleared: clearsAfterUnmount,
     defaultPropsMetadata: Graphistry.defaultProps.play, peerRange: require('../../../client-api-react/package.json').peerDependencies,
     warnings, errors }) + '\n');

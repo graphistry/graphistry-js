@@ -294,7 +294,7 @@ function propsToCommands({ g, props, prevState, axesMap, tolerateLoadErrors }) {
     return commands;
 }
 
-function handleUpdates({ g, isFirstRun, axesMap, props }) {
+function handleUpdates({ g, gRef, isFirstRun, axesMap, props, inFlight }) {
     const prevState = {};
     const currState = {};
     bindings.forEach(({ name }) => {
@@ -312,13 +312,20 @@ function handleUpdates({ g, isFirstRun, axesMap, props }) {
     currState.togglePanel = currTogglePanel;
     prevState.togglePanel = usePrevious(currTogglePanel);
 
-    // Prop updates in flight run to completion: the next render must not cancel them (a quick second
-    // prop change would drop the first). They are cancelled only when the component unmounts.
-    const inFlight = useRef(new Set());
+    // Prop updates in flight run to completion across ordinary prop renders: a quick second prop
+    // change must not drop the first. They are cancelled only on client detach or unmount.
     useEffect(() => () => {
         inFlight.current.forEach((sub) => sub.unsubscribe());
         inFlight.current.clear();
     }, []);
+
+    // A detached iframe disposes its client transport. Cancel prop commands started for that
+    // client before its emitter is torn down, including commands that are still awaiting replies.
+    useEffect(() => {
+        if (g) return;
+        inFlight.current.forEach((sub) => sub.unsubscribe());
+        inFlight.current.clear();
+    }, [g]);
 
     useEffect(() => {
         console.debug('update any settings', !isFirstRun && g && g.g, { isFirstRun, readyG: g && g.g, props, prevState, currState });
@@ -326,7 +333,7 @@ function handleUpdates({ g, isFirstRun, axesMap, props }) {
         if (isFirstRun) {
             console.log('firstRun; skip updates')
             return;
-        } else if (!g) {
+        } else if (!g || gRef.current !== g) {
             console.log('no g; skip updates')
             return;
         }
@@ -354,8 +361,8 @@ function handleUpdates({ g, isFirstRun, axesMap, props }) {
 
 
 function generateIframeRef({
-    setLoading, setLoadingMessage, setG, setGSub, setGObs, setGErr, setFirstRun,
-    url, props,
+    setLoading, setLoadingMessage, setG, gRef, setGSub, setGObs, setGErr, setFirstRun,
+    url, props, inFlight,
     axesMap,
     tolerateLoadErrors
 }) {
@@ -383,6 +390,7 @@ function generateIframeRef({
                         (g) => of(g).pipe(
                             tap((g) => {
                                 console.debug('new graphistryJS2', g);
+                                gRef.current = g;
                                 // client-api emits again only for a new page state (a reload into another
                                 // session) and releases the previous one, so g follows every emission
                                 setG(g);
@@ -441,6 +449,10 @@ function generateIframeRef({
             const cleanup = () => {
                 // React 19 ref cleanup: the iframe was detached (unmount or a new URL)
                 console.debug('iframe unmounted!', iframe);
+                gRef.current = null;
+                setG(null);
+                inFlight.current.forEach((activeSub) => activeSub.unsubscribe());
+                inFlight.current.clear();
                 sub.unsubscribe();
                 if (subRef.current === sub) {
                     subRef.current = null;
@@ -454,6 +466,10 @@ function generateIframeRef({
         } else {
             // before React 19 a detached ref is called with null instead of running the cleanup
             console.debug('no iframe', typeof (iframe), { iframe, url });
+            gRef.current = null;
+            setG(null);
+            inFlight.current.forEach((activeSub) => activeSub.unsubscribe());
+            inFlight.current.clear();
             if (subRef.current) {
                 subRef.current.unsubscribe();
                 subRef.current = null;
@@ -489,15 +505,17 @@ const Graphistry = forwardRef((props, ref) => {
     const [loadingMessage, setLoadingMessage] = useState(props.loadingMessage || '');
 
     const [g, setG] = useState(null);
+    const gRef = useRef(null);
     const [gObs, setGObs] = useState(null);
     const [gSub, setGSub] = useState(null);
     const [gErr, setGErr] = useState(undefined);
     const prevSub = usePrevious(gSub);
 
     const [axesMap] = useState(new WeakMap());
+    const inFlight = useRef(new Set());
 
     const [isFirstRun, setFirstRun] = useState(true);
-    handleUpdates({ g, isFirstRun, axesMap, props });
+    handleUpdates({ g, gRef, isFirstRun, axesMap, props, inFlight });
 
     //props changes override latest etl
     const prevDataset = usePrevious(props.dataset);
@@ -526,19 +544,20 @@ const Graphistry = forwardRef((props, ref) => {
         const exportedCalls = {};
         Object.values(calls).forEach((jsCommand) => {
             exportedCalls[jsCommand] = (...args) => {
-                if (!g) {
+                const currentG = gRef.current;
+                if (!currentG) {
                     console.error(`g not ready for ${jsCommand}`);
                     return;
                 }
                 console.log('calling', jsCommand, args);
-                return g[jsCommand](...args);
+                return currentG[jsCommand](...args);
             }
         });
 
         console.log('Updating forward ref', {g, calls, exportedCalls});
 
         return {
-            g,
+            g: gRef.current,
             ...exportedCalls
         };
     }, [g]);
@@ -593,8 +612,8 @@ const Graphistry = forwardRef((props, ref) => {
 
     //Initial frame load and settings
     const iframeRef = generateIframeRef({
-        setLoading, setLoadingMessage, setG, setGSub, setGObs, setGErr, setFirstRun,
-        url, props,
+        setLoading, setLoadingMessage, setG, gRef, setGSub, setGObs, setGErr, setFirstRun,
+        url, props, inFlight,
         axesMap,
         tolerateLoadErrors
     });

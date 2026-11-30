@@ -4,7 +4,7 @@ import { Model } from '@graphistry/falcor-model-rxjs';
 import { PostMessageDataSource } from '@graphistry/falcor-socket-datasource';
 import { $ref, $atom, $value } from '@graphistry/falcor-json-graph';
 import { Client as ClientBase, ClientPKey as ClientPKeyBase, Dataset as DatasetBase, File as FileBase, EdgeFile as EdgeFileBase, NodeFile as NodeFileBase } from '@graphistry/js-upload-api';
-import { areSameInit, isAllowedFrameEvent } from './frame-policy.js';
+import { advanceInitState, areSameInit, isAllowedFrameEvent } from './frame-policy.js';
 
 
 const CLIENT_SUBSCRIPTION_API_VERSION = 1;
@@ -1821,6 +1821,17 @@ function frameMessages(frameWindow, expectedOrigin) {
         map((event) => event.data));
 }
 
+function distinctInitStates() {
+    return (source) => source.pipe(
+        scan((previous, value) => {
+            const transition = advanceInitState(previous && previous.state, value);
+            return { ...transition, value };
+        }, null),
+        filter(({ emit }) => emit),
+        map(({ value }) => value)
+    );
+}
+
 // Emits once each time the page in this graph's frame boots again (an iframe load, then the page's
 // first init). A new page starts without subscriptions, so subscribers send theirs again.
 function frameReboots(g) {
@@ -2078,7 +2089,7 @@ export function graphistryJS(iFrame, { expectedOrigin: expectedOriginOption } = 
                 )),
                 // The page posts init when it boots and again for each ready (sent on every iframe load):
                 // keep the current state unless the page now shows another workbook or view.
-                distinctUntilChanged(areSameInit),
+                distinctInitStates(),
                 switchMap(({ target, expectedOrigin, targetOrigin, cache, cache2, subscriptionAPIVersion }) => {
                     console.debug('Graphistry API: init filter passed 2, handling', { target, cache, cache2, subscriptionAPIVersion });
 

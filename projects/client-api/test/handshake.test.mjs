@@ -335,6 +335,38 @@ test('a same-workbook reload with a changed current view emits new state and dis
     a.sub.unsubscribe();
 });
 
+test('a full init refines a partial view baseline before a later view change', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const iframe = new FakeIframe(frame);
+    const fullCache = frame.cache.bind(frame);
+    let initCount = 0;
+    frame.init = function () {
+        const cache = initCount++ === 0
+            ? { workbooks: { open: { $type: 'ref', value: ['workbooksById', 'w1'] } },
+                workbooksById: { w1: { id: 'w1' } } }
+            : fullCache();
+        this.toParent({ type: 'init', agent: 'graphistryjs', cache, subscriptionAPIVersion: 1 });
+    };
+    const a = connect(iframe);
+    await waitFor(() => a.states.length >= 1, 'state from partial init');
+    const oldState = a.latest();
+    const oldEmitter = oldState.models.model._source.emitter;
+    let disposeCount = 0;
+    const dispose = oldEmitter.dispose;
+    oldEmitter.dispose = function () { disposeCount++; return dispose.call(this); };
+
+    frame.init(); // full init completes the partial envelope with view v1; no duplicate state
+    await tick(30);
+    assert.equal(a.states.length, 1, 'the full init for the same view must refine the baseline without re-emitting');
+
+    frame.view = 'v2';
+    iframe.load(); // ready triggers the reload init for view v2
+    await waitFor(() => a.states.length >= 2, 'state after changed-view reload');
+    assert.equal(viewPath(a.latest()), 'workbooksById.w1.viewsById.v2');
+    assert.equal(disposeCount, 1, 'the datasource from the partial init state must be disposed');
+    a.sub.unsubscribe();
+});
+
 test('a command runs once and reports success to its callback', async () => {
     const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
     const iframe = new FakeIframe(frame);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fc from 'fast-check';
-import { areSameInit, isAllowedFrameEvent } from '../src/frame-policy.js';
+import { advanceInitState, areSameInit, isAllowedFrameEvent } from '../src/frame-policy.js';
 
 const originArb = fc.constantFrom('https://viz-a.test', 'https://viz-b.test', 'https://attacker.test', 'null');
 const sourceArb = fc.constantFrom('attached', 'sibling');
@@ -37,10 +37,20 @@ class InitCommand {
             workbooks: model.workbooks,
             view: this.partial ? undefined : this.viewId
         };
-        const changed = !areSameInit(real.lastInit, next);
-        const modelChanged = real.lastInit.view != null && !this.partial && real.lastInit.view !== this.viewId;
-        assert.equal(changed, modelChanged);
-        if (changed) real.lastInit = next;
+        const transition = advanceInitState(real.lastInit, next);
+        const modelPrevious = real.modelInit;
+        const sameIdentity = modelPrevious.target === next.target
+            && modelPrevious.targetOrigin === next.targetOrigin
+            && modelPrevious.expectedOrigin === next.expectedOrigin
+            && modelPrevious.subscriptionAPIVersion === next.subscriptionAPIVersion
+            && modelPrevious.workbooks === next.workbooks;
+        const modelChanged = !sameIdentity || (modelPrevious.view != null && next.view != null
+            && modelPrevious.view !== next.view);
+        assert.equal(transition.emit, modelChanged);
+        if (!sameIdentity || modelChanged) real.modelInit = next;
+        else if (modelPrevious.view == null && next.view != null) real.modelInit = { ...modelPrevious, view: next.view };
+        assert.equal(transition.state.view, real.modelInit.view);
+        real.lastInit = transition.state;
     }
     toString() { return `init(view=${this.viewId}, partial=${this.partial})`; }
 }
@@ -49,6 +59,26 @@ class AttachCommand {
     check() { return true; }
     run(model, real) { model.attached = true; real.attached = true; }
     toString() { return 'attach'; }
+}
+
+class PartialFullChangedViewCommand {
+    constructor(view1, view2) { Object.assign(this, { view1, view2 }); }
+    check() { return this.view1 !== this.view2; }
+    run() {
+        const partial = { target: 'frame', targetOrigin: 'https://viz-a.test', expectedOrigin: 'https://viz-a.test',
+            subscriptionAPIVersion: 1, workbooks: 'w', view: undefined };
+        const full = { ...partial, view: this.view1 };
+        const changed = { ...partial, view: this.view2 };
+        const first = advanceInitState(null, partial);
+        const second = advanceInitState(first.state, full);
+        const third = advanceInitState(second.state, changed);
+        assert.equal(first.emit, true, 'the initial partial init creates the state');
+        assert.equal(second.emit, false, 'the full init refines the view baseline without duplicating state');
+        assert.equal(second.state.view, this.view1, 'the baseline learns the full init view');
+        assert.equal(third.emit, true, 'a later changed view creates a new state');
+        assert.equal(third.state.view, this.view2);
+    }
+    toString() { return `partial->full(${this.view1})->changed(${this.view2})`; }
 }
 
 class DetachCommand {
@@ -94,6 +124,9 @@ class TypedViewCommand {
 const commands = [
     originArb.chain((origin) => sourceArb.chain((source) => agentArb.map((agent) => new MessageCommand(source, origin, agent)))),
     fc.tuple(fc.string({ minLength: 1, maxLength: 5 }), fc.boolean()).map(([view, partial]) => new InitCommand(view, partial)),
+    fc.tuple(fc.string({ minLength: 1, maxLength: 5 }), fc.string({ minLength: 1, maxLength: 5 }))
+        .filter(([view1, view2]) => view1 !== view2)
+        .map(([view1, view2]) => new PartialFullChangedViewCommand(view1, view2)),
     fc.integer({ min: 0, max: 1 }).map((requestId) => new Concurrent401Command(requestId)),
     fc.constant(new RefreshFailureCommand()),
     fc.array(fc.integer({ min: 0, max: 255 }), { maxLength: 8 }).chain((bytes) => {
@@ -122,7 +155,7 @@ fc.assert(fc.property(commandArb, (trace) => {
         workbooks: model.workbooks,
         view: 'view-0'
     };
-    const real = { frame, sibling, lastInit: initial, attached: true };
+    const real = { frame, sibling, lastInit: initial, modelInit: initial, attached: true };
     fc.modelRun(() => ({ model, real }), trace);
 }), { numRuns: runs, seed, verbose: true });
 
@@ -137,6 +170,15 @@ const expectMutationToFail = (name, contract) => {
 expectMutationToFail('F2 same-workbook view dedupe', () => {
     const faultySameInit = (left, right) => left.target === right.target && left.workbooks === right.workbooks;
     assert.equal(faultySameInit(a, b), false, 'view change must emit a new state');
+});
+expectMutationToFail('partial init view baseline latch', () => {
+    const partial = { ...a, view: undefined };
+    const full = { ...a, view: 'v1' };
+    const changed = { ...a, view: 'v2' };
+    let faultyBaseline = partial;
+    if (!areSameInit(faultyBaseline, full)) faultyBaseline = full;
+    assert.equal(areSameInit(faultyBaseline, changed), false,
+        'the partial->full->changed-view sequence must recognize the final view change');
 });
 expectMutationToFail('F5 cross-origin init/message acceptance', () => {
     const faultySourceOnly = (event, source) => event.source === source && event.data.agent === 'graphistryjs';

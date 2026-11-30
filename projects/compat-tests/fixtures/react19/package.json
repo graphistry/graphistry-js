@@ -2,6 +2,15 @@
   "name": "@graphistry/compat-react19",
   "version": "0.0.0",
   "private": true,
-  "scripts": { "test": "REACT_FIXTURE=react19 node test.cjs" },
-  "dependencies": { "react": "19.2.4", "react-dom": "19.2.4", "jsdom": "26.1.0" }
+  "scripts": {
+    "test": "REACT_FIXTURE=react19 node test.cjs"
+  },
+  "dependencies": {
+    "jsdom": "26.1.0",
+    "prop-types": "15.8.1",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "shallowequal": "1.1.0",
+    "uuid": "9.0.1"
+  }
 }
