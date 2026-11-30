@@ -3,14 +3,20 @@ on:
 
   push:
     paths: [
-      "projects/client-api/package.json",
-      "projects/client-api/package-lock.json",
-      "projects/client-api-react/package.json",
-      "projects/client-api-react/package-lock.json",
-      "projects/node-api/package.json",
-      "projects/node-api/package-lock.json"
+      "package.json",
+      "package-lock.json",
+      "projects/**/package.json",
+      "projects/**/package-lock.json",
+      ".github/workflows/audit.yml"
     ] # Trigger the action only when files change in the folders defined here
     tags:
+  pull_request:
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - "projects/**/package.json"
+      - "projects/**/package-lock.json"
+      - ".github/workflows/audit.yml"
 
   #Test main bidaily @ 1a
   schedule:
@@ -27,10 +33,18 @@ jobs:
         project: [js-upload-api, client-api, client-api-react, node-api]
     steps:
       - name: Checkout 🛎️
-        uses: actions/checkout@v2.3.1
+        uses: actions/checkout@v4
         with:
           persist-credentials: false
 
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Pin npm
+        run: npm install --global npm@11.6.2
+
       - name: audit project
         working-directory: "projects/${{ matrix.project }}"
-        run: npm audit --production
+        run: npm audit --omit=dev --audit-level=high

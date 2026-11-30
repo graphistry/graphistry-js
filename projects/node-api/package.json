@@ -77,5 +77,11 @@
   "dependencies": {
     "@graphistry/js-upload-api": "^5.1.8",
     "node-fetch-commonjs": "^3.2.4"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "overrides": {
+    "uuid": "11.1.1"
   }
 }

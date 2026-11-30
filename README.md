@@ -146,3 +146,9 @@ To support server-acceleration and fast interactions, Graphistry decouples uploa
     - The client JavaScript APIs will updated to the new JWT method alongside recent CORS and SSO updates; contact staff if you desire assistance
 - Sessions are based on unguessable web keys: sharing a secret ID means sharing read access
 - Datasets are immutable and thus their integrity is safe for sharing, while session state (e.g., filters) are writable: share a copy when in doubt
+
+## Node.js support
+
+The published Node package is supported on Node.js 22 and later. Node.js 22 is the primary
+Maintenance LTS line; Node.js 26 is included as the forward-compatibility Active LTS CI lane.
+Node.js 20 reached end of life and is not supported. Repository builds use npm 11.6.2.

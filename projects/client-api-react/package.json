@@ -143,5 +143,8 @@
     "@graphistry/falcor-socket-datasource": {
       "uuid": "11.1.1"
     }
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

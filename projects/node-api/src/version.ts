@@ -1,26 +1,9 @@
-/*
-import { dirname, join } from 'path';
-import { readFileSync } from 'fs';
 import { createRequire } from 'module';
 
-const require = createRequire(import.meta.url);
+// Use a package-scoped require so the same version lookup works in emitted ESM
+// and CommonJS builds. The package explicitly exports its package.json.
+const nodeRequire = createRequire(`${process.cwd()}/package.json`);
+const packageManifest = nodeRequire('@graphistry/node-api/package.json') as { version: string };
 
-export const version = JSON.parse(
-    <string> <unknown> readFileSync(join(dirname(require.resolve("@graphistry/node-api")), "package.json"))
-).version;
-*/
-
-let resolvedVersion;
-try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    resolvedVersion = require(`@graphistry/node-api/package.json`).version ?? 'unknown';
-} catch (e) {
-    resolvedVersion = 'unknown';
-}
-
-/**
- * The version of @graphistry/node-api.
- * 
- * If the version is not available, it will be `unknown`.
- */
-export const version = resolvedVersion;
+/** The version of @graphistry/node-api installed by this consumer. */
+export const version = packageManifest.version;

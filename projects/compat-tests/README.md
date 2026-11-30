@@ -19,6 +19,11 @@ The packed-consumer smoke expects built `client-api`, `client-api-react`, `js-up
 `node-api` packages. It runs `npm pack`, installs those tarballs into clean temporary CJS and ESM
 consumers, then checks runtime imports, TypeScript declarations, `module`, and `jsnext:main`:
 
+The private Create React App example builds still use the legacy webpack 4 OpenSSL behavior.
+The Node 22 and Node 26 CI matrix sets `NODE_OPTIONS=--openssl-legacy-provider` for those example
+builds. Published package builds and the React 17/18 StrictMode/19 compatibility fixtures do not
+depend on that legacy provider.
+
 ```sh
 npm run test:packed
 ```

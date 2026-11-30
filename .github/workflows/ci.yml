@@ -9,6 +9,7 @@ on:
   push:
     paths: [
       "projects/js-upload-api/**",
+      "projects/**",
       "projects/client-api/.eslintrc",
       "projects/client-api/index.js",
       "projects/client-api/package.json",
@@ -47,9 +48,15 @@ on:
 jobs:
   ci:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [22, 26]
     env:
       COMPOSE_DOCKER_CLI_BUILD: 1
       DOCKER_BUILDKIT: 1
+      NODE_IMAGE: node:${{ matrix.node-version }}-bookworm-slim
+      NODE_OPTIONS: --openssl-legacy-provider
 
     steps:
     - name: "Checkout"
@@ -57,18 +64,76 @@ jobs:
       with:
         fetch-depth: 0
 
+    - name: "Set up Node.js ${{ matrix.node-version }}"
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ matrix.node-version }}
+        cache: npm
+
+    - name: "Pin npm"
+      run: npm install --global npm@11.6.2
+
+    - name: "Clean install every lockfile"
+      shell: bash
+      run: |
+        set -euo pipefail
+        while IFS= read -r lock; do
+          dir="${lock%/package-lock.json}"
+          echo "npm ci: $dir"
+          if [[ "$dir" == "." ]]; then
+            npm ci --omit=dev
+          else
+            (cd "$dir" && npm ci)
+          fi
+        done < <(find . -name package-lock.json -not -path '*/node_modules/*' -print | sort)
+        git diff --exit-code -- '**/package-lock.json'
+
+    - name: "Link local public packages"
+      run: |
+        (cd projects/js-upload-api && npm link)
+        (cd projects/client-api && npm link @graphistry/js-upload-api)
+        (cd projects/client-api-react && npm link @graphistry/client-api)
+        (cd projects/cra-test && npm link @graphistry/client-api-react)
+        (cd projects/cra-test-18 && npm link @graphistry/client-api-react)
+
     # Compose v2 (`docker compose`): the v1 `docker-compose` binary is no longer on GitHub runners
     - name: "Build and lint"
       run: |
-        docker compose build
+        docker compose build --build-arg NODE_IMAGE="$NODE_IMAGE"
+        npm --prefix projects/js-upload-api run lint
+        npm --prefix projects/client-api run lint
+        npm --prefix projects/client-api-react run lint
+        npm --prefix projects/node-api run lint
+        npm --prefix projects/js-upload-api run build
+        npm --prefix projects/client-api run build
+        npm --prefix projects/client-api-react run build
+        npm --prefix projects/node-api run build
 
-    - name: "Lint"
+    - name: "Build private CRA examples"
+      if: matrix.node-version == 22
       run: |
-        docker compose run --rm --entrypoint=/usr/local/bin/node graphistry-js ./node_modules/lerna/dist/cli.js run lint
+        npm --prefix projects/cra-test run build
+        npm --prefix projects/cra-test-18 run build
 
     - name: "Unit tests"
       run: |
-        docker compose run --rm --entrypoint=/bin/sh graphistry-js -c "set -e; cd projects/js-upload-api && npm run test:unit; cd ../client-api && npm run test:unit && FC_RUNS=1000 npm run test:unit:property; cd ../client-api-react && npm run test:unit"
+        npm --prefix projects/js-upload-api run test:unit
+        npm --prefix projects/client-api run test:unit
+        (cd projects/client-api && FC_RUNS=1000 npm run test:unit:property)
+        npm --prefix projects/client-api-react run test:unit
+        npm --prefix projects/node-api run test
+
+    - name: "React compatibility matrix"
+      run: npm --prefix projects/compat-tests run test:react-matrix
+
+    - name: "Packed CJS, ESM, and TypeScript consumers"
+      run: npm --prefix projects/compat-tests run test:packed
+
+    - name: "Install Chromium"
+      run: npx --yes playwright@1.65.1 install --with-deps chromium
+
+    - name: "Playwright multi-origin browser tests"
+      run: npm --prefix projects/client-api-e2e run test:e2e:browser
 
     #- name: Storybook 🔧
     #  run: ./tools/storybook.sh
