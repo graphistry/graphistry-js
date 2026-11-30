@@ -3,7 +3,9 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
-## Dev
+## Unreleased
+
+Combined changes from PRs #208, #210, and #211.
 
 ### Changed
 
@@ -13,8 +15,9 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 * **js-upload-api**: Requests, headers, credentials, tokens and upload payloads are no longer written to the console (carries the 4.6.2 to 4.6.6 logging fix forward to 5.x).
 * **client-api-react**: The legacy ETL upload no longer logs its URL or payload, and encodes `apiKey` in the URL.
+* A consumer-visible moderate `uuid` advisory remains through `@graphistry/falcor-socket-datasource`; fresh packed production consumer audits show no high or critical advisories. See `evidence/a3/security-acceptance-matrix.md`.
 
-### Fix
+### Fixed
 
 * **client-api-react**: Apply component defaults with React 19's JSX runtime and preserve fractional `play` durations. Fixes #198; related context in #207.
 * **js-upload-api**: A failed first login no longer crashes Node with an unhandled rejection and is no longer cached: the next request logs in again. Concurrent requests share one login.
@@ -46,17 +49,23 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 * **client-api-react**: Unmounting `<Graphistry>` releases its client-api subscription, listeners and data source on React versions before 19 too (they ignore the cleanup returned by the iframe ref callback).
 * **client-api-react**: A prop update in flight is no longer cancelled by the next render, so two quick prop changes both reach the visualization; updates in flight are cancelled only on unmount.
 
-### Tests
+### Added
 
-* **js-upload-api**: Add unit tests with a mocked fetch (`npm run test:unit`, after `npm run build`).
-* **client-api**: Add embed protocol tests with fake viz frames, including several graphs on one page (`npm run test:unit`).
-* **client-api-react**: Add unit tests for the iframe URL and panel toggling (`npm run test:unit`).
+* **client-api**: Add the `expectedOrigin` option to `graphistryJS` for callers that need to pin an embed host before the initial handshake; opaque sandbox origins (`'null'`) remain supported when no origin is configured.
+* **node-api**: Export the `ClientType` union for password and personal-key clients.
+* **js-upload-api**, **client-api**, **client-api-react**: Add unit and protocol tests for auth refresh, binary uploads, embed isolation and React lifecycle behavior.
 
 ### Infra
 
 * **client-api-react**: `build:full:min:js` builds the minified full bundles (`dist/index.full.*.min.js`); it rebuilt the non-minified ones.
 * **client-api**: `jsnext:main` points to a file the build produces (`dist/index.full.esm.min.js`).
-* **CI**: Use Compose v2 (`docker compose`), as the v1 `docker-compose` binary is no longer on GitHub runners, update `actions/checkout` to v4, and run the unit tests of js-upload-api, client-api and client-api-react in the built image.
+* **CI**: Use Compose v2 (`docker compose`), as the v1 `docker-compose` binary is no longer on GitHub runners, update `actions/checkout` to v4, and run the unit tests of js-upload-api, client-api and client-api-react in the built image. The verified baseline is Node.js 22 and 26.
+
+## 5.1.8 - 2025-07-16
+
+### Fixed
+
+* Fix DEVELOP.md documentation.
 
 ## 5.1.6 - 2025-07-09
 
