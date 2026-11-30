@@ -52,7 +52,7 @@
     "lock:fix": "npm i --package-lock-only",
     "prebuild:docs": "rimraf docs",
     "lint": "eslint src",
-    "test:unit": "esbuild test/handshake.test.mjs --bundle --platform=node --format=esm --outfile=build/handshake.test.mjs && node build/handshake.test.mjs",
+    "test:unit": "esbuild test/handshake.test.mjs --bundle --platform=node --format=esm --external:@graphistry/falcor-socket-datasource --outfile=build/handshake.test.mjs && node build/handshake.test.mjs",
     "clean": "npm run clean:install && npm run clean:build && npm run clean:docs",
     "clean:install": "rimraf node_modules",
     "clean:build": "rimraf dist es libs",
