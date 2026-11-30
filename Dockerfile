@@ -96,6 +96,7 @@ COPY \
     projects/node-api/tsconfig.json \
     projects/node-api/tsconfig.cjs.json \
     /opt/graphistry-js/projects/node-api/
+COPY projects/node-api/scripts/postbuild-cjs.mjs /opt/graphistry-js/projects/node-api/scripts/postbuild-cjs.mjs
 RUN echo "=== Building node-api ===" \
     && npm --prefix projects/node-api run build
 

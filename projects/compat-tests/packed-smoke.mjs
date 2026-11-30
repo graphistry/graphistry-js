@@ -43,7 +43,7 @@ for (const kind of ['cjs', 'esm']) {
     const reactManifest = JSON.parse(await readFile(join(consumer, 'node_modules/@graphistry/client-api-react/package.json'), 'utf8'));
     assert.ok(existsSync(join(consumer, 'node_modules/@graphistry/client-api', clientManifest['jsnext:main'])));
     assert.ok(existsSync(join(consumer, 'node_modules/@graphistry/client-api-react', reactManifest.module)));
-    run('node', [kind === 'cjs' ? 'index.cjs' : 'index.mjs'], consumer);
+    run('node', [join(consumer, kind === 'cjs' ? 'index.cjs' : 'index.mjs')], tmpdir());
     run(join(consumer, 'node_modules/.bin/tsc'), ['--noEmit', '--moduleResolution', 'node', '--module', 'commonjs', '--target', 'es2020', 'types.ts'], consumer);
 }
 console.log('Packed CJS, ESM, types, module and jsnext:main smoke PASS');

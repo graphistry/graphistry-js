@@ -18,6 +18,8 @@ A5_PACK_DIR=/tmp/a5-packages A5_REACT_FIXTURE=react19 npm run test:react-fixture
 The packed-consumer smoke expects built `client-api`, `client-api-react`, `js-upload-api`, and
 `node-api` packages. It runs `npm pack`, installs those tarballs into clean temporary CJS and ESM
 consumers, then checks runtime imports, TypeScript declarations, `module`, and `jsnext:main`:
+the CJS and ESM entrypoints also execute with `process.cwd()` set to `os.tmpdir()` and assert that
+the node-api client reports the version from its installed package.
 
 The private Create React App example builds still use the legacy webpack 4 OpenSSL behavior.
 The Node 22 and Node 26 CI matrix sets `NODE_OPTIONS=--openssl-legacy-provider` for those example

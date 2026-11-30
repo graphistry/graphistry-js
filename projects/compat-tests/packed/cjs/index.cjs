@@ -8,4 +8,5 @@ assert.equal(typeof react.Graphistry, 'object');
 assert.equal(typeof upload.Client, 'function');
 assert.equal(typeof node.Client, 'function');
 assert.equal(require('@graphistry/node-api/package.json').version, '5.1.6');
+assert.equal(new node.Client('user', 'password').version, '5.1.6');
 console.log('packed CJS imports PASS');

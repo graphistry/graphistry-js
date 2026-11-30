@@ -7,4 +7,5 @@ assert.equal(typeof graphistryJS, 'function');
 assert.equal(typeof Graphistry, 'object');
 assert.equal(typeof Client, 'function');
 assert.equal(typeof NodeClient, 'function');
+assert.equal(new NodeClient('user', 'password').version, '5.1.6');
 console.log('packed ESM imports PASS');
