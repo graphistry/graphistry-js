@@ -4,6 +4,7 @@ import { Model } from '@graphistry/falcor-model-rxjs';
 import { PostMessageDataSource } from '@graphistry/falcor-socket-datasource';
 import { $ref, $atom, $value } from '@graphistry/falcor-json-graph';
 import { Client as ClientBase, ClientPKey as ClientPKeyBase, Dataset as DatasetBase, File as FileBase, EdgeFile as EdgeFileBase, NodeFile as NodeFileBase } from '@graphistry/js-upload-api';
+import { areSameInit, isAllowedFrameEvent } from './frame-policy.js';
 
 
 const CLIENT_SUBSCRIPTION_API_VERSION = 1;
@@ -1775,8 +1776,7 @@ export function playUpdates(g) {
 // window, so the source must be the frame's own window; an agent other than graphistryjs is refused
 // (older viz pages may not set one).
 function isFromFrame(event, frameWindow) {
-    return Boolean(event && event.source === frameWindow && event.data
-        && (event.data.agent === undefined || event.data.agent === 'graphistryjs'));
+    return isAllowedFrameEvent(event, frameWindow);
 }
 
 // targetOrigin for posts to a frame, learned from its init. An opaque origin (sandboxed frame)
@@ -1814,22 +1814,10 @@ function initView({ cache, cache2 }) {
 
 // Two inits describe the same page state: same frame, origin, API version and workbook. The
 // workbook key is computed when the init arrives, before a Model mutates the cache it was given.
-function sameInit(a, b) {
-    return a.target === b.target
-        && a.targetOrigin === b.targetOrigin
-        && a.expectedOrigin === b.expectedOrigin
-        && a.subscriptionAPIVersion === b.subscriptionAPIVersion
-        && a.workbooks === b.workbooks
-        // Partial init envelopes may omit the current-view ref. Treat a missing view as unknown,
-        // while distinguishing two known view identities for the same workbook.
-        && (a.view == null || b.view == null || a.view === b.view);
-}
-
 // Message data posted by this graph's frame only (no frame known: every message, legacy behavior).
 function frameMessages(frameWindow, expectedOrigin) {
     return fromEvent(window, 'message').pipe(
-        filter((event) => (!frameWindow || (event && event.source === frameWindow))
-            && (!expectedOrigin || event.origin === expectedOrigin)),
+        filter((event) => isAllowedFrameEvent(event, frameWindow, expectedOrigin)),
         map((event) => event.data));
 }
 
@@ -1999,6 +1987,10 @@ function addCallbacks(obs, target) {
  * @func graphistryJS
  * @exports module:Graphistry
  * @param {Object} IFrame - An IFrame that hosts a Graphistry visualization.
+ * @param {Object} [options] - Optional handshake policy.
+ * @param {string} [options.expectedOrigin] - Exact origin required for init messages. By default,
+ *   the first accepted init's origin is learned and pinned across reloads. An opaque sandbox origin
+ *   is the string `'null'`; outbound messages use `'*'` because opaque origins cannot be targeted.
  * @return {@link GraphistryState} - Observable that emits {@link GraphistryState} (must .subscribe() to start listening)
  * @example
  *
@@ -2042,6 +2034,10 @@ export function graphistryJS(iFrame, { expectedOrigin: expectedOriginOption } = 
         && (typeof expectedOriginOption !== 'string' || !expectedOriginOption || expectedOriginOption === '*')) {
         throw new Error('expectedOrigin must be a non-empty, specific origin');
     }
+    // Learn the final origin on the first accepted init and keep it for every later load. An
+    // iframe keeps its WindowProxy across navigation, so source equality alone cannot authenticate
+    // an init after a redirect or same-frame navigation.
+    let learnedOrigin = expectedOriginOption;
 
     console.debug('init graphistryJS: modified', { iFrame, fromEvent, updateSetting, ajax });
 
@@ -2067,12 +2063,14 @@ export function graphistryJS(iFrame, { expectedOrigin: expectedOriginOption } = 
                                 // Every graph on the page receives every frame's init on this window:
                                 // accept only the one posted by this iframe's page.
                                 filter((event) => isFromFrame(event, target) && event.data.type === 'init'
-                                    && (expectedOriginOption === undefined || event.origin === expectedOriginOption)),
+                                    && (learnedOrigin === undefined || event.origin === learnedOrigin)),
                                 // workbooks is read now: the Model built from this init later mutates its cache
-                                map(({ data: { cache, subscriptionAPIVersion }, cache: cache2, origin }) =>
-                                    ({ target, expectedOrigin: expectedOriginOption || origin,
+                                map(({ data: { cache, subscriptionAPIVersion }, cache: cache2, origin }) => {
+                                    if (learnedOrigin === undefined) learnedOrigin = origin;
+                                    return ({ target, expectedOrigin: learnedOrigin,
                                         targetOrigin: frameOrigin(origin), cache, cache2, subscriptionAPIVersion,
-                                        workbooks: initWorkbooks({ cache, cache2 }), view: initView({ cache, cache2 }) })),
+                                        workbooks: initWorkbooks({ cache, cache2 }), view: initView({ cache, cache2 }) });
+                                }),
                                 tap(({ targetOrigin }) => {
                                     target.postMessage({ type: 'graphistry-init-ack', agent: 'graphistryjs', subscriptionAPIVersion: CLIENT_SUBSCRIPTION_API_VERSION }, targetOrigin);
                                     console.debug('Starting iframe protocol listen flow: Got type: init and sent graphistry-init-ack', { targetOrigin });
@@ -2080,7 +2078,7 @@ export function graphistryJS(iFrame, { expectedOrigin: expectedOriginOption } = 
                 )),
                 // The page posts init when it boots and again for each ready (sent on every iframe load):
                 // keep the current state unless the page now shows another workbook or view.
-                distinctUntilChanged(sameInit),
+                distinctUntilChanged(areSameInit),
                 switchMap(({ target, expectedOrigin, targetOrigin, cache, cache2, subscriptionAPIVersion }) => {
                     console.debug('Graphistry API: init filter passed 2, handling', { target, cache, cache2, subscriptionAPIVersion });
 

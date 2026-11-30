@@ -34,10 +34,12 @@ import { graphistryJS } from '@graphistry/client-api';
 const g = graphistryJS(elt);
 ```
 
-For an additional origin check, pass the exact visualization origin. When omitted, the origin from
-the iframe's `init` message is learned and used for both outbound targeting and inbound message
-validation. Sandboxed frames with the opaque origin `null` continue to use `'*'` for outbound
-`postMessage` targeting while validating incoming events against `null`.
+Pass `expectedOrigin` to require the exact visualization origin. When omitted, the origin from the
+first accepted iframe `init` is learned and pinned across reloads and later inits; a redirect on the
+initial load is therefore trusted at its final origin, while a later navigation to another origin is
+rejected. Recreate the connection when intentionally changing the iframe host. Sandboxed frames
+with the opaque origin `null` use `'*'` for outbound `postMessage` targeting while validating
+incoming events against `null`.
 
 ```javascript
 const g = graphistryJS(elt, { expectedOrigin: 'https://hub.graphistry.com' });

@@ -209,6 +209,20 @@ test('expectedOrigin rejects a wrong-origin init and accepts the configured orig
     a.sub.unsubscribe();
 });
 
+test('the learned origin remains pinned across same-WindowProxy navigation and reload init', async () => {
+    const frame = new FakeFrame({ origin: 'https://viz.test', workbook: 'w1', view: 'v1' });
+    const iframe = new FakeIframe(frame);
+    const a = connect(iframe);
+    await waitFor(() => a.states.length >= 1, 'initial state');
+    const count = a.states.length;
+    frame.toParent({ type: 'init', agent: 'graphistryjs', cache: new FakeFrame({ workbook: 'attacker', view: 'evil' }).cache(), subscriptionAPIVersion: 1 }, 'https://attacker.test');
+    iframe.load();
+    await tick(30);
+    assert.equal(a.states.length, count, 'a foreign-origin init did not replace the trusted state');
+    assert.equal(viewPath(a.latest()), 'workbooksById.w1.viewsById.v1');
+    a.sub.unsubscribe();
+});
+
 test('label updates from another frame are ignored', async () => {
     const frameA = new FakeFrame({ workbook: 'wA', view: 'vA' });
     const frameB = new FakeFrame({ workbook: 'wB', view: 'vB' });

@@ -438,7 +438,7 @@ function generateIframeRef({
             subRef.current = sub;
             setGSub(sub);
             setGObs(obs);
-            return () => {
+            const cleanup = () => {
                 // React 19 ref cleanup: the iframe was detached (unmount or a new URL)
                 console.debug('iframe unmounted!', iframe);
                 sub.unsubscribe();
@@ -448,6 +448,9 @@ function generateIframeRef({
                 setGSub(null); // cause the useEffect to unsubscribe
                 setGObs(null);
             }
+            // React 19 consumes callback-ref cleanup returns. React 17/18 detach by invoking the
+            // callback with null and warn if it receives a function return.
+            return Number.parseInt(React.version, 10) >= 19 ? cleanup : undefined;
         } else {
             // before React 19 a detached ref is called with null instead of running the cleanup
             console.debug('no iframe', typeof (iframe), { iframe, url });
@@ -457,7 +460,7 @@ function generateIframeRef({
             }
             setGSub(null);
             setGObs(null);
-            return () => { };
+            return undefined;
         }
     }, [ url ]);
 }
