@@ -366,6 +366,8 @@ function generateIframeRef({
     // ref: React 19 runs the cleanup returned below, earlier versions call the ref with null. Not in
     // an effect cleanup: StrictMode runs those on its simulated unmount without calling the ref again.
     const subRef = useRef(null);
+    const propsRef = useRef(props);
+    propsRef.current = props;
 
     return useCallback(iframe => {
         if (iframe && url) {
@@ -394,7 +396,11 @@ function generateIframeRef({
                             }),
                             switchMap((g) => {
                                 console.debug('new graphistryJS3', g);
-                                const commands = propsToCommands({ g, props, prevState: {}, axesMap, tolerateLoadErrors });
+                                const currentProps = propsRef.current;
+                                const commands = propsToCommands({
+                                    g, props: currentProps, prevState: {}, axesMap,
+                                    tolerateLoadErrors: currentProps.tolerateLoadErrors
+                                });
                                 if (Object.keys(commands).length) {
                                     console.debug('created all iframe init settings commands', commands);
                                     return forkJoin(commands)
@@ -414,9 +420,10 @@ function generateIframeRef({
                     tap((g) => {
                         console.debug('new iframe all init updates handled, if any', g);
                         setFirstRun(false);
-                        if (props.onClientAPIConnected) {
-                            console.debug('has onClientAPIConnected(), calling', props.onClientAPIConnected);
-                            props.onClientAPIConnected(g);
+                        const onClientAPIConnected = propsRef.current.onClientAPIConnected;
+                        if (onClientAPIConnected) {
+                            console.debug('has onClientAPIConnected(), calling', onClientAPIConnected);
+                            onClientAPIConnected(g);
                         }
                     }),
                 );
@@ -448,6 +455,8 @@ function generateIframeRef({
                 subRef.current.unsubscribe();
                 subRef.current = null;
             }
+            setGSub(null);
+            setGObs(null);
             return () => { };
         }
     }, [ url ]);
