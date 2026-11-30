@@ -81,10 +81,10 @@ class FakeFrame {
             } }
         };
     }
-    toParent(data) {
+    toParent(data, origin = this.origin) {
         // a browser delivers a copy of each posted message (structured clone)
         const copy = JSON.parse(JSON.stringify(data));
-        setTimeout(() => fakeWindow.dispatchEvent(messageEvent(copy, this.window, this.origin)), 0);
+        setTimeout(() => fakeWindow.dispatchEvent(messageEvent(copy, this.window, origin)), 0);
     }
     init() {
         this.toParent({ type: 'init', agent: 'graphistryjs', cache: this.cache(), subscriptionAPIVersion: 1 });
@@ -139,9 +139,9 @@ class FakeIframe extends EventTarget {
 const viewPath = (g) => g.view.getPath().join('.');
 
 // Subscribe to graphistryJS(iframe), collecting every emitted state.
-function connect(iframe) {
+function connect(iframe, options) {
     const states = [];
-    const sub = graphistryJS(iframe).subscribe({ next: (g) => states.push(g), error: (e) => states.push(e) });
+    const sub = graphistryJS(iframe, options).subscribe({ next: (g) => states.push(g), error: (e) => states.push(e) });
     return { states, sub, latest: () => states[states.length - 1] };
 }
 
@@ -178,6 +178,34 @@ test('after init, messages to the frame are sent to its origin, not to any origi
     assert.ok(afterReady.length > 0);
     assert.deepStrictEqual(afterReady.filter(({ targetOrigin }) => targetOrigin !== 'https://viz.test')
         .map(({ data }) => data.type), []);
+    a.sub.unsubscribe();
+});
+
+test('selection messages from a different origin on the same WindowProxy are ignored', async () => {
+    const frame = new FakeFrame({ origin: 'https://viz.test', workbook: 'w1', view: 'v1' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    const seen = [];
+    const sub = selectionUpdates(a.latest()).subscribe((selection) => seen.push(selection.point.join(',')));
+    await tick(10);
+    frame.toParent({ type: 'graphistry-sub-update', agent: 'graphistryjs', path: '.selection.labels', data: { point: [9], edge: [] } }, 'https://attacker.test');
+    frame.toParent({ type: 'graphistry-sub-update', agent: 'graphistryjs', path: '.selection.labels', data: { point: [1], edge: [] } });
+    await tick(30);
+    assert.deepStrictEqual(seen, ['1']);
+    sub.unsubscribe();
+    a.sub.unsubscribe();
+});
+
+test('expectedOrigin rejects a wrong-origin init and accepts the configured origin', async () => {
+    const frame = new FakeFrame({ origin: 'https://viz.test', workbook: 'w1', view: 'v1' });
+    frame.init = function () {
+        this.toParent({ type: 'init', agent: 'graphistryjs', cache: this.cache(), subscriptionAPIVersion: 1 }, 'https://attacker.test');
+        setTimeout(() => this.toParent({ type: 'init', agent: 'graphistryjs', cache: this.cache(), subscriptionAPIVersion: 1 }), 10);
+    };
+    const a = connect(new FakeIframe(frame), { expectedOrigin: 'https://viz.test' });
+    await waitFor(() => a.states.length >= 1, 'state from configured origin');
+    assert.strictEqual(viewPath(a.latest()), 'workbooksById.w1.viewsById.v1');
+    assert.throws(() => graphistryJS(new FakeIframe(frame), { expectedOrigin: '*' }), /expectedOrigin/);
     a.sub.unsubscribe();
 });
 

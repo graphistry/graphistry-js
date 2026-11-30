@@ -1511,7 +1511,7 @@ export function selectionUpdates(g, {withColumns=false, pageSize=1000} = {}) {
                 contentWindow.postMessage({ type: 'graphistry-unsubscribe', agent: 'graphistryjs', path: selectionPath }, targetOrigin);
             }),
             switchMap(() =>
-                frameMessages(contentWindow).pipe(
+                frameMessages(contentWindow, g.expectedOrigin).pipe(
                     filter(o => o && o.type === 'graphistry-sub-update' && o.path === selectionPath),
                     map(o => o.data),
                     distinctUntilChanged(
@@ -1600,7 +1600,7 @@ export function labelUpdates(g={}) {
     if (!(g.subscriptionAPIVersion >= 1)) {
         console.debug('Using legacy source, version:', g.subscriptionAPIVersion, '@client-api.labelUpdates');
 
-        src = frameMessages(g.iFrame && g.iFrame.contentWindow)
+        src = frameMessages(g.iFrame && g.iFrame.contentWindow, g.expectedOrigin)
             .pipe(
                 filter(o => o && o.type === 'labels-update'),
                 shareReplay({ bufferSize: 1, refCount: true }),
@@ -1620,7 +1620,7 @@ export function labelUpdates(g={}) {
                 contentWindow.postMessage({ type: 'graphistry-unsubscribe', agent: 'graphistryjs', path: LABELS_PATH }, targetOrigin);
             }),
             switchMap(() =>
-                frameMessages(contentWindow).pipe(
+                frameMessages(contentWindow, g.expectedOrigin).pipe(
                     filter(o => o && o.type === 'graphistry-sub-update' && o.path === LABELS_PATH),
                     map(o => o.data),
                 )
@@ -1760,7 +1760,7 @@ export function playUpdates(g) {
                 contentWindow.postMessage({ type: 'graphistry-unsubscribe', agent: 'graphistryjs', path: selectionPath }, targetOrigin);
             }),
             switchMap(() =>
-                frameMessages(contentWindow).pipe(
+                frameMessages(contentWindow, g.expectedOrigin).pipe(
                     filter(o => o && o.type === 'graphistry-sub-update' && o.path === selectionPath),
                     map(o => o.data),
                     pairwise(),
@@ -1817,6 +1817,7 @@ function initView({ cache, cache2 }) {
 function sameInit(a, b) {
     return a.target === b.target
         && a.targetOrigin === b.targetOrigin
+        && a.expectedOrigin === b.expectedOrigin
         && a.subscriptionAPIVersion === b.subscriptionAPIVersion
         && a.workbooks === b.workbooks
         // Partial init envelopes may omit the current-view ref. Treat a missing view as unknown,
@@ -1825,9 +1826,10 @@ function sameInit(a, b) {
 }
 
 // Message data posted by this graph's frame only (no frame known: every message, legacy behavior).
-function frameMessages(frameWindow) {
+function frameMessages(frameWindow, expectedOrigin) {
     return fromEvent(window, 'message').pipe(
-        filter((event) => !frameWindow || (event && event.source === frameWindow)),
+        filter((event) => (!frameWindow || (event && event.source === frameWindow))
+            && (!expectedOrigin || event.origin === expectedOrigin)),
         map((event) => event.data));
 }
 
@@ -1840,7 +1842,7 @@ function frameReboots(g) {
     }
     const { contentWindow } = iFrame;
     return fromEvent(iFrame, 'load').pipe(
-        switchMap(() => frameMessages(contentWindow).pipe(
+        switchMap(() => frameMessages(contentWindow, g.expectedOrigin).pipe(
             filter((data) => data && data.type === 'init'),
             take(1))));
 }
@@ -1850,11 +1852,12 @@ function frameReboots(g) {
 //   (another script on the page) throws; deliver only string types from this graph's frame
 // - removeListener computes `indexOf(handler) || -1`, so the handler at index 0 is never removed
 //   and every request leaves its response handler behind
-function hardenEmitter(emitter, frameWindow) {
+function hardenEmitter(emitter, frameWindow, expectedOrigin) {
     const { source } = emitter;
     const deliver = emitter.onPostMessage;
     const onPostMessage = (event) => {
-        if (event && event.source === frameWindow && event.data && typeof event.data.type === 'string') {
+        if (event && event.source === frameWindow && (!expectedOrigin || event.origin === expectedOrigin)
+            && event.data && typeof event.data.type === 'string') {
             deliver(event);
         }
     };
@@ -1883,16 +1886,17 @@ function hardenEmitter(emitter, frameWindow) {
 
 class GraphistryState {
 
-    constructor(subscriptionAPIVersion, iFrame, models, result, targetOrigin = '*') {
+    constructor(subscriptionAPIVersion, iFrame, models, result, targetOrigin = '*', expectedOrigin) {
         this.subscriptionAPIVersion = subscriptionAPIVersion;
         this._iFrame = iFrame;
         this._models = models;
         this.result = result;
         this.targetOrigin = targetOrigin;
+        this.expectedOrigin = expectedOrigin;
     }
 
     clone() {
-        return new GraphistryState(this.subscriptionAPIVersion, this.iFrame, this.models, this.result, this.targetOrigin);
+        return new GraphistryState(this.subscriptionAPIVersion, this.iFrame, this.models, this.result, this.targetOrigin, this.expectedOrigin);
     }
 
     get iFrame() {
@@ -2029,10 +2033,14 @@ function addCallbacks(obs, target) {
  * </script>
  *
  */
-export function graphistryJS(iFrame) {
+export function graphistryJS(iFrame, { expectedOrigin: expectedOriginOption } = {}) {
 
     if (!iFrame) {
         throw new Error('No iframe provided to Graphistry');
+    }
+    if (expectedOriginOption !== undefined
+        && (typeof expectedOriginOption !== 'string' || !expectedOriginOption || expectedOriginOption === '*')) {
+        throw new Error('expectedOrigin must be a non-empty, specific origin');
     }
 
     console.debug('init graphistryJS: modified', { iFrame, fromEvent, updateSetting, ajax });
@@ -2058,10 +2066,12 @@ export function graphistryJS(iFrame) {
                                 tap((v) => { console.debug('Starting iframe protocol listen flow: Message', v) }),
                                 // Every graph on the page receives every frame's init on this window:
                                 // accept only the one posted by this iframe's page.
-                                filter((event) => isFromFrame(event, target) && event.data.type === 'init'),
+                                filter((event) => isFromFrame(event, target) && event.data.type === 'init'
+                                    && (expectedOriginOption === undefined || event.origin === expectedOriginOption)),
                                 // workbooks is read now: the Model built from this init later mutates its cache
                                 map(({ data: { cache, subscriptionAPIVersion }, cache: cache2, origin }) =>
-                                    ({ target, targetOrigin: frameOrigin(origin), cache, cache2, subscriptionAPIVersion,
+                                    ({ target, expectedOrigin: expectedOriginOption || origin,
+                                        targetOrigin: frameOrigin(origin), cache, cache2, subscriptionAPIVersion,
                                         workbooks: initWorkbooks({ cache, cache2 }), view: initView({ cache, cache2 }) })),
                                 tap(({ targetOrigin }) => {
                                     target.postMessage({ type: 'graphistry-init-ack', agent: 'graphistryjs', subscriptionAPIVersion: CLIENT_SUBSCRIPTION_API_VERSION }, targetOrigin);
@@ -2071,7 +2081,7 @@ export function graphistryJS(iFrame) {
                 // The page posts init when it boots and again for each ready (sent on every iframe load):
                 // keep the current state unless the page now shows another workbook or view.
                 distinctUntilChanged(sameInit),
-                switchMap(({ target, targetOrigin, cache, cache2, subscriptionAPIVersion }) => {
+                switchMap(({ target, expectedOrigin, targetOrigin, cache, cache2, subscriptionAPIVersion }) => {
                     console.debug('Graphistry API: init filter passed 2, handling', { target, cache, cache2, subscriptionAPIVersion });
 
                     if (!subscriptionAPIVersion) {
@@ -2090,7 +2100,7 @@ export function graphistryJS(iFrame) {
 
                     // Falcor requests go only to this frame's origin, and replies from other origins are ignored.
                     const source = new PostMessageDataSource(window, target, model, targetOrigin);
-                    hardenEmitter(source.emitter, target);
+                    hardenEmitter(source.emitter, target, expectedOrigin);
                     model._source = source;
                     console.debug('Graphistry API: model source created', model._source);
                     return (new Observable((subscriber) => {
@@ -2122,7 +2132,7 @@ export function graphistryJS(iFrame) {
                                 return { workbook, view };
                             }),
                             tap((v) => { console.debug('Starting iframe protocol obs tap2', v) }),
-                            map(({ workbook, view }) => new GraphistryState(subscriptionAPIVersion, iFrame, { model, view, workbook }, undefined, targetOrigin)),
+                            map(({ workbook, view }) => new GraphistryState(subscriptionAPIVersion, iFrame, { model, view, workbook }, undefined, targetOrigin, expectedOrigin)),
                             tap((result) => {
                                 console.info(`Graphistry API: connected to client`, result)
                             }));

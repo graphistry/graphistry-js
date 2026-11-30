@@ -34,6 +34,15 @@ import { graphistryJS } from '@graphistry/client-api';
 const g = graphistryJS(elt);
 ```
 
+For an additional origin check, pass the exact visualization origin. When omitted, the origin from
+the iframe's `init` message is learned and used for both outbound targeting and inbound message
+validation. Sandboxed frames with the opaque origin `null` continue to use `'*'` for outbound
+`postMessage` targeting while validating incoming events against `null`.
+
+```javascript
+const g = graphistryJS(elt, { expectedOrigin: 'https://hub.graphistry.com' });
+```
+
 ```javascript
 const G = require('@graphistry/client-api');
 const g = G.graphistryJS(elt);
