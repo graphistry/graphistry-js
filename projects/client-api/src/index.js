@@ -1795,13 +1795,33 @@ function initWorkbooks({ cache, cache2 }) {
     return ids.length ? ids.join(',') : JSON.stringify(value);
 }
 
+function initView({ cache, cache2 }) {
+    const value = cache || cache2 || null;
+    const graph = value && (value.jsonGraph || value);
+    const workbooksById = (graph && graph.workbooksById) || {};
+    const ids = Object.keys(workbooksById);
+    const open = graph && graph.workbooks && graph.workbooks.open;
+    const openRef = open && open.value;
+    const workbookId = (Array.isArray(openRef) && openRef[1]) || (ids.length === 1 ? ids[0] : null);
+    const current = workbookId && workbooksById[workbookId] && workbooksById[workbookId].views
+        && workbooksById[workbookId].views.current;
+    const currentRef = current && current.value;
+    if (current && current.$type === 'ref' && Array.isArray(currentRef)) {
+        return currentRef[currentRef.length - 1];
+    }
+    return current && current.id;
+}
+
 // Two inits describe the same page state: same frame, origin, API version and workbook. The
 // workbook key is computed when the init arrives, before a Model mutates the cache it was given.
 function sameInit(a, b) {
     return a.target === b.target
         && a.targetOrigin === b.targetOrigin
         && a.subscriptionAPIVersion === b.subscriptionAPIVersion
-        && a.workbooks === b.workbooks;
+        && a.workbooks === b.workbooks
+        // Partial init envelopes may omit the current-view ref. Treat a missing view as unknown,
+        // while distinguishing two known view identities for the same workbook.
+        && (a.view == null || b.view == null || a.view === b.view);
 }
 
 // Message data posted by this graph's frame only (no frame known: every message, legacy behavior).
@@ -2041,7 +2061,8 @@ export function graphistryJS(iFrame) {
                                 filter((event) => isFromFrame(event, target) && event.data.type === 'init'),
                                 // workbooks is read now: the Model built from this init later mutates its cache
                                 map(({ data: { cache, subscriptionAPIVersion }, cache: cache2, origin }) =>
-                                    ({ target, targetOrigin: frameOrigin(origin), cache, cache2, subscriptionAPIVersion, workbooks: initWorkbooks({ cache, cache2 }) })),
+                                    ({ target, targetOrigin: frameOrigin(origin), cache, cache2, subscriptionAPIVersion,
+                                        workbooks: initWorkbooks({ cache, cache2 }), view: initView({ cache, cache2 }) })),
                                 tap(({ targetOrigin }) => {
                                     target.postMessage({ type: 'graphistry-init-ack', agent: 'graphistryjs', subscriptionAPIVersion: CLIENT_SUBSCRIPTION_API_VERSION }, targetOrigin);
                                     console.debug('Starting iframe protocol listen flow: Got type: init and sent graphistry-init-ack', { targetOrigin });

@@ -273,6 +273,26 @@ test('a reload into a new session replaces the state and releases the old data s
     a.sub.unsubscribe();
 });
 
+test('a same-workbook reload with a changed current view emits new state and disposes the old data source', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const iframe = new FakeIframe(frame);
+    const a = connect(iframe);
+    await waitFor(() => a.states.length >= 1, 'initial state');
+    const oldState = a.latest();
+    const oldEmitter = oldState.models.model._source.emitter;
+    let disposeCount = 0;
+    const dispose = oldEmitter.dispose;
+    oldEmitter.dispose = function () { disposeCount++; return dispose.call(this); };
+
+    frame.view = 'v2';
+    iframe.load();
+    await waitFor(() => a.states.length >= 2, 'same-workbook changed-view state');
+
+    assert.strictEqual(viewPath(a.latest()), 'workbooksById.w1.viewsById.v2');
+    assert.strictEqual(disposeCount, 1, 'the replaced data source was not disposed exactly once');
+    a.sub.unsubscribe();
+});
+
 test('a command runs once and reports success to its callback', async () => {
     const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
     const iframe = new FakeIframe(frame);
