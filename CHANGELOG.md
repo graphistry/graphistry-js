@@ -59,6 +59,7 @@ Combined changes from PRs #208, #210, and #211.
 
 * **client-api-react**: `build:full:min:js` builds the minified full bundles (`dist/index.full.*.min.js`); it rebuilt the non-minified ones.
 * **client-api**: `jsnext:main` points to a file the build produces (`dist/index.full.esm.min.js`).
+* Public package tarballs include the repository `LICENSE` file, matching the published 5.1.8 package contents.
 * **CI**: Use Compose v2 (`docker compose`), as the v1 `docker-compose` binary is no longer on GitHub runners, update `actions/checkout` to v4, and run the unit tests of js-upload-api, client-api and client-api-react in the built image. The verified baseline is Node.js 22 and 26.
 
 ## 5.1.8 - 2025-07-16
