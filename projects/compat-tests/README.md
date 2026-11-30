@@ -1,9 +1,13 @@
 # Private React and packed-consumer checks
 
-Each React fixture has its own lockfile and installs exactly one React/ReactDOM version. Install
-each fixture and run the matrix with:
+Each React fixture has its own lockfile and installs exactly one React/ReactDOM version plus the
+runtime modules imported by `client-api-react`. Build the client packages first so the local
+`client-api` symlink resolves its current `dist` entrypoint, then install each fixture and run:
 
 ```sh
+cd ../client-api && npm run build
+cd ../client-api-react && npm run build
+cd ../compat-tests
 for fixture in react17 react18-strict react19; do
   (cd fixtures/$fixture && npm ci)
 done
