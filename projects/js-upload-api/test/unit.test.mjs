@@ -128,6 +128,35 @@ test('an expired token is refreshed once with the stored credentials and the req
     assert.strictEqual(authRequests(requests).length, 2);
 });
 
+for (const [name, ClientType, credential, tokenPath] of [
+    ['password', Client, PASSWORD, 'api/v2/auth/token/generate'],
+    ['personal key', ClientPKey, PKEY_SECRET, 'api/v2/auth/pkey/jwt/']
+]) {
+    test(`concurrent expired-token requests share one ${name} refresh`, async () => {
+        let logins = 0;
+        let expiredRequests = 0;
+        const { fetch, requests } = mockFetch({
+            [tokenPath]: () => [200, { token: `${TOKEN}-${++logins}` }],
+            'api/v2/files/': (path, init) => {
+                if (init.headers.Authorization === `Bearer ${TOKEN}-1` && expiredRequests < 2) {
+                    expiredRequests++;
+                    return [401, { detail: 'token expired' }];
+                }
+                return [200, { file_id: `file-${requests.length}` }];
+            }
+        });
+        const client = new ClientType(name === 'password' ? 'user' : 'pkey-id', credential, '', 'https', 'graphistry.test', undefined, fetch);
+        await Promise.all([
+            new EdgeFile({ s: ['a'], d: ['b'] }).upload(client),
+            new EdgeFile({ s: ['c'], d: ['d'] }).upload(client)
+        ]);
+        assert.strictEqual(authRequests(requests).length, 2, 'both stale requests initiated a refresh');
+        assert.strictEqual(expiredRequests, 2);
+        assert.strictEqual(requests.filter(({ path }) => path.startsWith('api/v2/files/')).length, 4,
+            'each request was retried exactly once');
+    });
+}
+
 test('a non-JSON response is reported with its HTTP status', async () => {
     const { fetch } = mockFetch({ 'api/v2/files/': htmlPage });
     const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, htmlFetchBody(fetch));
@@ -175,6 +204,22 @@ test('binary file data is sent as bytes, whatever its binary type', async () => 
         assert.notStrictEqual(typeof body, 'string', `${kind} was sent as ${JSON.stringify(body)}`);
         assert.strictEqual(body.byteLength, 8, kind);
         assert.strictEqual(data.agent_name, undefined, `${kind} got metadata written onto it`);
+    }
+});
+
+test('typed-array views with a non-zero offset upload only their view bytes', async () => {
+    const { fetch, requests } = mockFetch();
+    const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, fetch);
+    const backing = new Uint8Array([90, 91, 1, 2, 3, 4, 92, 93]);
+    const samples = [
+        ['Uint8Array', backing.subarray(2, 6)],
+        ['DataView', new DataView(backing.buffer, 2, 4)]
+    ];
+    for (const [kind, data] of samples) {
+        await new EdgeFile(data, 'arrow').upload(client);
+        const { body } = requests.filter(({ path }) => path.startsWith('api/v2/upload/files/')).pop().init;
+        assert.strictEqual(body.byteLength, 4, kind);
+        assert.deepStrictEqual(Array.from(new Uint8Array(body.buffer, body.byteOffset, body.byteLength)), [1, 2, 3, 4], kind);
     }
 });
 
