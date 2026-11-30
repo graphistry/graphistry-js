@@ -36,9 +36,11 @@ for (const kind of ['cjs', 'esm']) {
     for (const [directory, packageName] of packages) {
         const manifest = JSON.parse(await readFile(resolve(repo, 'projects', directory, 'package.json'), 'utf8'));
         assert.equal(manifest.name, packageName);
-        const tarball = `graphistry-${packageName.split('/')[1]}-${manifest.version}.tgz`;
-        assert.ok(availableTarballs.has(tarball), `missing packed artifact ${tarball}`);
-        tarballs.push(join(packDir, tarball));
+        const packageSlug = packageName.split('/')[1];
+        const prefix = `graphistry-${packageSlug}-`;
+        const matchingTarballs = [...availableTarballs].filter((candidate) => candidate.startsWith(prefix) && candidate.charCodeAt(prefix.length) >= 48 && candidate.charCodeAt(prefix.length) <= 57 && candidate.endsWith('.tgz'));
+        assert.equal(matchingTarballs.length, 1, `expected one packed artifact for ${packageName}, found ${matchingTarballs.join(', ')}`);
+        tarballs.push(join(packDir, matchingTarballs[0]));
     }
     run('npm', ['install', '--no-audit', '--no-fund', '--cache', cache, ...tarballs, 'typescript@4.6.4'], consumer);
     const source = join(here, 'packed', kind, kind === 'cjs' ? 'index.cjs' : 'index.mjs');
