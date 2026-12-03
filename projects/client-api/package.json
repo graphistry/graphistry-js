@@ -94,5 +94,10 @@
   "peerDependencies": {
     "rxjs": ">=7.2.0"
   },
-  "gitHead": "949ca04aa87b399e0185c64d7a6810780a841deb"
+  "gitHead": "949ca04aa87b399e0185c64d7a6810780a841deb",
+  "overrides": {
+    "@graphistry/falcor-socket-datasource": {
+      "uuid": "11.1.1"
+    }
+  }
 }
