@@ -43,6 +43,9 @@ rejected. Recreate the connection when intentionally changing the iframe host. S
 with the opaque origin `null` use `'*'` for outbound `postMessage` targeting while validating
 incoming events against `null`.
 
+During same-origin navigation, a message queued by the previous document may be attributed to the
+new document. A follow-up protocol change will add per-load correlation.
+
 ```javascript
 const g = graphistryJS(elt, { expectedOrigin: 'https://hub.graphistry.com' });
 ```
