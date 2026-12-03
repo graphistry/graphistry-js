@@ -1,4 +1,5 @@
-// Embed URL and panel toggle decisions for <Graphistry>, kept free of React so they can be unit tested.
+// Embed URL, panel toggle and ID helpers for <Graphistry>, kept free of React so they can be unit tested.
+import { v4 as uuidv4 } from 'uuid';
 
 /**
  * URL of the graph page loaded in the iframe. Every query value is URL encoded, so a value cannot
@@ -47,4 +48,9 @@ export function panelToggle(prevTogglePanel, togglePanel, panelNames) {
     return panelNames.indexOf(prevTogglePanel) !== -1
         ? { panelName: prevTogglePanel, isEnabling: false }
         : null;
+}
+
+/** Generate the v4 ID used for client-side graph upload names. */
+export function createGraphName() {
+    return uuidv4();
 }
