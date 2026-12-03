@@ -483,7 +483,14 @@ function generateIframeRef({
 
 // iframe refreshes on key arg changes: via <iframe key={f(url)}
 // graphistryjs connects on mount, unsubscribes on new graphistry or unmount
-const Graphistry = forwardRef((props, ref) => {
+const Graphistry = forwardRef((rawProps, ref) => {
+    // React 19's JSX runtime no longer applies function defaultProps. Resolve
+    // them inside the component so omitted and explicitly undefined props keep
+    // the same behavior across supported React versions.
+    const props = { ...defaultProps, ...rawProps };
+    Object.keys(defaultProps).forEach((key) => {
+        if (rawProps[key] === undefined) props[key] = defaultProps[key];
+    });
     const {
         containerStyle, containerClassName, containerProps,
         iframeStyle, iframeClassName, iframeProps,
