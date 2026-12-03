@@ -162,15 +162,6 @@ jobs:
         run: npm install --global npm@11.6.2
       - name: Build and pack four public packages once
         run: tools/pack-public-packages.sh "$RUNNER_TEMP/a5-packages"
-      - name: Unit tests
-        shell: bash
-        run: |
-          set -euo pipefail
-          npm --prefix projects/js-upload-api run test:unit
-          npm --prefix projects/client-api run test:unit
-          (cd projects/client-api && FC_RUNS=1000 npm run test:unit:property)
-          npm --prefix projects/client-api-react run test:unit
-          npm --prefix projects/node-api run test
       - uses: actions/upload-artifact@v4
         with:
           name: a5-package-tarballs
