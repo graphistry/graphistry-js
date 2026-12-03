@@ -136,6 +136,12 @@ To regenerate:
 - check in the updated `package-lock.json`
 
 
+## GitHub Actions security
+
+- Repository Actions settings require maintainer approval for workflows from all external contributors, including fork pull requests.
+- CI uses `pull_request` with read-only repository permissions. Never use `pull_request_target`, expose secrets to fork jobs, or grant write permissions unless a job requires them.
+- Keep npm publishing behind the protected `npm-release` environment. Pass workflow inputs through environment variables and quote them in shell commands; do not interpolate `${{ inputs.* }}` directly into `run:` scripts.
+
 # Publish for public consumption (Maintainer only)
 
 0. Login to npm: `npm login`
