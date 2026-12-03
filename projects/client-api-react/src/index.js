@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, useImperativeHandle, forwardRef } from 'react';
 import PropTypes from 'prop-types';
 import shallowEqual from 'shallowequal';
-import { v4 as uuidv4 } from 'uuid';
 
 
 import { graphistryJS, updateSetting, encodeAxis } from '@graphistry/client-api';
@@ -9,7 +8,7 @@ import * as gAPI from '@graphistry/client-api';
 import { ajax, catchError, first, forkJoin, map, of, switchMap, tap } from '@graphistry/client-api';  // avoid explicit rxjs dep
 import { bg } from './bg';
 import { bindings, panelNames, calls } from './bindings.js';
-import { graphURL, panelToggle } from './embed.js';
+import { graphURL, panelToggle, createGraphName } from './embed.js';
 import { Client as ClientBase, ClientPKey as ClientPKeyBase, selectionUpdates, subscribeLabels, playUpdates } from '@graphistry/client-api';
 
 export const Client = ClientBase;
@@ -175,7 +174,7 @@ const ETLUploader = (props) => {
         setLoadingMessage('Uploading graph');
 
         const type = 'edgelist';
-        const name = uuidv4();
+        const name = createGraphName();
         const payload = { type, name, graph: edges, labels: nodes, bindings };
         // The URL carries the API key and the payload carries the user's graph: neither is logged.
         const url = `${graphistryHost || ''}/etl${''
