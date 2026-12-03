@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { jsx } = require('react/jsx-runtime');
 
 const expectedDefaults = {
   graphistryHost: 'https://hub.graphistry.com',
@@ -21,7 +22,7 @@ const expectedDefaults = {
 };
 
 async function assertDefaultsOnly({ React, Graphistry, render, settle, waitForIdle, rootNode, calls }) {
-  render(React.createElement(Graphistry, { dataset: 'Miserables' }));
+  render(jsx(Graphistry, { dataset: 'Miserables' }));
   const root = rootNode.firstElementChild;
   const iframe = rootNode.querySelector('iframe');
   assert.ok(iframe, 'defaults-only mount renders an iframe');
