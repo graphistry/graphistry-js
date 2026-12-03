@@ -20,8 +20,9 @@ const expectedDefaults = {
   tolerateLoadErrors: true
 };
 
-async function assertDefaultsOnly({ React, jsx, Graphistry, render, settle, waitForIdle, rootNode, calls }) {
-  render(jsx(Graphistry, { dataset: 'Miserables' }));
+async function assertDefaultsOnly({ React, jsx, Graphistry, render, strict, settle, waitForIdle, rootNode, calls }) {
+  const renderMaybeStrict = (value) => render(strict ? React.createElement(React.StrictMode, null, value) : value);
+  renderMaybeStrict(jsx(Graphistry, { dataset: 'Miserables' }));
   const root = rootNode.firstElementChild;
   const iframe = rootNode.querySelector('iframe');
   assert.ok(iframe, 'defaults-only mount renders an iframe');
@@ -86,13 +87,13 @@ async function assertDefaultsOnly({ React, jsx, Graphistry, render, settle, wait
   process.stdout.write('[defaults-only] ' + React.version + ' ' + JSON.stringify(initialSnapshot) + '\n');
 
   for (const [play, expectedPlay] of [[2.5, '2500'], [0.4, '400']]) {
-    render(jsx(Graphistry, { dataset: 'Miserables', play }));
+    renderMaybeStrict(jsx(Graphistry, { dataset: 'Miserables', play }));
     const playIframe = rootNode.querySelector('iframe');
     assert.equal(new URL(playIframe.src, 'https://host.test').searchParams.get('play'), expectedPlay,
       'fractional play seconds convert to rounded milliseconds');
   }
 
-  render(null);
+  renderMaybeStrict(null);
   await settle();
   calls.length = 0;
 }
