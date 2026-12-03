@@ -24,6 +24,8 @@ for (const name of packageNames) {
 }
 const baselineVersion = process.env.BASELINE_VERSION || execFileSync('npm', ['view', '@graphistry/client-api', 'version'], { encoding: 'utf8' }).trim();
 const candidateVersion = JSON.parse(execFileSync('tar', ['-xOf', candidate['client-api'], 'package/package.json'], { encoding: 'utf8' })).version;
+const intendedDiffs = JSON.parse(await readFile(resolve(here, '../compat-tests/intended-diffs.json'), 'utf8'));
+const intendedHubErrorSignatures = new Set(intendedDiffs.baseline === baselineVersion ? (intendedDiffs.hubErrorSignatures || []) : []);
 console.log(`React live baseline=${baselineVersion} candidate=${candidateVersion}`);
 const baselineDir = await mkdtemp(join(tmpdir(), 'graphistry-react-baseline-'));
 for (const name of packageNames) {
@@ -40,6 +42,13 @@ const versions = [
 const selectedVersions = process.env.A5_REACT_ONLY ? versions.filter((version) => version.name === process.env.A5_REACT_ONLY) : versions;
 const rows = [];
 const apps = [];
+const hubErrorReports = [];
+
+function hubErrorSignature(entry) {
+    const location = (entry.location || '').replace(/-[A-Za-z0-9_-]{8,}\.js(?=[:?#]|$)/g, '-<bundle>.js').replace(/:\d+:\d+$/, '');
+    const message = entry.text.replace(/https?:\/\/127\.0\.0\.1:\d+/g, '<host-origin>').replace(/\b[0-9a-f]{8,}\b/gi, '<hex>').replace(/:\d{4,}\b/g, ':<n>').replace(/\s+/g, ' ').trim();
+    return `${entry.type}|${location}|${message}`;
+}
 
 function run(command, args, cwd) {
     execFileSync(command, args, { cwd, stdio: 'pipe' });
@@ -154,9 +163,20 @@ for (const version of selectedVersions) {
         const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
         const page = await browser.newPage();
         const consoleMessages = [];
-        page.on('console', (message) => consoleMessages.push({ type: message.type(), text: message.text().slice(0, 250) }));
-        page.on('pageerror', (error) => consoleMessages.push({ type: 'pageerror', text: error.message.slice(0, 250), stack: (error.stack || '').slice(0, 1200) }));
-        const hostPageErrors = () => consoleMessages.filter((entry) => entry.type === 'pageerror' && entry.stack?.includes('http://127.0.0.1:'));
+        let scenario = 'mount';
+        page.on('console', (message) => {
+            const location = message.location().url || '';
+            const text = message.text().slice(0, 500);
+            const frame = location.includes('hub.graphistry.com') || text.includes('origin: https://hub.graphistry.com') ? 'hub' : location.includes('127.0.0.1:') ? 'host' : 'other';
+            consoleMessages.push({ type: message.type(), frame, scenario, location, text });
+        });
+        page.on('pageerror', (error) => {
+            const stack = (error.stack || '').slice(0, 1600);
+            const frame = stack.includes('https://hub.graphistry.com/') ? 'hub' : stack.includes('http://127.0.0.1:') ? 'host' : 'other';
+            const location = stack.split('\n').find((line) => line.includes('https://hub.graphistry.com/') || line.includes('http://127.0.0.1:'))?.trim() || '';
+            consoleMessages.push({ type: 'pageerror', frame, scenario, location, text: error.message.slice(0, 250), stack });
+        });
+        const hostPageErrors = () => consoleMessages.filter((entry) => entry.type === 'pageerror' && entry.frame === 'host');
         try {
             await page.goto(`http://127.0.0.1:${host.port}`);
             await page.waitForFunction(() => document.querySelectorAll('#primary iframe, #secondary iframe').length === 2, undefined, { timeout: 30000 });
@@ -211,12 +231,14 @@ for (const version of selectedVersions) {
             rows.push({ id: 'E1', variant, version: version.name, status: 'PASS', detail: `Mounted two live <Graphistry> instances; connected=${initial.connections}; URLs=${JSON.stringify(initial.frames)}.` });
             rows.push({ id: 'E7', variant, version: version.name, status: initial.frames[0].includes('Miserables') && initial.frames[1].includes('Twitter') ? 'PASS' : 'FAIL', detail: `Two distinct live frames loaded on one React page: ${JSON.stringify(initial.frames)}.` });
 
+            scenario = 'E3-unmount';
             const beforeUnmount = await page.evaluate(() => window.__listenerSet.size);
             await page.locator('#unmount-secondary').click();
             await page.waitForTimeout(1000);
             const afterUnmount = await page.evaluate(() => window.__listenerSet.size);
             rows.push({ id: 'E3', variant, version: version.name, status: afterUnmount < beforeUnmount ? 'PASS' : 'FAIL', detail: `Removed the secondary Graphistry component; message listener count ${beforeUnmount} -> ${afterUnmount}.` });
 
+            scenario = 'E6-special-props';
             try {
                 await page.locator('#special').click();
                 await page.waitForFunction(() => {
@@ -227,23 +249,27 @@ for (const version of selectedVersions) {
                 rows.push({ id: 'E6', variant, version: version.name, status: 'PASS', detail: `workbook/session/controls round-trip through URLSearchParams without injection: ${specialUrl}.` });
             } catch (error) { rows.push({ id: 'E6', variant, version: version.name, status: 'FAIL', detail: error.message }); }
 
+            scenario = 'A4-play-prop';
             try {
                 await page.locator('#play').click();
                 await page.waitForFunction(() => new URL(document.querySelector('#primary iframe').src).searchParams.get('play') === 'true', undefined, { timeout: 10000 });
                 rows.push({ id: 'A4', variant, version: version.name, status: 'PASS', detail: 'Changed the live React play prop; the embed URL updated to play=true.' });
             } catch (error) { rows.push({ id: 'A4', variant, version: version.name, status: 'FAIL', detail: error.message }); }
 
+            scenario = 'E2-rapid-background';
             const initialListenerCount = initial.listeners;
             await page.locator('#quick').click();
             await page.waitForTimeout(1500);
             rows.push({ id: 'E2', variant, version: version.name, status: hostPageErrors().length ? 'FAIL' : 'PASS', detail: `Applied two rapid backgroundColor prop changes; host-app page errors=${hostPageErrors().length}; iframe page errors are retained in console evidence.` });
 
+            scenario = 'E4-dataset-switch';
             try {
                 await page.locator('#switch').click();
                 await page.waitForFunction(() => new URL(document.querySelector('#primary iframe').src).searchParams.get('dataset') === 'Twitter', undefined, { timeout: 10000 });
                 rows.push({ id: 'E4', variant, version: version.name, status: 'PASS', detail: 'Changed the mounted component dataset prop from Miserables to Twitter; iframe followed the prop.' });
             } catch (error) { rows.push({ id: 'E4', variant, version: version.name, status: 'FAIL', detail: error.message }); }
 
+            scenario = 'E5-toggle-panel';
             await page.locator('#panel').click();
             await page.waitForTimeout(800);
             rows.push({ id: 'E5', variant, version: version.name, status: hostPageErrors().length ? 'FAIL' : 'PASS', detail: `Set togglePanel to scene then false; host-app page errors=${hostPageErrors().length}; iframe page errors are retained in console evidence.` });
@@ -252,9 +278,38 @@ for (const version of selectedVersions) {
             rows.push({ id: 'E-live', variant, version: version.name, status: baselineCanvasUnavailable ? 'SKIP' : 'FAIL', detail: baselineCanvasUnavailable ? `Published baseline ${baselineVersion} did not expose both hub canvases before the browser timeout; remaining rows are skipped for this app.` : error.message });
         } finally {
             await writeFile(join(output, `${variant}-${version.name}-console.json`), `${JSON.stringify(consoleMessages, null, 2)}\n`);
+            const groupedHubErrors = {};
+            for (const entry of consoleMessages.filter((item) => item.frame === 'hub' && (item.type === 'error' || item.type === 'pageerror'))) {
+                groupedHubErrors[entry.scenario] ||= {};
+                const signature = hubErrorSignature(entry);
+                groupedHubErrors[entry.scenario][signature] = (groupedHubErrors[entry.scenario][signature] || 0) + 1;
+            }
+            const appReady = rows.some((entry) => entry.id === 'E1' && entry.variant === variant && entry.version === version.name && entry.status === 'PASS');
+            hubErrorReports.push({ variant, version: version.name, framework: version.framework || 'Vite', appReady, scenarios: groupedHubErrors });
             await browser.close();
             await new Promise((resolve) => host.server.close(resolve));
         }
+    }
+}
+
+const hubErrorComparisons = [];
+for (const version of selectedVersions) {
+    const candidateReport = hubErrorReports.find((report) => report.variant === 'candidate' && report.version === version.name);
+    const baselineReport = hubErrorReports.find((report) => report.variant === 'legacy' && report.version === version.name);
+    for (const scenario of ['mount', 'E3-unmount', 'E6-special-props', 'A4-play-prop', 'E2-rapid-background', 'E4-dataset-switch', 'E5-toggle-panel']) {
+        const candidateCounts = candidateReport?.scenarios[scenario] || {};
+        const baselineCounts = baselineReport?.scenarios[scenario] || {};
+        const candidateEvents = Object.values(candidateCounts).reduce((sum, count) => sum + count, 0);
+        const baselineEvents = Object.values(baselineCounts).reduce((sum, count) => sum + count, 0);
+        const comparable = candidateReport?.appReady && baselineReport?.appReady;
+        const candidateOnly = comparable ? Object.entries(candidateCounts).flatMap(([signature, count]) => {
+            const additional = Math.max(0, count - (baselineCounts[signature] || 0));
+            return additional > 0 && !intendedHubErrorSignatures.has(signature) ? [{ signature, count: additional }] : [];
+        }) : [];
+        const status = !comparable ? 'SKIP' : candidateOnly.length ? 'FAIL' : 'PASS';
+        const detail = `Hub-frame errors by scenario ${scenario}: candidate ${candidateEvents} events/${Object.keys(candidateCounts).length} signatures; baseline ${baselineEvents} events/${Object.keys(baselineCounts).length} signatures; unapproved candidate-only signatures=${candidateOnly.length}${candidateOnly.length ? ` (${JSON.stringify(candidateOnly).slice(0, 700)})` : ''}.`;
+        hubErrorComparisons.push({ version: version.name, framework: version.framework || 'Vite', scenario, status, candidateEvents, candidateSignatures: Object.keys(candidateCounts).length, baselineEvents, baselineSignatures: Object.keys(baselineCounts).length, candidateOnly, comparable });
+        rows.push({ id: `hub-errors.${version.name}.${scenario}`, variant: 'comparison', version: version.name, status, detail });
     }
 }
 
@@ -271,6 +326,7 @@ for (const id of ['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'A4']) {
         matrix.push(`| ${id} | ${version.name} | ${status('candidate')} | ${status('legacy')} |`);
     }
 }
-await writeFile(join(output, 'react-live-report.json'), `${JSON.stringify({ host: 'dgx-spark', target: 'https://hub.graphistry.com', account: false, uploads: false, apps, rows }, null, 2)}\n`);
-await writeFile(join(output, 'summary.md'), `# React live hub coverage\n\n- Candidate ${candidateVersion} and published baseline ${baselineVersion} ran in fresh Vite and CRA apps against the public hub.\n- Versions: React 17, React 18 StrictMode, React 19; CRA uses React 18 StrictMode.\n- Rows: ${rows.filter((entry) => entry.status === 'PASS').length} pass, ${rows.filter((entry) => entry.status === 'FAIL').length} fail, ${rows.filter((entry) => entry.status === 'SKIP').length} skipped.\n\n${matrix.join('\n')}\n`);
+const hubErrorMatrix = ['| Version | Scenario | Candidate events / signatures | Baseline events / signatures | Candidate-only | Status |', '|---|---|---:|---:|---:|---|', ...hubErrorComparisons.map((entry) => `| ${entry.version} (${entry.framework}) | ${entry.scenario} | ${entry.candidateEvents} / ${entry.candidateSignatures} | ${entry.baselineEvents} / ${entry.baselineSignatures} | ${entry.candidateOnly.length} | ${entry.status} |`)];
+await writeFile(join(output, 'react-live-report.json'), `${JSON.stringify({ host: 'dgx-spark', target: 'https://hub.graphistry.com', account: false, uploads: false, apps, hubErrorReports, hubErrorComparisons, rows }, null, 2)}\n`);
+await writeFile(join(output, 'summary.md'), `# React live hub coverage\n\n- Candidate ${candidateVersion} and published baseline ${baselineVersion} ran in fresh Vite and CRA apps against the public hub.\n- Versions: React 17, React 18 StrictMode, React 19; CRA uses React 18 StrictMode.\n- Rows: ${rows.filter((entry) => entry.status === 'PASS').length} pass, ${rows.filter((entry) => entry.status === 'FAIL').length} fail, ${rows.filter((entry) => entry.status === 'SKIP').length} skipped.\n\n## Hub-frame error comparison\n\nCandidate-only error signatures fail unless listed in the baseline-keyed hubErrorSignatures allowlist.\n\n${hubErrorMatrix.join('\n')}\n\n## React behavior matrix\n\n${matrix.join('\n')}\n`);
 if (rows.some((entry) => entry.status === 'FAIL')) process.exitCode = 1;

@@ -1,5 +1,6 @@
 {
   "baseline": "5.1.8",
+  "hubErrorSignatures": [],
   "entries": [
     {
       "id": "api.encodeDefaultColor.1",
