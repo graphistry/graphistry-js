@@ -4,7 +4,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-for (const name of ['react17', 'react18-strict', 'react19']) {
+for (const name of ['react16-14', 'react17', 'react18-strict', 'react19']) {
     const cwd = resolve(here, 'fixtures', name);
     const clientApiLink = resolve(cwd, 'node_modules/@graphistry/client-api');
     if (!existsSync(clientApiLink)) {
