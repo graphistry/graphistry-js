@@ -35,4 +35,4 @@ for (const directory of packageDirectories) {
   assert.equal(readFileSync(join(root, directory, 'LICENSE'), 'utf8'), rootLicense,
     `${directory} ships the repository Apache 2.0 license`);
 }
-process.stdout.write('Apache-2.0 package metadata and license files verified.\\n');
+process.stdout.write('Apache-2.0 package metadata and license files verified.\n');
