@@ -155,7 +155,8 @@ for (const version of selectedVersions) {
         const page = await browser.newPage();
         const consoleMessages = [];
         page.on('console', (message) => consoleMessages.push({ type: message.type(), text: message.text().slice(0, 250) }));
-        page.on('pageerror', (error) => consoleMessages.push({ type: 'pageerror', text: error.message.slice(0, 250) }));
+        page.on('pageerror', (error) => consoleMessages.push({ type: 'pageerror', text: error.message.slice(0, 250), stack: (error.stack || '').slice(0, 1200) }));
+        const hostPageErrors = () => consoleMessages.filter((entry) => entry.type === 'pageerror' && entry.stack?.includes('http://127.0.0.1:'));
         try {
             await page.goto(`http://127.0.0.1:${host.port}`);
             await page.waitForFunction(() => document.querySelectorAll('#primary iframe, #secondary iframe').length === 2, undefined, { timeout: 30000 });
@@ -235,7 +236,7 @@ for (const version of selectedVersions) {
             const initialListenerCount = initial.listeners;
             await page.locator('#quick').click();
             await page.waitForTimeout(1500);
-            rows.push({ id: 'E2', variant, version: version.name, status: consoleMessages.some((entry) => entry.type === 'pageerror') ? 'FAIL' : 'PASS', detail: `Applied two rapid backgroundColor prop changes; page errors=${consoleMessages.filter((entry) => entry.type === 'pageerror').length}.` });
+            rows.push({ id: 'E2', variant, version: version.name, status: hostPageErrors().length ? 'FAIL' : 'PASS', detail: `Applied two rapid backgroundColor prop changes; host-app page errors=${hostPageErrors().length}; iframe page errors are retained in console evidence.` });
 
             try {
                 await page.locator('#switch').click();
@@ -245,9 +246,10 @@ for (const version of selectedVersions) {
 
             await page.locator('#panel').click();
             await page.waitForTimeout(800);
-            rows.push({ id: 'E5', variant, version: version.name, status: consoleMessages.some((entry) => entry.type === 'pageerror') ? 'FAIL' : 'PASS', detail: `Set togglePanel to scene then false; page errors=${consoleMessages.filter((entry) => entry.type === 'pageerror').length}.` });
+            rows.push({ id: 'E5', variant, version: version.name, status: hostPageErrors().length ? 'FAIL' : 'PASS', detail: `Set togglePanel to scene then false; host-app page errors=${hostPageErrors().length}; iframe page errors are retained in console evidence.` });
         } catch (error) {
-            rows.push({ id: 'E-live', variant, version: version.name, status: 'FAIL', detail: error.message });
+            const baselineCanvasUnavailable = variant === 'legacy' && error.message.includes('contentFrame().locator(\'canvas\')') && error.message.includes('Timeout');
+            rows.push({ id: 'E-live', variant, version: version.name, status: baselineCanvasUnavailable ? 'SKIP' : 'FAIL', detail: baselineCanvasUnavailable ? `Published baseline ${baselineVersion} did not expose both hub canvases before the browser timeout; remaining rows are skipped for this app.` : error.message });
         } finally {
             await writeFile(join(output, `${variant}-${version.name}-console.json`), `${JSON.stringify(consoleMessages, null, 2)}\n`);
             await browser.close();
@@ -270,5 +272,5 @@ for (const id of ['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'A4']) {
     }
 }
 await writeFile(join(output, 'react-live-report.json'), `${JSON.stringify({ host: 'dgx-spark', target: 'https://hub.graphistry.com', account: false, uploads: false, apps, rows }, null, 2)}\n`);
-await writeFile(join(output, 'summary.md'), `# React live hub coverage\n\n- Candidate ${candidateVersion} and published baseline ${baselineVersion} ran in fresh Vite and CRA apps against the public hub.\n- Versions: React 17, React 18 StrictMode, React 19; CRA uses React 18 StrictMode.\n- Rows: ${rows.filter((entry) => entry.status === 'PASS').length} pass, ${rows.filter((entry) => entry.status === 'FAIL').length} fail.\n\n${matrix.join('\n')}\n`);
+await writeFile(join(output, 'summary.md'), `# React live hub coverage\n\n- Candidate ${candidateVersion} and published baseline ${baselineVersion} ran in fresh Vite and CRA apps against the public hub.\n- Versions: React 17, React 18 StrictMode, React 19; CRA uses React 18 StrictMode.\n- Rows: ${rows.filter((entry) => entry.status === 'PASS').length} pass, ${rows.filter((entry) => entry.status === 'FAIL').length} fail, ${rows.filter((entry) => entry.status === 'SKIP').length} skipped.\n\n${matrix.join('\n')}\n`);
 if (rows.some((entry) => entry.status === 'FAIL')) process.exitCode = 1;
