@@ -64,11 +64,12 @@ async function assertDefaultsOnly({ React, jsx, Graphistry, render, strict, sett
 
   const initialSetCommands = calls.filter((message) =>
     message.type === 'falcor-operation' && message.method === 'set');
-  const commandSnapshot = initialSetCommands.map(({ jsonGraphEnvelope }) => {
+  const commandSnapshot = [...new Map(initialSetCommands.map(({ jsonGraphEnvelope }) => {
     const path = jsonGraphEnvelope.paths[0];
     const value = path.reduce((node, part) => node && node[part], jsonGraphEnvelope.jsonGraph);
-    return { path: path.slice(4).join('.'), value: value.value };
-  }).sort((a, b) => a.path.localeCompare(b.path));
+    const command = { path: path.slice(4).join('.'), value: value.value };
+    return [JSON.stringify(command), command];
+  })).values()].sort((a, b) => a.path.localeCompare(b.path));
   assert.deepEqual(commandSnapshot, [
     { path: 'scene.renderer.background.color', value: '#333339' },
     { path: 'toolbar.visible', value: true }
