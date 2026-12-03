@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright';
-import { classifyLiveStatusPair, isAuthorizedWebkitTlsSkip, validateDifferentialReport } from './differential-report.mjs';
+import { classifyLiveStatusPair, validateDifferentialReport } from './differential-report.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../..');
@@ -457,23 +457,15 @@ async function runVariant(variant) {
             summary[key] = (summary[key] || 0) + 1;
             return summary;
         }, {});
-        const webkitTlsUnavailable = isAuthorizedWebkitTlsSkip(browserName, process.env.A5_ALLOW_WEBKIT_TLS_SKIP, consoleMessages);
-        const tlsSkipAllowed = webkitTlsUnavailable;
-        if (!rows.some((entry) => entry.id === `${variant}.RUN`)) row(`${variant}.RUN`, tlsSkipAllowed ? 'SKIP' : variant === 'candidate' ? 'FAIL' : 'SKIP', tlsSkipAllowed ? 'DGX WebKit rejected the public Hub TLS certificate; the live variant could not run.' : `Live runner stopped before completing this variant: ${error.message}`);
+        if (!rows.some((entry) => entry.id === `${variant}.RUN`)) row(`${variant}.RUN`, variant === 'candidate' ? 'FAIL' : 'SKIP', `Live runner stopped before completing this variant: ${error.message}`);
         try {
             await page.screenshot({ path: join(evidence, `${variant}-${browserName}-failure.png`), fullPage: true });
             await writeFile(join(evidence, `${variant}-${browserName}-failure-traffic.json`), `${JSON.stringify(traffic, null, 2)}\n`);
         } catch {}
         await writeFile(join(evidence, `${variant}-${browserName}-failure-console.json`), `${JSON.stringify([...consoleMessages, { type: 'runner-error', text: error.message }], null, 2)}\n`);
-        if (tlsSkipAllowed) {
-            const reason = 'WebKit rejected the public Hub TLS certificate in this DGX browser runtime; live rows are skipped without disabling TLS validation.';
-            for (const id of ['A1', 'A2', 'A3', 'A4', 'A5', 'B1', 'B2', 'B3', 'B4', 'B5', 'C1', 'C2', 'C3', 'C4', 'C5.allow-same-origin', 'C5.opaque', 'C6', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'H10']) {
-                if (!rows.some((entry) => entry.id === `${variant}.${id}`)) skip(`${variant}.${id}`, reason);
-            }
-        }
         const result = { variant, initial, finalListeners: null, trafficCount: traffic.length, trafficSummary, consoleMessages, error: error.message };
-        await writeFile(join(evidence, `${variant}-${browserName}-row-checkpoint.json`), `${JSON.stringify({ variant, complete: false, error: error.message, webkitTlsUnavailable: tlsSkipAllowed, rows: rows.filter((entry) => entry.id.startsWith(`${variant}.`)) }, null, 2)}\n`);
-        return tlsSkipAllowed ? { ...result, error: undefined, webkitTlsUnavailable: true } : result;
+        await writeFile(join(evidence, `${variant}-${browserName}-row-checkpoint.json`), `${JSON.stringify({ variant, complete: false, error: error.message, rows: rows.filter((entry) => entry.id.startsWith(`${variant}.`)) }, null, 2)}\n`);
+        return result;
     } finally {
         await browser.close();
     }

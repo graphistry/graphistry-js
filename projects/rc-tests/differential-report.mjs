@@ -14,12 +14,6 @@ export function classifyLiveStatusPair(id, candidate, baseline, expectedFixes, e
     return { classification: candidate === baseline ? 'same' : 'inconclusive', expectedFix: null };
 }
 
-export function isAuthorizedWebkitTlsSkip(browserName, allowValue, consoleMessages) {
-    return browserName === 'webkit'
-        && allowValue === 'dgx-spark'
-        && consoleMessages.some((entry) => entry.text.includes('Unacceptable TLS certificate'));
-}
-
 export function validateDifferentialReport(report, { baselineVersion, candidateVersion }) {
     assert.ok(report && typeof report === 'object' && !Array.isArray(report), 'offline differential report must be a JSON object');
     assert.equal(report.mode, 'strict', 'offline differential must use strict mode');
