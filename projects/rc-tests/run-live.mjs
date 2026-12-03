@@ -150,18 +150,33 @@ async function runVariant(variant) {
             catch (error) { return { ok: false, thrown: true, reason: error.message }; }
         };
         const settingValues = ['#a50000', '#00a500', '#0000a5', '#a5a500'];
-        const readSettings = () => page.evaluate(async () => Promise.all(window.__graphs.map((states) => new Promise((resolve, reject) => {
-            let sub;
-            sub = states.at(-1).view.get(['scene', 'renderer', 'background', 'color']).subscribe({
-                next: (value) => { sub?.unsubscribe(); resolve(value.json?.scene?.renderer?.background?.color); },
-                error: (error) => { sub?.unsubscribe(); reject(error); }
-            });
+        const readSettings = () => page.evaluate(() => Promise.all(window.__graphs.map((states, index) => new Promise((resolve) => {
+            let settled = false;
+            let subscription;
+            let timer;
+            const finish = (result) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                subscription?.unsubscribe();
+                resolve(result);
+            };
+            timer = setTimeout(() => finish({ error: `timeout reading embed ${index}` }), 15000);
+            try {
+                subscription = states.at(-1).view.get(['scene', 'renderer', 'background', 'color']).subscribe({
+                    next: (value) => finish({ value: value.json?.scene?.renderer?.background?.color }),
+                    error: (error) => finish({ error: String(error?.message || error) })
+                });
+                if (settled) subscription.unsubscribe();
+            } catch (error) {
+                finish({ error: String(error?.message || error) });
+            }
         }))));
         const beforeSettings = await readSettings();
         const settings = [];
         const settingReadbacks = [];
         const expectedPerStep = [];
-        let expectedSettings = [...beforeSettings];
+        let expectedSettings = beforeSettings.map((readback) => readback.value);
         for (let index = 0; index < 4; index += 1) {
             settings.push(await attempt('updateSetting', ['background', settingValues[index]], index));
             expectedSettings = [...expectedSettings];
@@ -169,9 +184,10 @@ async function runVariant(variant) {
             expectedPerStep.push([...expectedSettings]);
             settingReadbacks.push(await readSettings());
         }
-        const onlyTargetChanged = settingReadbacks.every((values, stepIndex) => values.length === 4 && values.every((value, index) => value === expectedPerStep[stepIndex][index]));
+        const onlyTargetChanged = settingReadbacks.every((readbacks, stepIndex) => readbacks.length === 4 && readbacks.every((readback, index) => !readback.error && readback.value === expectedPerStep[stepIndex][index]));
         const allSettingsSucceeded = settings.every((result, index) => result.ok && result.index === index)
-            && settingReadbacks.every((values, changedIndex) => values[changedIndex] === settingValues[changedIndex])
+            && beforeSettings.every((readback) => !readback.error)
+            && settingReadbacks.every((readbacks, changedIndex) => readbacks[changedIndex]?.value === settingValues[changedIndex])
             && onlyTargetChanged;
         row(`${variant}.A2`, allSettingsSucceeded ? 'PASS' : variant === 'candidate' ? 'FAIL' : 'SKIP', allSettingsSucceeded ? `Sent distinct background values to each of four indexed graphs and read the setting back from all four after each command: ${JSON.stringify(settingReadbacks)}.` : `Per-embed update/readback isolation failed; initial=${JSON.stringify(beforeSettings)}, commands=${JSON.stringify(settings)}, readbacks=${JSON.stringify(settingReadbacks)}.`);
         const defaultSize = await attempt('encodeDefaultPointSize', []);
