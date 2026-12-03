@@ -5,6 +5,7 @@
   "scripts": {
     "test:react-matrix": "node build-react-fixtures.mjs",
     "test:packed": "node packed-smoke.mjs",
-    "test:differential": "node offline-differential.mjs"
+    "test:differential": "node offline-differential.mjs",
+    "test:licenses": "node license-metadata.mjs"
   }
 }
