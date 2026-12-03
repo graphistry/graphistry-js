@@ -82,6 +82,9 @@ function App() {
   window.__setSecondary = setShowSecondary;
   const primary = React.createElement(Graphistry, { graphistryHost: 'https://hub.graphistry.com', dataset, backgroundColor, togglePanel, workbook, session, controls, play, onClientAPIConnected: onConnected, onSelectionUpdate: (error, value) => window.__selectionEvents.push({ error: String(error || ''), value: !!value }) });
   const secondary = React.createElement(Graphistry, { graphistryHost: 'https://hub.graphistry.com', dataset: 'Twitter', backgroundColor: '#eeeeee', play: false, onClientAPIConnected: onConnected });
+  const defaultsOnly = version.react.startsWith('19.')
+    ? React.createElement(Graphistry, { dataset: 'Miserables' })
+    : null;
   return React.createElement(React.Fragment, null,
     React.createElement('button', { id: 'quick', onClick: () => { setBackgroundColor('#123456'); setTimeout(() => setBackgroundColor('#654321'), 20); } }, 'quick props'),
     React.createElement('button', { id: 'switch', onClick: () => setDataset('Twitter') }, 'switch dataset'),
@@ -90,7 +93,8 @@ function App() {
     React.createElement('button', { id: 'play', onClick: () => setPlay((value) => !value) }, 'play prop'),
     React.createElement('button', { id: 'unmount-secondary', onClick: () => setShowSecondary(false) }, 'unmount secondary'),
     React.createElement('div', { id: 'primary' }, primary),
-    showSecondary ? React.createElement('div', { id: 'secondary' }, secondary) : null);
+    showSecondary ? React.createElement('div', { id: 'secondary' }, secondary) : null,
+    defaultsOnly ? React.createElement('div', { id: 'defaults-only' }, defaultsOnly) : null);
 }
 window.__selectionEvents = [];
 const content = ${version.strict ? 'React.createElement(React.StrictMode, null, React.createElement(App))' : 'React.createElement(App)'};
@@ -159,12 +163,52 @@ for (const version of selectedVersions) {
             await page.waitForFunction(() => document.querySelectorAll('#primary iframe, #secondary iframe').length === 2, undefined, { timeout: 30000 });
             await page.frameLocator('#primary iframe').locator('canvas').first().waitFor({ state: 'visible', timeout: 120000 });
             await page.frameLocator('#secondary iframe').locator('canvas').first().waitFor({ state: 'visible', timeout: 120000 });
+            if (version.react.startsWith('19.')) {
+                await page.locator('#defaults-only iframe').waitFor({ state: 'attached', timeout: 30000 });
+                if (variant === 'candidate') {
+                    await page.frameLocator('#defaults-only iframe').locator('canvas').first().waitFor({ state: 'visible', timeout: 120000 });
+                }
+            }
             const initial = await page.evaluate(() => ({
-                frames: [...document.querySelectorAll('iframe.graphistry-iframe')].map((frame) => frame.src),
+                frames: [...document.querySelectorAll('#primary iframe, #secondary iframe')].map((frame) => frame.src),
                 listeners: window.__listenerSet.size,
                 connections: window.__connections.length,
             }));
             assert.equal(initial.frames.length, 2);
+            if (version.react.startsWith('19.')) {
+                const defaults = await page.evaluate(() => {
+                    const frame = document.querySelector('#defaults-only iframe');
+                    const container = document.querySelector('#defaults-only .graphistry-container');
+                    const url = new URL(frame.src, window.location.href);
+                    return {
+                        origin: url.origin,
+                        pathname: url.pathname,
+                        play: url.searchParams.get('play'),
+                        info: url.searchParams.get('info'),
+                        menu: url.searchParams.get('menu'),
+                        splashAfter: url.searchParams.get('splashAfter'),
+                        containerClass: container.className,
+                        iframeClass: frame.className,
+                        allowFullScreen: frame.allowFullscreen,
+                    };
+                });
+                const expectedDefaults = {
+                    origin: 'https://hub.graphistry.com',
+                    pathname: '/graph/graph.html',
+                    play: '5000',
+                    info: 'true',
+                    menu: 'true',
+                    splashAfter: 'false',
+                    containerClass: 'graphistry-container',
+                    iframeClass: 'graphistry-iframe',
+                    allowFullScreen: true,
+                };
+                const matched = JSON.stringify(defaults) === JSON.stringify(expectedDefaults);
+                rows.push({
+                    id: 'E8', variant, version: version.name, status: matched ? 'PASS' : 'FAIL',
+                    detail: `Omitted-prop React 19 live defaults ${matched ? 'match' : 'differ'}: ${JSON.stringify(defaults)}.`,
+                });
+            }
             rows.push({ id: 'E1', variant, version: version.name, status: 'PASS', detail: `Mounted two live <Graphistry> instances; connected=${initial.connections}; URLs=${JSON.stringify(initial.frames)}.` });
             rows.push({ id: 'E7', variant, version: version.name, status: initial.frames[0].includes('Miserables') && initial.frames[1].includes('Twitter') ? 'PASS' : 'FAIL', detail: `Two distinct live frames loaded on one React page: ${JSON.stringify(initial.frames)}.` });
 
@@ -215,13 +259,13 @@ for (const version of selectedVersions) {
 }
 
 for (const entry of rows) {
-    if (entry.variant === 'legacy' && entry.status === 'FAIL' && ['E2', 'E3', 'E5', 'E6'].includes(entry.id)) {
+    if (entry.variant === 'legacy' && entry.status === 'FAIL' && ['E2', 'E3', 'E5', 'E6', 'E8'].includes(entry.id)) {
         entry.status = 'EXPECTED FAILURE';
     }
 }
 
 const matrix = ['| Row | Version | Candidate | npm 5.1.8 |', '|---|---|---|---|'];
-for (const id of ['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'A4']) {
+for (const id of ['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'A4']) {
     for (const version of selectedVersions) {
         const status = (variant) => rows.find((entry) => entry.id === id && entry.variant === variant && entry.version === version.name)?.status || 'NOT RUN';
         matrix.push(`| ${id} | ${version.name} | ${status('candidate')} | ${status('legacy')} |`);
