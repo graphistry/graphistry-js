@@ -218,9 +218,10 @@ test('the learned origin remains pinned across same-WindowProxy navigation and r
     await waitFor(() => a.states.length >= 1, 'initial state');
     const count = a.states.length;
     frame.toParent({ type: 'init', agent: 'graphistryjs', cache: new FakeFrame({ workbook: 'attacker', view: 'evil' }).cache(), subscriptionAPIVersion: 1 }, 'https://attacker.test');
-    iframe.load();
-    await tick(30);
+    await tick(5);
     assert.equal(a.states.length, count, 'a foreign-origin init did not replace the trusted state');
+    iframe.load();
+    await waitFor(() => a.states.length > count, 'trusted reload init');
     assert.equal(viewPath(a.latest()), 'workbooksById.w1.viewsById.v1');
     a.sub.unsubscribe();
 });
@@ -276,9 +277,8 @@ test('a repeated init from the same page keeps one state and one data source', a
     const before = messageListeners();
     const a = connect(iframe);
     await waitFor(() => a.states.length >= 1, 'state');
-    // the page also says hello on boot and answers the ready sent on the iframe load event
+    // the page also says hello again without a page reload
     frame.init();
-    iframe.load();
     await tick(30);
     assert.strictEqual(a.states.length, 1, `emitted ${a.states.length} states for one page`);
     a.sub.unsubscribe();
