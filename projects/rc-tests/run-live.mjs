@@ -98,6 +98,7 @@ async function runVariant(variant) {
     const browser = await browserType.launch({ headless: true, args: browserName === 'chromium' ? ['--no-sandbox'] : [] });
     const page = await browser.newPage({ viewport: { width: 1440, height: 1100 } });
     const consoleMessages = [];
+    let initial;
     page.on('console', (msg) => consoleMessages.push({ type: msg.type(), text: msg.text().slice(0, 400) }));
     page.on('pageerror', (err) => consoleMessages.push({ type: 'pageerror', text: err.message.slice(0, 400) }));
     page.on('response', async (response) => {
@@ -110,7 +111,7 @@ async function runVariant(variant) {
     try {
         await page.goto(`http://127.0.0.1:${hostPort}/?variant=${variant}`);
         await page.waitForFunction(() => window.__graphs.filter((states) => states.length > 0).length === 4, undefined, { timeout: 120000 });
-        const initial = await page.evaluate(() => ({
+        initial = await page.evaluate(() => ({
             count: window.__graphs.filter((states) => states.length > 0).length,
             distinctStates: new Set(window.__graphs.map((states) => states[0])).size,
             configuredTargetOrigins: window.__graphs.map((states) => states[0]?.targetOrigin || '*'),
@@ -212,9 +213,25 @@ async function runVariant(variant) {
         }
 
         const beforeReload = await page.evaluate(() => window.__graphs[0].length);
-        await page.locator('#viz0').evaluate((frame) => { frame.src = frame.src; });
-        await page.waitForFunction((count) => window.__graphs[0].length > count, beforeReload, { timeout: 60000 });
-        row(`${variant}.B1`, 'PASS', 'Reloaded iframe re-handshook and emitted graph state.');
+        const beforeReloadLoadEvents = await page.evaluate(() => window.__viz0ReloadLoadEvents || 0);
+        await page.locator('#viz0').evaluate((frame) => {
+            window.__viz0ReloadLoadEvents = window.__viz0ReloadLoadEvents || 0;
+            frame.addEventListener('load', () => { window.__viz0ReloadLoadEvents += 1; }, { once: true });
+            frame.src = frame.src;
+        });
+        try {
+            await page.waitForFunction(({ count, loadEvents }) => window.__graphs[0].length > count || (window.__viz0ReloadLoadEvents || 0) > loadEvents, { count: beforeReload, loadEvents: beforeReloadLoadEvents }, { timeout: 60000 });
+        } catch {}
+        const reloadEvidence = await page.evaluate(({ count, loadEvents }) => ({
+            graphStates: window.__graphs[0].length,
+            loadEvents: window.__viz0ReloadLoadEvents || 0,
+            stateAdvanced: window.__graphs[0].length > count,
+            reloadCompleted: (window.__viz0ReloadLoadEvents || 0) > loadEvents,
+        }), { count: beforeReload, loadEvents: beforeReloadLoadEvents });
+        if (reloadEvidence.stateAdvanced) row(`${variant}.B1`, 'PASS', `Reloaded iframe re-handshook and emitted graph state: ${JSON.stringify(reloadEvidence)}.`);
+        else if (reloadEvidence.reloadCompleted && variant === 'legacy') row(`${variant}.B1`, 'EXPECTED FAILURE', `The baseline iframe reload completed, but 5.1.8 did not re-establish graph state; #208 resubscribes after frame reloads: ${JSON.stringify(reloadEvidence)}.`);
+        else if (variant === 'legacy') row(`${variant}.B1`, 'SKIP', `The public baseline iframe reload did not complete, so state re-establishment is inconclusive: ${JSON.stringify(reloadEvidence)}.`);
+        else row(`${variant}.B1`, 'FAIL', `Candidate iframe reload did not re-establish graph state: ${JSON.stringify(reloadEvidence)}.`);
         const beforeNavigate = await page.evaluate(() => window.__graphs[0].length);
         await page.locator('#viz0').evaluate((frame) => { frame.src = 'https://hub.graphistry.com/graph/graph.html?dataset=Twitter&splashAfter=false&play=false'; });
         await page.waitForFunction((count) => window.__graphs[0].length > count, beforeNavigate, { timeout: 60000 });
@@ -391,15 +408,27 @@ async function runVariant(variant) {
         await writeFile(join(evidence, `${variant}-${browserName}-console.json`), `${JSON.stringify(consoleMessages, null, 2)}\n`);
         await writeFile(join(evidence, `${variant}-${browserName}-listener-count.json`), `${JSON.stringify({ before: initial.listeners, after: finalListeners })}\n`);
         const screenshotSha256 = createHash('sha256').update(await readFile(join(evidence, `${variant}-${browserName}.png`))).digest('hex');
-        return { variant, screenshot: `${variant}-${browserName}.png`, screenshotSha256, initial, finalListeners, trafficCount: traffic.length, trafficSummary, consoleMessages };
+        const result = { variant, screenshot: `${variant}-${browserName}.png`, screenshotSha256, initial, finalListeners, trafficCount: traffic.length, trafficSummary, consoleMessages };
+        await writeFile(join(evidence, `${variant}-${browserName}-row-checkpoint.json`), `${JSON.stringify({ variant, complete: true, rows: rows.filter((entry) => entry.id.startsWith(`${variant}.`)) }, null, 2)}\n`);
+        return result;
     } catch (error) {
+        let traffic = [];
+        try { traffic = await page.evaluate(() => window.__traffic || []); } catch {}
+        const trafficSummary = traffic.reduce((summary, entry) => {
+            const normalizedType = entry.type.replace(/^(falcor-operation)-.+$/, '$1-*');
+            const key = `${entry.direction}:${normalizedType}:${entry.method}:${entry.targetOrigin || ''}`;
+            summary[key] = (summary[key] || 0) + 1;
+            return summary;
+        }, {});
+        if (!rows.some((entry) => entry.id === `${variant}.RUN`)) row(`${variant}.RUN`, variant === 'candidate' ? 'FAIL' : 'SKIP', `Live runner stopped before completing this variant: ${error.message}`);
         try {
             await page.screenshot({ path: join(evidence, `${variant}-${browserName}-failure.png`), fullPage: true });
-            const traffic = await page.evaluate(() => window.__traffic || []);
             await writeFile(join(evidence, `${variant}-${browserName}-failure-traffic.json`), `${JSON.stringify(traffic, null, 2)}\n`);
         } catch {}
         await writeFile(join(evidence, `${variant}-${browserName}-failure-console.json`), `${JSON.stringify([...consoleMessages, { type: 'runner-error', text: error.message }], null, 2)}\n`);
-        throw error;
+        const result = { variant, initial, finalListeners: null, trafficCount: traffic.length, trafficSummary, consoleMessages, error: error.message };
+        await writeFile(join(evidence, `${variant}-${browserName}-row-checkpoint.json`), `${JSON.stringify({ variant, complete: false, error: error.message, rows: rows.filter((entry) => entry.id.startsWith(`${variant}.`)) }, null, 2)}\n`);
+        return result;
     } finally {
         await browser.close();
     }
@@ -448,6 +477,7 @@ async function runVariant(variant) {
         ['D2', '#208: default color encoding accepts the colors-or-mapping shape.'],
         ['D3', '#208: correctly spelled neighborhood settings are supported.'],
         ['D5', '#208: no-graph-type reset semantics were corrected.'],
+        ['B1', '#208: client resubscribes after iframe reloads.'],
         ['B4', '#208: unsubscribe now releases listeners and detached iframe state.'],
         ['C1', '#208: pin outbound Falcor traffic to the trusted visualization origin.'],
         ['C3', '#208: reject initialization from an unexpected origin.'],
@@ -510,7 +540,7 @@ async function runVariant(variant) {
     const failedRows = rows.filter((entry) => entry.status === 'FAIL');
     const summary = `# A5 live smoke\n\n- Baseline: ${baselineVersion}\n- Candidate: ${candidateVersion}\n- Browser: ${browserName}\n- Target: ${report.target}\n- Candidate and published-baseline comparison: completed\n- Rows: ${rows.filter((entry) => entry.status.startsWith('PASS')).length} pass, ${failedRows.length} fail, ${rows.filter((entry) => entry.status === 'SKIP').length} skip\n- Server version: ${report.serverVersion}\n- graphistry#3830: ${report.graphistry3830}\n\n## Candidate / baseline row status\n\n${matrix}\n\n## Failed rows\n\n${failedRows.length ? JSON.stringify(failedRows, null, 2) : 'None.'}\n\n## Unapproved candidate/baseline differences\n\n${unapprovedSummary}\n`;
     await writeFile(join(evidence, 'summary.md'), summary);
-    if (failedRows.length || unapprovedLiveDiffs.length) process.exitCode = 1;
+    if (failedRows.length || unapprovedLiveDiffs.length || candidate.error || baseline.error) process.exitCode = 1;
 } catch (error) {
     const failure = {
         stage: currentStage,
