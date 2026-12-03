@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
-    "test": "REACT_FIXTURE=react19 node test.cjs"
+    "test": "REACT_FIXTURE=react19-strict node test.cjs"
   },
   "dependencies": {
     "jsdom": "26.1.0",
