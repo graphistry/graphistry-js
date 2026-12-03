@@ -7,10 +7,13 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const packDir = process.env.A5_PACK_DIR;
 assert.ok(packDir, 'A5_PACK_DIR must point to the packed public package tarballs.');
-const tarballs = readdirSync(packDir)
-    .filter((file) => /^graphistry-(js-upload-api|client-api|client-api-react|node-api)-[0-9].*\\.tgz$/.test(file))
-    .map((file) => resolve(packDir, file));
-assert.equal(tarballs.length, 4, `Expected all 4 public package tarballs in ${packDir}`);
+const packFiles = readdirSync(packDir);
+const packageNames = ['js-upload-api', 'client-api', 'client-api-react', 'node-api'];
+const tarballs = packageNames.map((name) => {
+    const file = packFiles.find((candidate) => candidate.startsWith(`graphistry-${name}-`) && candidate.endsWith('.tgz'));
+    assert.ok(file, `Missing graphistry-${name} tarball in ${packDir}`);
+    return resolve(packDir, file);
+});
 
 const allFixtures = ['react16-14', 'react17', 'react18-strict', 'react19'];
 const requested = process.env.A5_REACT_FIXTURE;
