@@ -252,3 +252,46 @@ jobs:
           A5_PACK_DIR: ${{ runner.temp }}/a5-packages
           A5_REACT_FIXTURE: ${{ matrix.fixture }}
         run: npm --prefix projects/compat-tests run test:react-matrix
+
+  node-runtime:
+    name: Packed Node.js ${{ matrix.node-version }} runtime
+    needs: build-pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [22, 24, 26]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: a5-package-tarballs
+          path: ${{ runner.temp }}/a5-packages
+      - name: Smoke-test the packed Node and upload APIs
+        env:
+          A5_PACK_DIR: ${{ runner.temp }}/a5-packages
+        run: node projects/compat-tests/node-runtime-smoke.mjs
+
+  node-20-canary:
+    name: Node 20 canary (EOL, best-effort)
+    needs: build-pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/download-artifact@v4
+        with:
+          name: a5-package-tarballs
+          path: ${{ runner.temp }}/a5-packages
+      - name: Best-effort packed Node 20 smoke test
+        env:
+          A5_PACK_DIR: ${{ runner.temp }}/a5-packages
+        run: node projects/compat-tests/node-runtime-smoke.mjs
