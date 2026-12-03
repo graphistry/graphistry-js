@@ -22,16 +22,14 @@ for (const name of packageNames) {
     assert.ok(file, `No exact ${name} candidate tarball found in ${packDir}`);
     candidate[name] = join(packDir, file);
 }
-const legacyDir = await mkdtemp(join(tmpdir(), 'graphistry-react-5.1.8-'));
+const baselineVersion = process.env.BASELINE_VERSION || execFileSync('npm', ['view', '@graphistry/client-api', 'version'], { encoding: 'utf8' }).trim();
+const candidateVersion = JSON.parse(execFileSync('tar', ['-xOf', candidate['client-api'], 'package/package.json'], { encoding: 'utf8' })).version;
+console.log(`React live baseline=${baselineVersion} candidate=${candidateVersion}`);
+const baselineDir = await mkdtemp(join(tmpdir(), 'graphistry-react-baseline-'));
 for (const name of packageNames) {
-    execFileSync('npm', ['pack', `@graphistry/${name}@5.1.8`, '--pack-destination', legacyDir], { stdio: 'ignore' });
+    execFileSync('npm', ['pack', `@graphistry/${name}@${baselineVersion}`, '--pack-destination', baselineDir], { stdio: 'ignore' });
 }
-const legacy = {
-    'client-api': join(legacyDir, 'graphistry-client-api-5.1.8.tgz'),
-    'client-api-react': join(legacyDir, 'graphistry-client-api-react-5.1.8.tgz'),
-    'js-upload-api': join(legacyDir, 'graphistry-js-upload-api-5.1.8.tgz'),
-    'node-api': join(legacyDir, 'graphistry-node-api-5.1.8.tgz'),
-};
+const legacy = Object.fromEntries(packageNames.map((name) => [name, join(baselineDir, `graphistry-${name}-${baselineVersion}.tgz`)]));
 
 const versions = [
     { name: 'react17', react: '17.0.2', strict: false },
@@ -264,7 +262,7 @@ for (const entry of rows) {
     }
 }
 
-const matrix = ['| Row | Version | Candidate | npm 5.1.8 |', '|---|---|---|---|'];
+const matrix = ['| Row | Version | Candidate | Published baseline |', '|---|---|---|---|'];
 for (const id of ['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'A4']) {
     for (const version of selectedVersions) {
         const status = (variant) => rows.find((entry) => entry.id === id && entry.variant === variant && entry.version === version.name)?.status || 'NOT RUN';
@@ -272,5 +270,5 @@ for (const id of ['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'A4']) {
     }
 }
 await writeFile(join(output, 'react-live-report.json'), `${JSON.stringify({ host: 'dgx-spark', target: 'https://hub.graphistry.com', account: false, uploads: false, apps, rows }, null, 2)}\n`);
-await writeFile(join(output, 'summary.md'), `# React live hub coverage\n\n- Candidate and npm 5.1.8 ran in fresh Vite and CRA apps against the public hub.\n- Versions: React 17, React 18 StrictMode, React 19; CRA uses React 18 StrictMode.\n- Rows: ${rows.filter((entry) => entry.status === 'PASS').length} pass, ${rows.filter((entry) => entry.status === 'FAIL').length} fail.\n\n${matrix.join('\n')}\n`);
+await writeFile(join(output, 'summary.md'), `# React live hub coverage\n\n- Candidate ${candidateVersion} and published baseline ${baselineVersion} ran in fresh Vite and CRA apps against the public hub.\n- Versions: React 17, React 18 StrictMode, React 19; CRA uses React 18 StrictMode.\n- Rows: ${rows.filter((entry) => entry.status === 'PASS').length} pass, ${rows.filter((entry) => entry.status === 'FAIL').length} fail.\n\n${matrix.join('\n')}\n`);
 if (rows.some((entry) => entry.status === 'FAIL')) process.exitCode = 1;

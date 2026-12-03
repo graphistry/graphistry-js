@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-const version = process.argv[2] || '5.1.9';
+const version = process.argv[2];
+if (!version) throw new Error('Usage: node post-publish-smoke.mjs <candidate-version>');
+console.log(`Post-publish smoke candidate=${version}`);
 const cwd = await mkdtemp(join(tmpdir(), 'graphistry-post-publish-'));
 await writeFile(join(cwd, 'package.json'), '{"private":true,"type":"module"}\n');
 const packages = ['client-api', 'client-api-react', 'js-upload-api', 'node-api'].map((name) => `@graphistry/${name}@${version}`);

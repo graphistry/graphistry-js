@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 
 const root = resolve(process.argv[2] || process.cwd());
 const version = process.argv[3] || process.env.A5_VERSION;
-if (!version) throw new Error('Pass the scratch release version, e.g. 5.1.9.');
+if (!version) throw new Error('Pass the scratch release version, e.g. 1.2.3.');
 const packageDirs = ['js-upload-api', 'client-api', 'client-api-react', 'node-api'];
 const packageNames = new Set(packageDirs.map((name) => `@graphistry/${name}`));
 for (const name of packageDirs) {

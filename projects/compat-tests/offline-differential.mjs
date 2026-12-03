@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const requiredPaths = [
     'A5_LEGACY_API',
@@ -12,30 +13,19 @@ const requiredPaths = [
     'A5_REACT_NODE_MODULES',
 ];
 for (const key of requiredPaths) {
-    if (!process.env[key]) throw new Error(`Set ${key} to the extracted 5.1.8 or candidate build path.`);
+    if (!process.env[key]) throw new Error(`Set ${key} to the extracted baseline or candidate build path.`);
 }
 
 const discover = process.env.A5_DISCOVER === '1';
-const expectedFixes = {
-    ...Object.fromEntries(['api.encodeDefaultColor.1', 'api.encodeDefaultPointColor.2', 'api.encodeDefaultPointColor.3', 'api.encodeDefaultEdgeColor.2', 'api.encodeDefaultEdgeColor.3'].map((id) => [id, '#208: default color encodings accept [attribute, variation, colorsOrMapping] and preserve colors/mappings.'])),
-    ...Object.fromEntries(['api.encodeDefaultSize.1', 'api.encodeDefaultSize.2', 'api.encodeDefaultPointSize.1', 'api.encodeDefaultPointSize.2', 'api.encodeDefaultEdgeSize.1', 'api.encodeDefaultEdgeSize.2'].map((id) => [id, '#208: encodeDefaultSize and its point/edge helpers now emit Falcor writes instead of throwing.'])),
-    'api.resetColor.1': '#208: resetColor without a graph type resets both points and edges.',
-    'api.resetIcons.1': '#208: resetIcons without a graph type resets both points and edges.',
-    'api.resetSize.1': '#208: resetSize without a graph type resets point size as specified by #208.',
-    'api.updateSetting.3': '#208: updateSetting supports correctly spelled neighborhoodHighlight.',
-    'api.updateSetting.4': '#208: updateSetting supports correctly spelled neighborhoodHighlightHops.',
-    'react.binding.neighborhoodHighlight': '#208: React binding follows the newly supported neighborhoodHighlight setting.',
-    'react.binding.neighborhoodHighlightHops': '#208: React binding follows the newly supported neighborhoodHighlightHops setting.',
-    ...Object.fromEntries([
-        'react.togglePanel.filters-to-undefined', 'react.togglePanel.filters-to-false',
-        'react.togglePanel.undefined-to-false',
-        'react.togglePanel.exclusions-to-undefined', 'react.togglePanel.exclusions-to-false',
-        'react.togglePanel.scene-to-undefined', 'react.togglePanel.scene-to-false',
-        'react.togglePanel.labels-to-undefined', 'react.togglePanel.labels-to-false',
-        'react.togglePanel.layout-to-undefined', 'react.togglePanel.layout-to-false',
-    ].map((id) => [id, '#208: false or unset togglePanel values close the currently open panel without throwing.'])),
-    'react.graphURL.special': '#208: graphURL encodes special characters in every iframe URL value.',
-};
+const baselineVersion = process.env.BASELINE_VERSION;
+const candidateVersion = process.env.CANDIDATE_VERSION || 'unknown';
+if (!baselineVersion) throw new Error('Set BASELINE_VERSION to the resolved published baseline.');
+const allowlistPath = resolve(dirname(fileURLToPath(import.meta.url)), 'intended-diffs.json');
+const allowlist = JSON.parse(readFileSync(allowlistPath, 'utf8'));
+const expectedFixes = allowlist.baseline === baselineVersion
+    ? Object.fromEntries(allowlist.entries.map(({ id, reason }) => [id, reason]))
+    : {};
+console.log(`Differential baseline=${baselineVersion} candidate=${candidateVersion} allowlist=${allowlist.baseline === baselineVersion ? 'matched' : 'empty (baseline changed)'}`);
 
 function sorted(value) {
     if (value === undefined) return { __a5Undefined: true };
@@ -76,7 +66,7 @@ async function instrumentReact(sourcePath, includeGraphURL) {
         createdLinks.push(packageNodeModules);
     }
     const exports = includeGraphURL
-        ? 'export { propsToCommands, bindings, panelNames, graphURL };'
+        ? 'export { propsToCommands, bindings, panelNames, Graphistry as A5Graphistry };'
         : 'export { propsToCommands, bindings, panelNames };';
     // React 17 has no package exports map, while React 18 exports the extensionless subpath.
     // Resolve both supported layouts explicitly so the same comparison works across consumer versions.
@@ -85,11 +75,22 @@ async function instrumentReact(sourcePath, includeGraphURL) {
     const source = reactManifest.exports?.['./jsx-runtime'] ? sourceText : sourceText.replaceAll("'react/jsx-runtime'", "'react/jsx-runtime.js'").replaceAll('"react/jsx-runtime"', '"react/jsx-runtime.js"');
     assert.match(source, /function propsToCommands\s*\(/, `propsToCommands missing in ${sourcePath}`);
     assert.match(source, /\bbindings\b/, `bindings missing in ${sourcePath}`);
-    if (includeGraphURL) assert.match(source, /\bgraphURL\b/, `graphURL missing in ${sourcePath}`);
+    if (includeGraphURL) assert.match(source, /export \{[^}]*\bGraphistry\b/, `Graphistry component export missing in ${sourcePath}`);
     const instrumentedPath = `${sourcePath}.a5-instrumented.mjs`;
     writeFileSync(instrumentedPath, `${source}\n${exports}\n`);
     temporaryFiles.push(instrumentedPath);
     return import(`${pathToFileURL(instrumentedPath).href}?a5=${Date.now()}-${Math.random()}`);
+}
+
+function renderedGraphURL(module, props) {
+    const nodeModules = resolve(process.env.A5_REACT_NODE_MODULES);
+    const requireFromReact = createRequire(resolve(nodeModules, 'react/package.json'));
+    const React = requireFromReact('react');
+    const { renderToStaticMarkup } = requireFromReact('react-dom/server');
+    const markup = renderToStaticMarkup(React.createElement(module.A5Graphistry, props));
+    const match = markup.match(/<iframe\b[^>]*\bsrc="([^"]+)"/);
+    assert.ok(match, 'Published baseline/candidate component did not render an iframe');
+    return match[1].replaceAll('&amp;', '&').replaceAll('&quot;', '"').replaceAll('&#x27;', "'");
 }
 
 function setClock(fn) {
@@ -289,18 +290,6 @@ function runProps(react, props, prevState) {
     return sorted({ commandKeys, calls, thrown: errorValue(thrown), observableError: errorValue(observableError), warnings: observed.warnings, errors: observed.errors });
 }
 
-function legacyGraphURL(props) {
-    const playNormalized = typeof props.play === 'boolean' ? props.play : (props.play | 0) * 1000;
-    let optionalParams = '';
-    if (props.type) optionalParams += `&type=${props.type}`;
-    if (props.controls) optionalParams += `&controls=${props.controls}`;
-    if (props.session) optionalParams += `&session=${props.session}`;
-    if (props.workbook) optionalParams += `&workbook=${props.workbook}`;
-    const extraParams = Object.entries(props.queryParamExtra || {}).map(([key, value]) => `&${key}=${value}`).join('');
-    // This is the old URL builder in the npm 5.1.8 React bundle (dist/index.esm.js, line 11801).
-    return `${props.graphistryHost || ''}/graph/graph.html?play=${playNormalized}&info=${props.showInfo}&menu=${props.showMenu}&splashAfter=${props.showSplashScreen}&dataset=${encodeURIComponent(props.dataset)}${optionalParams}${extraParams}`;
-}
-
 async function main() {
     const legacyApiPath = resolve(process.env.A5_LEGACY_API);
     const candidateApiPath = resolve(process.env.A5_CANDIDATE_API);
@@ -311,7 +300,7 @@ async function main() {
         importAsMjs(candidateApiPath, 'a5'),
     ]);
     const [legacyReact, candidateReact] = await Promise.all([
-        instrumentReact(legacyReactPath, false),
+        instrumentReact(legacyReactPath, true),
         instrumentReact(candidateReactPath, true),
     ]);
     const differences = [];
@@ -323,7 +312,7 @@ async function main() {
     const candidateOperations = operationNames(candidateApi);
     compare('api.operation-inventory', legacyOperations, candidateOperations, differences);
     assert.deepEqual(Object.keys(apiCases).sort(), candidateOperations, 'Every encode/reset/toggle/updateSetting/updateZoom export must have an explicit fixture.');
-    assert.deepEqual(Object.keys(apiCases).sort(), legacyOperations, 'The npm 5.1.8 API inventory must have an explicit fixture.');
+    assert.deepEqual(Object.keys(apiCases).sort(), legacyOperations, 'The baseline API inventory must have an explicit fixture.');
     for (const name of candidateOperations) {
         for (let i = 0; i < apiCases[name].length; i++) {
             const id = `api.${name}.${i + 1}`;
@@ -333,7 +322,7 @@ async function main() {
 
     const signature = (react) => react.bindings.map(({ name, nameDefault, jsName, jsCommand }) => ({ name, nameDefault, jsName, jsCommand }));
     compare('react.binding-inventory', signature(legacyReact), signature(candidateReact), differences);
-    assert.deepEqual(signature(legacyReact).map((x) => x.name).sort(), signature(candidateReact).map((x) => x.name).sort(), 'Every 5.1.8 binding must still exist.');
+    assert.deepEqual(signature(legacyReact).map((x) => x.name).sort(), signature(candidateReact).map((x) => x.name).sort(), 'Every baseline binding must still exist.');
     for (const binding of candidateReact.bindings) {
         const value = propValue(binding);
         const first = {
@@ -381,8 +370,8 @@ async function main() {
         },
     };
     for (const [name, props] of Object.entries(urlCases)) {
-        const oldUrl = legacyGraphURL(props);
-        const newUrl = candidateReact.graphURL(props);
+        const oldUrl = renderedGraphURL(legacyReact, props);
+        const newUrl = renderedGraphURL(candidateReact, props);
         compare(`react.graphURL.${name}`, oldUrl, newUrl, differences);
         if (name !== 'special') assert.equal(oldUrl, newUrl, `Plain URL changed for ${name}.`);
     }
@@ -390,6 +379,7 @@ async function main() {
     const unapproved = differences.filter((difference) => !difference.expectedFix);
     const missingExpected = Object.keys(expectedFixes).filter((id) => !differences.some((d) => d.id === id));
     const report = {
+        baselineVersion, candidateVersion,
         mode: discover ? 'discover' : 'strict',
         source: {
             legacyClientApi: legacyApiPath,
@@ -411,8 +401,8 @@ async function main() {
     console.log(serializedReport);
     if (process.env.A5_REPORT_PATH) writeFileSync(process.env.A5_REPORT_PATH, serializedReport);
     if (!discover) {
-        assert.equal(unapproved.length, 0, `Unmapped 5.1.8→candidate differences: ${unapproved.map((d) => d.id).join(', ')}`);
-        assert.equal(missingExpected.length, 0, `Expected #208 differences not observed: ${missingExpected.join(', ')}`);
+        assert.equal(unapproved.length, 0, `Unmapped baseline→candidate differences: ${unapproved.map((d) => d.id).join(', ')}`);
+        assert.equal(missingExpected.length, 0, `Expected baseline-specific differences not observed: ${missingExpected.join(', ')}`);
     }
 }
 

@@ -13,6 +13,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../..');
 const apiPath = process.env.A5_CLIENT_API_IIFE || resolve(here, 'node_modules/@graphistry/client-api/dist/index.full.iife.js');
 const browserName = process.env.A5_BROWSER || 'chromium';
+const baselineVersion = process.env.BASELINE_VERSION || execFileSync('npm', ['view', '@graphistry/client-api', 'version'], { encoding: 'utf8' }).trim();
+const candidateVersion = process.env.CANDIDATE_VERSION || JSON.parse(await readFile(resolve(here, 'node_modules/@graphistry/client-api/package.json'), 'utf8')).version;
+console.log(`Live baseline=${baselineVersion} candidate=${candidateVersion}`);
 const browserType = { chromium, firefox, webkit }[browserName];
 assert.ok(browserType, `Unsupported browser: ${browserName}`);
 const evidence = resolve(process.env.A5_EVIDENCE_DIR || join(here, 'evidence', new Date().toISOString().replaceAll(':', '-')));
@@ -24,9 +27,9 @@ if (differentialReport) {
     assert.equal(differentialReport.missingExpected?.length, 0, 'offline differential missed an expected #208 change');
 }
 
-const legacyDir = mkdtempSync(join(tmpdir(), 'graphistry-5.1.8-live-'));
-execFileSync('npm', ['pack', '@graphistry/client-api@5.1.8', '--pack-destination', legacyDir], { stdio: 'ignore' });
-execFileSync('tar', ['-xzf', join(legacyDir, 'graphistry-client-api-5.1.8.tgz'), '--strip-components=1', '-C', legacyDir]);
+const legacyDir = mkdtempSync(join(tmpdir(), 'graphistry-live-baseline-'));
+execFileSync('npm', ['pack', `@graphistry/client-api@${baselineVersion}`, '--pack-destination', legacyDir], { stdio: 'ignore' });
+execFileSync('tar', ['-xzf', join(legacyDir, `graphistry-client-api-${baselineVersion}.tgz`), '--strip-components=1', '-C', legacyDir]);
 const legacyApiPath = join(legacyDir, 'dist/index.full.iife.js');
 const candidateBytes = await readFile(apiPath);
 const legacyBytes = await readFile(legacyApiPath);
@@ -128,7 +131,7 @@ async function runVariant(variant) {
         row(`${variant}.A2`, allSettingsSucceeded ? 'PASS' : settingsThrew && variant === 'candidate' ? 'FAIL' : 'SKIP', allSettingsSucceeded ? 'Each of four graphs received its own updateSetting command and one observable callback.' : `Hub did not acknowledge every updateSetting command: ${JSON.stringify(settings)}.`);
         const defaultSize = await attempt('encodeDefaultPointSize', []);
         if (defaultSize.ok) row(`${variant}.D1`, 'PASS', 'encodeDefaultPointSize completed against the live graph.');
-        else if (variant === 'legacy') row(`${variant}.D1`, 'EXPECTED FAILURE', 'npm 5.1.8 throws for the default-size setter; #208 makes it emit the expected Falcor write.');
+        else if (variant === 'legacy') row(`${variant}.D1`, 'EXPECTED FAILURE', 'the baseline throws for the default-size setter; #208 makes it emit the expected Falcor write.');
         else row(`${variant}.D1`, defaultSize.thrown && variant === 'candidate' ? 'FAIL' : 'SKIP', `Hub did not acknowledge the default-size command (${defaultSize.reason}).`);
         const defaultColor = await attempt('encodeDefaultPointColor', [['degree', 'categorical', { 1: '#336699', 2: '#cc6633' }]]);
         row(`${variant}.D2`, defaultColor.ok ? 'PASS' : defaultColor.thrown && variant === 'candidate' ? 'FAIL' : 'SKIP', defaultColor.ok ? 'Default point color mapping command completed against the live graph.' : `Hub did not acknowledge the default-color command (${defaultColor.reason}).`);
@@ -140,7 +143,7 @@ async function runVariant(variant) {
         if (falcorTargets.length === 4 && falcorTargets.every((target) => target === 'https://hub.graphistry.com')) {
             row(`${variant}.C1`, 'PASS', 'Four cross-origin handshakes completed; each GraphistryState pins outbound Falcor traffic to the hub origin.');
         } else if (variant === 'legacy' && falcorTargets.length === 4 && falcorTargets.every((target) => target === '*')) {
-            row(`${variant}.C1`, 'EXPECTED FAILURE', 'npm 5.1.8 uses targetOrigin "*" for Falcor traffic; #208 pins it to the hub origin.');
+            row(`${variant}.C1`, 'EXPECTED FAILURE', 'the baseline uses targetOrigin "*" for Falcor traffic; #208 pins it to the hub origin.');
         } else {
             row(`${variant}.C1`, variant === 'candidate' ? 'FAIL' : 'SKIP', `Falcor target origins observed: ${JSON.stringify(falcorTargets)}.`);
         }
@@ -194,7 +197,7 @@ async function runVariant(variant) {
             sub.unsubscribe(); frame.remove(); return count;
         });
         if (wrongOriginCount === 0) row(`${variant}.C3`, 'PASS', 'A mismatched expectedOrigin produced no graph state.');
-        else if (variant === 'legacy') row(`${variant}.C3`, 'EXPECTED FAILURE', 'npm 5.1.8 accepts init from an unexpected origin; #208 rejects it.');
+        else if (variant === 'legacy') row(`${variant}.C3`, 'EXPECTED FAILURE', 'the baseline accepts init from an unexpected origin; #208 rejects it.');
         else row(`${variant}.C3`, 'FAIL', `Mismatched expectedOrigin emitted ${wrongOriginCount} state(s).`);
 
         const navigation = await page.evaluate(async () => {
@@ -339,8 +342,8 @@ try {
     }
     for (const id of ['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'H7', 'H8', 'H9']) {
         if (differentialReport) {
-            row(`candidate.${id}`, 'PASS (offline differential)', 'Strict 5.1.8 comparison passed in this workflow run.');
-            row(`legacy.${id}`, 'PASS (offline differential)', 'Strict 5.1.8 comparison passed in this workflow run.');
+            row(`candidate.${id}`, 'PASS (offline differential)', 'Strict baseline comparison passed in this workflow run.');
+            row(`legacy.${id}`, 'PASS (offline differential)', 'Strict baseline comparison passed in this workflow run.');
         } else {
             skip(`candidate.${id}`, 'Offline differential was not run in this workflow job.');
             skip(`legacy.${id}`, 'Offline differential was not run in this workflow job.');
@@ -398,7 +401,7 @@ try {
         unapproved: unapprovedLiveDiffs,
     };
     const report = {
-        host: 'dgx-spark or GitHub Actions runner', browser: browserName, target: process.env.A5_SERVER || 'https://hub.graphistry.com',
+        baselineVersion, candidateVersion, host: 'DGX Spark or GitHub Actions runner', browser: browserName, target: process.env.A5_SERVER || 'https://hub.graphistry.com',
         datasetPolicy: ['Miserables', 'Twitter'], account: false, uploads: false, publish: false,
         serverObservations,
         serverVersion: serverObservations.length
@@ -409,8 +412,8 @@ try {
         candidate, baseline, liveDiff, rows, rowMatrix
     };
     await writeFile(join(evidence, 'live-report.json'), `${JSON.stringify(report, null, 2)}\n`);
-    const matrix = ['| Row | Candidate | npm 5.1.8 |', '|---|---|---|', ...rowMatrix.map((item) => `| ${item.id} | ${item.candidate} | ${item.legacy} |`)].join('\n');
-    const summary = `# A5 live smoke\n\n- Browser: ${browserName}\n- Target: ${report.target}\n- Candidate and npm 5.1.8 comparison: completed\n- Rows: ${rows.filter((entry) => entry.status.startsWith('PASS')).length} pass, ${rows.filter((entry) => entry.status === 'FAIL').length} fail, ${rows.filter((entry) => entry.status === 'SKIP').length} skip\n- Server version: ${report.serverVersion}\n- graphistry#3830: ${report.graphistry3830}\n\n## Candidate / 5.1.8 row status\n\n${matrix}\n`;
+    const matrix = ['| Row | Candidate | Baseline |', '|---|---|---|', ...rowMatrix.map((item) => `| ${item.id} | ${item.candidate} | ${item.legacy} |`)].join('\n');
+    const summary = `# A5 live smoke\n\n- Baseline: ${baselineVersion}\n- Candidate: ${candidateVersion}\n- Browser: ${browserName}\n- Target: ${report.target}\n- Candidate and published-baseline comparison: completed\n- Rows: ${rows.filter((entry) => entry.status.startsWith('PASS')).length} pass, ${rows.filter((entry) => entry.status === 'FAIL').length} fail, ${rows.filter((entry) => entry.status === 'SKIP').length} skip\n- Server version: ${report.serverVersion}\n- graphistry#3830: ${report.graphistry3830}\n\n## Candidate / baseline row status\n\n${matrix}\n`;
     await writeFile(join(evidence, 'summary.md'), summary);
     if (rows.some((entry) => entry.status === 'FAIL') || unapprovedLiveDiffs.length) process.exitCode = 1;
 } finally {

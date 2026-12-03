@@ -2,7 +2,8 @@
 set -euo pipefail
 
 ref="${1:?usage: tools/rc-test.sh <ref> <server>}"
-server="${2:?usage: tools/rc-test.sh <ref> <server>}"
+server="${2:?usage: tools/rc-test.sh <ref> <server> <candidate-version>}"
+version="${3:?usage: tools/rc-test.sh <ref> <server> <candidate-version>}"
 case "$server" in
   https://hub.graphistry.com) ;;
   *) echo "This A5 harness is restricted to https://hub.graphistry.com" >&2; exit 2 ;;
@@ -24,12 +25,13 @@ git -C "$work/repo" fetch --quiet --depth=1 origin "$ref"
 git -C "$work/repo" checkout --quiet --detach FETCH_HEAD
 mkdir -p "$work/packages"
 
-echo "host=$(hostname) arch=$(uname -m) image=$image ref=$ref server=$server"
+echo "host=$(hostname) arch=$(uname -m) image=$image ref=$ref server=$server candidate=$version"
 docker run --rm \
   -v "$work/repo:/work" \
   -v "$work/packages:/packages" \
   -v "$evidence:/evidence" \
-  -e A5_VERSION=5.1.9 \
+  -e A5_VERSION="$version" \
+  -e CANDIDATE_VERSION="$version" \
   -e A5_PACK_DIR=/packages \
   -e A5_SERVER="$server" \
   -e A5_EVIDENCE_DIR=/evidence \
@@ -46,6 +48,7 @@ docker run --rm \
     cd projects/rc-tests
     npm ci
     npm install --no-save --package-lock=false --no-audit --no-fund /packages/*.tgz
+    BASELINE_VERSION="$(npm view @graphistry/client-api version)" CANDIDATE_VERSION="$CANDIDATE_VERSION" A5_PACK_DIR=/packages A5_REACT_EVIDENCE_DIR=/evidence/react-live node run-react-live.mjs
     for browser in chromium firefox webkit; do
       if ./node_modules/.bin/playwright install --with-deps "$browser" >"/evidence/$browser-install.log" 2>&1; then
         A5_BROWSER="$browser" A5_EVIDENCE_DIR="/evidence/$browser" A5_CLIENT_API_IIFE=/work/projects/rc-tests/node_modules/@graphistry/client-api/dist/index.full.iife.js A5_CONSUMERS_VERIFIED=1 A5_DIFFERENTIAL_REPORT=/evidence/offline-differential.json node run-live.mjs

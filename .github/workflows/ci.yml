@@ -76,6 +76,9 @@ jobs:
     - name: "Pin npm"
       run: npm install --global npm@11.6.2
 
+    - name: "Reject hard-coded release versions"
+      run: tools/check-version-agnostic.sh
+
     - name: "Clean install every lockfile"
       shell: bash
       run: |
@@ -183,7 +186,7 @@ jobs:
           A5_PACK_DIR: ${{ runner.temp }}/a5-packages
         run: |
           npm --prefix projects/compat-tests run test:packed
-      - name: Compare npm 5.1.8 with the packed candidate
+      - name: Compare the latest published baseline with the packed candidate
         run: projects/compat-tests/run-packed-differential.sh "$RUNNER_TEMP/a5-packages"
 
   stub-browser:
