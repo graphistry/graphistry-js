@@ -128,6 +128,47 @@ test('an expired token is refreshed once with the stored credentials and the req
     assert.strictEqual(authRequests(requests).length, 2);
 });
 
+test('a delayed stale 401 does not clear a refreshed token with shared headers', async () => {
+    let logins = 0;
+    let fileRequests = 0;
+    let client;
+    const sentTokens = [];
+    const fetch = async (url, init = {}) => {
+        const path = url.replace(/^https?:\/\/[^/]+\//, '');
+        if (path.startsWith('api/v2/auth/token/generate')) {
+            const token = `${TOKEN}-${++logins}`;
+            return { status: 200, json: async () => ({ token }) };
+        }
+        assert.ok(path.startsWith('api/v2/files/'), `unexpected request ${path}`);
+        const sentAuthorization = init.headers.Authorization;
+        sentTokens.push(sentAuthorization);
+        fileRequests++;
+        if (sentAuthorization === `Bearer ${TOKEN}-1` && fileRequests <= 2) {
+            if (fileRequests === 2) {
+                const deadline = Date.now() + 2000;
+                while (client._token !== `${TOKEN}-2`) {
+                    if (Date.now() > deadline) throw new Error('timed out waiting for the first token refresh');
+                    await tick();
+                }
+            }
+            return { status: 401, json: async () => ({ detail: 'token expired' }) };
+        }
+        return { status: 200, json: async () => ({ file_id: `file-${fileRequests}` }) };
+    };
+    client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, fetch);
+    const sharedHeaders = { 'X-Request-Group': 'shared' };
+
+    await Promise.all([
+        client.post('api/v2/files/', {}, sharedHeaders),
+        client.post('api/v2/files/', {}, sharedHeaders)
+    ]);
+
+    assert.equal(logins, 2, 'a delayed stale 401 triggered a redundant login');
+    assert.equal(fileRequests, 4, 'each request should retry exactly once');
+    assert.deepEqual(sentTokens.slice(0, 2), [`Bearer ${TOKEN}-1`, `Bearer ${TOKEN}-1`]);
+    assert.deepEqual(sentTokens.slice(2), [`Bearer ${TOKEN}-2`, `Bearer ${TOKEN}-2`]);
+});
+
 for (const [name, ClientType, credential, tokenPath] of [
     ['password', Client, PASSWORD, 'api/v2/auth/token/generate'],
     ['personal key', ClientPKey, PKEY_SECRET, 'api/v2/auth/pkey/jwt/']

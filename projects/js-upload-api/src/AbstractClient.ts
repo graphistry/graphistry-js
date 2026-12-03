@@ -74,11 +74,12 @@ export abstract class AbstractClient {
         // Requests, headers and payloads are never logged: they carry passwords, personal key
         // secrets, JWTs and user data, and console output is stdout in Node.
         const headers = await this.getSecureHeaders(baseHeaders);
+        const sentAuthorization = headers.Authorization;
         let response = await this.postToApi(uri, payload, headers);
         // An expired or revoked token: log in again once with the stored credentials and retry. Only
         // a request that sent the current token starts the login; concurrent ones reuse it.
         if (response.status === 401 && this.isServerConfigured()) {
-            if (headers.Authorization === `Bearer ${this._token}`) {
+            if (sentAuthorization === `Bearer ${this._token}`) {
                 this._token = undefined;
                 this._getAuthTokenPromise = undefined;
                 this.startLogin();
