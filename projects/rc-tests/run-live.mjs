@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright';
+import { validateDifferentialReport } from './differential-report.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../..');
@@ -36,10 +37,12 @@ try {
 
     currentStage = 'validate packed differential report';
     const differentialPath = process.env.A5_DIFFERENTIAL_REPORT;
+    if (process.env.A5_REQUIRE_DIFFERENTIAL_REPORT === '1') {
+        assert.ok(differentialPath, 'release live jobs require the packed differential report');
+    }
     differentialReport = differentialPath ? JSON.parse(await readFile(differentialPath, 'utf8')) : undefined;
-    if (differentialReport) {
-        assert.equal(differentialReport.unapproved?.length, 0, 'offline differential has an unapproved change');
-        assert.equal(differentialReport.missingExpected?.length, 0, 'offline differential missed an expected #208 change');
+    if (process.env.A5_REQUIRE_DIFFERENTIAL_REPORT === '1' || differentialPath) {
+        differentialReport = validateDifferentialReport(differentialReport, { baselineVersion, candidateVersion });
     }
 
     currentStage = 'pack and extract published baseline';
@@ -124,34 +127,64 @@ async function runVariant(variant) {
         const command = async (name, args = [], index = 0) => page.evaluate(async ({ name, args, index }) => new Promise((resolve, reject) => {
             let emissions = 0;
             let finished = false;
-            const timer = setTimeout(() => { if (!finished) { finished = true; resolve({ ok: false, emissions, reason: 'timeout' }); } }, 15000);
+            let subscription;
+            const finish = (callback, value) => {
+                if (finished) return;
+                finished = true;
+                clearTimeout(timer);
+                subscription?.unsubscribe();
+                callback(value);
+            };
+            const timer = setTimeout(() => finish(resolve, { ok: false, emissions, reason: 'timeout', index }), 15000);
             try {
-                window.__sources[index].pipe(GraphistryModule[name](...args)).subscribe({
-                    next: () => { emissions += 1; if (!finished) { finished = true; clearTimeout(timer); resolve({ ok: true, emissions }); } },
-                    error: (error) => { if (!finished) { finished = true; clearTimeout(timer); reject(error); } }
+                subscription = window.__sources[index].pipe(GraphistryModule[name](...args)).subscribe({
+                    next: () => { emissions += 1; finish(resolve, { ok: true, emissions, index }); },
+                    error: (error) => finish(reject, error)
                 });
-            } catch (error) { clearTimeout(timer); reject(error); }
+                if (finished) subscription.unsubscribe();
+            } catch (error) { clearTimeout(timer); subscription?.unsubscribe(); reject(error); }
         }), { name, args, index });
 
-        const attempt = async (name, args = []) => {
-            try { return await command(name, args); }
+        const attempt = async (name, args = [], index = 0) => {
+            try { return await command(name, args, index); }
             catch (error) { return { ok: false, thrown: true, reason: error.message }; }
         };
+        const settingValues = ['#a50000', '#00a500', '#0000a5', '#a5a500'];
+        const readSettings = () => page.evaluate(async () => Promise.all(window.__graphs.map((states) => new Promise((resolve, reject) => {
+            let sub;
+            sub = states.at(-1).view.get(['scene', 'renderer', 'background', 'color']).subscribe({
+                next: (value) => { sub?.unsubscribe(); resolve(value.json?.scene?.renderer?.background?.color); },
+                error: (error) => { sub?.unsubscribe(); reject(error); }
+            });
+        }))));
+        const beforeSettings = await readSettings();
         const settings = [];
-        for (let index = 0; index < 4; index += 1) settings.push(await attempt('updateSetting', ['background', '#ffffff'], index));
-        const allSettingsSucceeded = settings.every((result) => result.ok);
-        const settingsThrew = settings.some((result) => result.thrown);
-        row(`${variant}.A2`, allSettingsSucceeded ? 'PASS' : settingsThrew && variant === 'candidate' ? 'FAIL' : 'SKIP', allSettingsSucceeded ? 'Each of four graphs received its own updateSetting command and one observable callback.' : `Hub did not acknowledge every updateSetting command: ${JSON.stringify(settings)}.`);
+        const settingReadbacks = [];
+        const expectedPerStep = [];
+        let expectedSettings = [...beforeSettings];
+        for (let index = 0; index < 4; index += 1) {
+            settings.push(await attempt('updateSetting', ['background', settingValues[index]], index));
+            expectedSettings = [...expectedSettings];
+            expectedSettings[index] = settingValues[index];
+            expectedPerStep.push([...expectedSettings]);
+            settingReadbacks.push(await readSettings());
+        }
+        const onlyTargetChanged = settingReadbacks.every((values, stepIndex) => values.length === 4 && values.every((value, index) => value === expectedPerStep[stepIndex][index]));
+        const allSettingsSucceeded = settings.every((result, index) => result.ok && result.index === index)
+            && settingReadbacks.every((values, changedIndex) => values[changedIndex] === settingValues[changedIndex])
+            && onlyTargetChanged;
+        row(`${variant}.A2`, allSettingsSucceeded ? 'PASS' : variant === 'candidate' ? 'FAIL' : 'SKIP', allSettingsSucceeded ? `Sent distinct background values to each of four indexed graphs and read the setting back from all four after each command: ${JSON.stringify(settingReadbacks)}.` : `Per-embed update/readback isolation failed; initial=${JSON.stringify(beforeSettings)}, commands=${JSON.stringify(settings)}, readbacks=${JSON.stringify(settingReadbacks)}.`);
         const defaultSize = await attempt('encodeDefaultPointSize', []);
         if (defaultSize.ok) row(`${variant}.D1`, 'PASS', 'encodeDefaultPointSize completed against the live graph.');
-        else if (variant === 'legacy') row(`${variant}.D1`, 'EXPECTED FAILURE', 'the baseline throws for the default-size setter; #208 makes it emit the expected Falcor write.');
+        else if (variant === 'legacy' && defaultSize.thrown) row(`${variant}.D1`, 'EXPECTED FAILURE', 'the baseline throws synchronously for the default-size setter; #208 makes it emit the expected Falcor write.');
+        else if (variant === 'legacy') row(`${variant}.D1`, 'SKIP', `The published baseline did not produce the known synchronous throw (${defaultSize.reason}); this is inconclusive, not an expected failure.`);
         else row(`${variant}.D1`, defaultSize.thrown && variant === 'candidate' ? 'FAIL' : 'SKIP', `Hub did not acknowledge the default-size command (${defaultSize.reason}).`);
         const defaultColor = await attempt('encodeDefaultPointColor', [['degree', 'categorical', { 1: '#336699', 2: '#cc6633' }]]);
-        row(`${variant}.D2`, defaultColor.ok ? 'PASS' : defaultColor.thrown && variant === 'candidate' ? 'FAIL' : 'SKIP', defaultColor.ok ? 'Default point color mapping command completed against the live graph.' : `Hub did not acknowledge the default-color command (${defaultColor.reason}).`);
+        row(`${variant}.D2`, defaultColor.ok ? 'PASS' : variant === 'legacy' && defaultColor.thrown ? 'EXPECTED FAILURE' : defaultColor.thrown && variant === 'candidate' ? 'FAIL' : 'SKIP', defaultColor.ok ? 'Default point color mapping command completed against the live graph.' : `Hub did not acknowledge the default-color command (${defaultColor.reason}).`);
         const neighborhood = await attempt('updateSetting', ['neighborhoodHighlight', true]);
-        row(`${variant}.D3`, neighborhood.ok ? 'PASS' : neighborhood.thrown && variant === 'candidate' ? 'FAIL' : 'SKIP', neighborhood.ok ? 'neighborhoodHighlight command completed against the live graph.' : `Hub did not acknowledge the neighborhood setting (${neighborhood.reason}).`);
+        row(`${variant}.D3`, neighborhood.ok ? 'PASS' : variant === 'legacy' && neighborhood.thrown ? 'EXPECTED FAILURE' : neighborhood.thrown && variant === 'candidate' ? 'FAIL' : 'SKIP', neighborhood.ok ? 'neighborhoodHighlight command completed against the live graph.' : `Hub did not acknowledge the neighborhood setting (${neighborhood.reason}).`);
         const reset = await attempt('resetColor', []);
-        row(`${variant}.D5`, reset.ok ? 'PASS' : reset.thrown && variant === 'candidate' ? 'FAIL' : 'SKIP', reset.ok ? 'resetColor without an explicit graph type completed.' : `Hub did not acknowledge resetColor (${reset.reason}).`);
+        row(`${variant}.D5`, reset.ok ? 'PASS' : variant === 'legacy' && reset.thrown ? 'EXPECTED FAILURE' : reset.thrown && variant === 'candidate' ? 'FAIL' : 'SKIP', reset.ok ? 'resetColor without an explicit graph type completed.' : `Hub did not acknowledge resetColor (${reset.reason}).`);
         const falcorTargets = initial.configuredTargetOrigins;
         if (falcorTargets.length === 4 && falcorTargets.every((target) => target === 'https://hub.graphistry.com')) {
             row(`${variant}.C1`, 'PASS', 'Four cross-origin handshakes completed; each GraphistryState pins outbound Falcor traffic to the hub origin.');
@@ -252,10 +285,19 @@ async function runVariant(variant) {
             await new Promise((resolve) => setTimeout(resolve, 1000));
             a.unsubscribe();
             const before = second;
+            let setterSub;
             await new Promise((resolve) => {
-                const timer = setTimeout(resolve, 10000);
-                source.pipe(GraphistryModule.updateSetting('background', '#ffffff')).subscribe({ next: resolve, error: resolve });
-                setTimeout(() => { clearTimeout(timer); resolve(); }, 3000);
+                let settled = false;
+                const finish = () => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    setterSub?.unsubscribe();
+                    resolve();
+                };
+                const timer = setTimeout(finish, 3000);
+                setterSub = source.pipe(GraphistryModule.updateSetting('background', '#ffffff')).subscribe({ next: finish, error: finish });
+                if (settled) setterSub.unsubscribe();
             });
             b.unsubscribe();
             return { first, second, remainingSubscriberSawState: second > before };
@@ -291,12 +333,23 @@ async function runVariant(variant) {
         const h10 = await page.evaluate(async () => {
             const before = window.__graphs[0].length;
             const applied = await new Promise((resolve) => {
-                const timer = setTimeout(() => resolve(false), 15000);
+                let settled = false;
+                let subscription;
+                let timer;
+                const finish = (value) => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    subscription?.unsubscribe();
+                    resolve(value);
+                };
+                timer = setTimeout(() => finish(false), 15000);
                 try {
-                    window.__sources[0].pipe(GraphistryModule.encodePointColor(['degree', 'categorical', ['#335577', '#aa7744']])).subscribe({
-                        next: () => { clearTimeout(timer); resolve(true); }, error: () => { clearTimeout(timer); resolve(false); }
+                    subscription = window.__sources[0].pipe(GraphistryModule.encodePointColor(['degree', 'categorical', ['#335577', '#aa7744']])).subscribe({
+                        next: () => finish(true), error: () => finish(false)
                     });
-                } catch { clearTimeout(timer); resolve(false); }
+                    if (settled) subscription.unsubscribe();
+                } catch { finish(false); }
             });
             const count = window.__graphs[0].length;
             document.querySelector('#viz0').src = document.querySelector('#viz0').src;
@@ -368,10 +421,9 @@ async function runVariant(variant) {
         skip(`candidate.${id}`, 'Live upload/login tests are intentionally disabled: no credentials and no uploads to shared production.');
         skip(`legacy.${id}`, 'Live upload/login tests are intentionally disabled: no credentials and no uploads to shared production.');
     }
-    for (const variant of ['candidate', 'legacy']) {
-        const verified = process.env.A5_CONSUMERS_VERIFIED === '1';
-        row(`${variant}.G1`, verified ? 'PASS (packed consumer job)' : 'SKIP', verified ? 'CJS/ESM/TS, React 17/18/19, CRA and Vite consumed the package tarballs in this run.' : 'Packed consumer matrix was not run in this workflow.');
-    }
+    const verified = process.env.A5_CONSUMERS_VERIFIED === '1';
+    row('candidate.G1', verified ? 'PASS (packed consumer job)' : 'SKIP', verified ? 'CJS/ESM/TS, React 17/18/19, CRA and Vite consumed the candidate package tarballs in this workflow.' : 'Packed consumer matrix was not run in this workflow.');
+    skip('legacy.G1', 'The published baseline package was not separately run through the candidate packed-consumer matrix.');
     skip('candidate.G2', 'viz/nexus and Louie downstream repositories are outside this release stack.');
     skip('legacy.G2', 'viz/nexus and Louie downstream repositories are outside this release stack.');
     const expectedStatusDiffs = new Map([
@@ -408,6 +460,11 @@ async function runVariant(variant) {
             expectedFix: knownProtocolMessage ? '#208/ #210 embed origin, lifecycle, or Falcor operation behavior; exact API differences are checked by the strict offline differential.' : null,
         };
     });
+    for (const difference of statusDiffs) {
+        difference.expectedFix = difference.candidate === 'PASS' && difference.legacy === 'EXPECTED FAILURE'
+            ? expectedStatusDiffs.get(difference.id) || null
+            : null;
+    }
     const unapprovedLiveDiffs = statusDiffs.filter((item) => !item.expectedFix).concat(trafficDiffs.filter((item) => !item.expectedFix));
     const liveDiff = {
         statusDiffs,
@@ -415,6 +472,8 @@ async function runVariant(variant) {
         screenshotSha256: { candidate: candidate.screenshotSha256, legacy: baseline.screenshotSha256, byteEqual: candidate.screenshotSha256 && baseline.screenshotSha256 ? candidate.screenshotSha256 === baseline.screenshotSha256 : null },
         unapproved: unapprovedLiveDiffs,
     };
+    currentStage = 'close live comparison server';
+    await new Promise((resolve, reject) => hostServer.close((err) => err ? reject(err) : resolve()));
     const report = {
         baselineVersion, candidateVersion, host: 'DGX Spark or GitHub Actions runner', browser: browserName, target: process.env.A5_SERVER || 'https://hub.graphistry.com',
         datasetPolicy: ['Miserables', 'Twitter'], account: false, uploads: false, publish: false,
@@ -455,5 +514,8 @@ async function runVariant(variant) {
     }
     throw error;
 } finally {
-    if (hostServer?.listening) await new Promise((resolve, reject) => hostServer.close((err) => err ? reject(err) : resolve()));
+    if (hostServer?.listening) {
+        try { await new Promise((resolve, reject) => hostServer.close((err) => err ? reject(err) : resolve())); }
+        catch (error) { console.error('Live comparison server cleanup failed', error); }
+    }
 }

@@ -17,6 +17,9 @@ for (const key of requiredPaths) {
 }
 
 const discover = process.env.A5_DISCOVER === '1';
+if (process.env.A5_REQUIRE_STRICT_REPORT === '1') {
+    assert.equal(discover, false, 'release differential producer cannot run in discovery mode');
+}
 const baselineVersion = process.env.BASELINE_VERSION;
 const candidateVersion = process.env.CANDIDATE_VERSION || 'unknown';
 if (!baselineVersion) throw new Error('Set BASELINE_VERSION to the resolved published baseline.');
