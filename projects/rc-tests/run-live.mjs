@@ -322,9 +322,13 @@ async function runVariant(variant) {
     }
 }
 
+let currentStage = 'candidate live run';
 try {
+    currentStage = 'candidate live run';
     const candidate = await runVariant('candidate');
+    currentStage = 'published baseline live run';
     const baseline = await runVariant('legacy');
+    currentStage = 'candidate/baseline comparison and summary';
     for (const id of ['C6', 'D4', 'E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7']) {
         const reason = {
             C6: 'No older pre-graphistry#3830 server is available for this run.',
@@ -412,10 +416,33 @@ try {
         candidate, baseline, liveDiff, rows, rowMatrix
     };
     await writeFile(join(evidence, 'live-report.json'), `${JSON.stringify(report, null, 2)}\n`);
-    const matrix = ['| Row | Candidate | Baseline |', '|---|---|---|', ...rowMatrix.map((item) => `| ${item.id} | ${item.candidate} | ${item.legacy} |`)].join('\n');
-    const summary = `# A5 live smoke\n\n- Baseline: ${baselineVersion}\n- Candidate: ${candidateVersion}\n- Browser: ${browserName}\n- Target: ${report.target}\n- Candidate and published-baseline comparison: completed\n- Rows: ${rows.filter((entry) => entry.status.startsWith('PASS')).length} pass, ${rows.filter((entry) => entry.status === 'FAIL').length} fail, ${rows.filter((entry) => entry.status === 'SKIP').length} skip\n- Server version: ${report.serverVersion}\n- graphistry#3830: ${report.graphistry3830}\n\n## Candidate / baseline row status\n\n${matrix}\n`;
+    const matrix = ['| Row | Candidate | Baseline | Candidate detail | Baseline detail |', '|---|---|---|---|---|', ...rowMatrix.map((item) => `| ${item.id} | ${item.candidate} | ${item.legacy} | ${(item.candidateDetail || '').replaceAll('|', '\\|')} | ${(item.legacyDetail || '').replaceAll('|', '\\|')} |`)].join('\n');
+    const unapprovedSummary = unapprovedLiveDiffs.length
+        ? `\`\`\`json\n${JSON.stringify(unapprovedLiveDiffs, null, 2)}\n\`\`\``
+        : 'None.';
+    const failedRows = rows.filter((entry) => entry.status === 'FAIL');
+    const summary = `# A5 live smoke\n\n- Baseline: ${baselineVersion}\n- Candidate: ${candidateVersion}\n- Browser: ${browserName}\n- Target: ${report.target}\n- Candidate and published-baseline comparison: completed\n- Rows: ${rows.filter((entry) => entry.status.startsWith('PASS')).length} pass, ${failedRows.length} fail, ${rows.filter((entry) => entry.status === 'SKIP').length} skip\n- Server version: ${report.serverVersion}\n- graphistry#3830: ${report.graphistry3830}\n\n## Candidate / baseline row status\n\n${matrix}\n\n## Failed rows\n\n${failedRows.length ? JSON.stringify(failedRows, null, 2) : 'None.'}\n\n## Unapproved candidate/baseline differences\n\n${unapprovedSummary}\n`;
     await writeFile(join(evidence, 'summary.md'), summary);
-    if (rows.some((entry) => entry.status === 'FAIL') || unapprovedLiveDiffs.length) process.exitCode = 1;
+    if (failedRows.length || unapprovedLiveDiffs.length) process.exitCode = 1;
+} catch (error) {
+    const failure = {
+        stage: currentStage,
+        error: String(error?.stack || error),
+        baselineVersion,
+        candidateVersion,
+        browser: browserName,
+        target: process.env.A5_SERVER || 'https://hub.graphistry.com',
+        evidenceDirectory: evidence,
+    };
+    const message = `# A5 live smoke failed\n\n- Stage: ${failure.stage}\n- Baseline: ${baselineVersion}\n- Candidate: ${candidateVersion}\n- Browser: ${browserName}\n- Target: ${failure.target}\n- Error: ${String(error?.message || error)}\n- Evidence directory: ${evidence}\n- Inspect the matching ` +
+        'failure screenshot, traffic, console, and `failure-summary.json` files when present.\n';
+    try {
+        await writeFile(join(evidence, 'failure-summary.json'), `${JSON.stringify(failure, null, 2)}\n`);
+        await writeFile(join(evidence, 'summary.md'), message);
+    } catch (summaryError) {
+        console.error('Could not write runner failure summary', summaryError);
+    }
+    throw error;
 } finally {
     await new Promise((resolve, reject) => hostServer.close((err) => err ? reject(err) : resolve()));
 }
