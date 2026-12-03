@@ -95,11 +95,18 @@ jobs:
         env:
           BASELINE_VERSION: ${{ needs.candidate-pack.outputs.baseline_version }}
           CANDIDATE_VERSION: ${{ needs.candidate-pack.outputs.candidate_version }}
+          A5_REPORT_PATH: ${{ runner.temp }}/a5-differential.json
         run: projects/compat-tests/run-packed-differential.sh "$RUNNER_TEMP/rc-packages"
       - name: Build CJS, ESM, TypeScript, React 17/18/19, CRA and Vite consumers
         env:
           A5_PACK_DIR: ${{ runner.temp }}/rc-packages
         run: node projects/compat-tests/consumer-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a5-differential-report
+          path: ${{ runner.temp }}/a5-differential.json
+          if-no-files-found: error
+          retention-days: 14
 
   candidate-live:
     needs: [candidate-pack, candidate-consumers]
@@ -121,6 +128,10 @@ jobs:
         with:
           name: rc-packages-${{ needs.candidate-pack.outputs.candidate_version }}
           path: ${{ runner.temp }}/rc-packages
+      - uses: actions/download-artifact@v4
+        with:
+          name: a5-differential-report
+          path: ${{ runner.temp }}
       - name: Install Playwright runner and candidate tarballs
         run: |
           set -euo pipefail
@@ -129,12 +140,6 @@ jobs:
           npm install --no-save --package-lock=false --no-audit --no-fund "$RUNNER_TEMP"/rc-packages/*.tgz
       - name: Install ${{ matrix.browser }}
         run: projects/rc-tests/node_modules/.bin/playwright install --with-deps "${{ matrix.browser }}"
-      - name: Verify the packed baseline differential
-        env:
-          BASELINE_VERSION: ${{ needs.candidate-pack.outputs.baseline_version }}
-          CANDIDATE_VERSION: ${{ needs.candidate-pack.outputs.candidate_version }}
-          A5_REPORT_PATH: ${{ runner.temp }}/a5-differential.json
-        run: projects/compat-tests/run-packed-differential.sh "$RUNNER_TEMP/rc-packages"
       - name: Run live A-E/H suite against candidate and published baseline
         env:
           A5_BROWSER: ${{ matrix.browser }}
