@@ -5,68 +5,35 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 ## Unreleased
 
-Combined changes from PRs #208, #210, #211, and #212.
-
 ### Changed
 
-* `client-api-react` now resolves documented component defaults with the React 19 JSX runtime; fixes #198 while preserving support for React 16.8/16.14, 17, 18 and 19.
-* `client-api-react` license metadata changed from ISC to Apache-2.0; all public package tarballs include the Apache-2.0 license text.
-* Removed the unused `crypto-browserify` dependency and updated the wrapper UUID dependency to 11.1.1; packed Vite consumer gzip impact is +45 bytes. The datasource still brings UUID 9 and its moderate advisory. A prepared `graphistry/falcor#20` maintenance release would update `@graphistry/falcor-socket-datasource` to 2.11.4; publication remains a user decision.
-
-## 5.1.7 - 2026-11-28
-
-### Security
-
-* **js-upload-api**: Requests, headers, credentials, tokens and upload payloads are no longer written to the console (carries the 4.6.2 to 4.6.6 logging fix forward to 5.x).
-* **client-api-react**: The legacy ETL upload no longer logs its URL or payload, and encodes `apiKey` in the URL.
-* A consumer-visible moderate `uuid` advisory remains through `@graphistry/falcor-socket-datasource`; fresh packed production consumer audits show no high or critical advisories. See `evidence/a3/security-acceptance-matrix.md`.
+* `client-api` now binds each embed to its own iframe and validates message source and origin. Callers can pin the visualization origin with `expectedOrigin`.
+* `client-api` and `client-api-react` keep commands, callbacks, and subscriptions attached to the current visualization across iframe reloads, and release resources when components or subscribers are removed.
+* `client-api-react` resolves documented defaults with React 19 while retaining support for React 16.8/16.14, 17, 18, and 19. Iframe query values are encoded before navigation.
+* Upload clients refresh expired authentication, share concurrent refreshes, handle binary data without modifying the input, and report failed uploads.
 
 ### Fixed
 
-* **client-api-react**: Apply component defaults with React 19's JSX runtime and preserve fractional `play` durations. Fixes #198; related context in #207.
-* **js-upload-api**: A failed first login no longer crashes Node with an unhandled rejection and is no longer cached: the next request logs in again. Concurrent requests share one login.
-* **js-upload-api**: A request rejected with HTTP 401 logs in again once with the stored credentials and is retried, so long-running clients survive token expiry; concurrent stale-token requests share the refresh for password and personal-key clients.
-* **js-upload-api**: A non-JSON response (proxy error page) is reported with its HTTP status instead of a JSON `SyntaxError`, and a rejected login throws `Error('Auth token failure')` with the server response on `error.response` instead of `[object Object]`.
-* **js-upload-api**: `Dataset.upload` fails when a file upload or validation fails, instead of creating a dataset from it.
-* **js-upload-api**: Binary file data given as an `ArrayBuffer` or `DataView` is uploaded as bytes; it was sent as JSON and arrived as `{"agent_name": ...}` instead of the data. Metadata is no longer written onto any binary data, and offset typed-array views upload only their selected bytes.
-* **js-upload-api**: `File.upload` fails when the server did not store the data (it checked the creation flag), and works on a file given by an existing id instead of always throwing.
-* **js-upload-api**: `Dataset.datasetURL` encodes the URL options and the dataset id.
-* **js-upload-api**: `checkStale` returns false for unchanged settings when the public hostname is left at its default; it always returned true.
-* **node-api**: The package exports `./package.json`, so the reported agent version is the real version instead of `unknown` for CommonJS consumers.
-* **client-api**: A page with several embedded graphs keeps each graph bound to its own visualization. Each graph accepts the `init` handshake, selection, label and play messages only from its own iframe (the message `source`); before, an earlier graph adopted the next graph's workbook, so its commands and callbacks reached the wrong graph.
-* **client-api**: After the handshake, messages to the visualization (acknowledgement, Falcor requests, subscriptions) are sent to the iframe's origin, learned from its `init`, instead of to any origin, and Falcor and subscription replies from other origins are ignored. `graphistryJS` also accepts an explicit `expectedOrigin` option.
-* **client-api**: A repeated `init` from the same page (sent on boot and again for each `ready`) keeps the current state instead of building a new model and data source each time; a reload into another session replaces the state and releases the old data source. Each iframe `load` now sends `ready` again.
-* **client-api**: When the last subscriber of `graphistryJS(iframe)` unsubscribes, its iframe and window listeners and data source are released.
-* **client-api**: Command methods on the state (`g.updateSetting(...)`, `g.addFilter(...)` and the other `g.<command>` methods) run once against the current state instead of again on every later state, `<command>CB` callbacks report success (also when the visualization completes a call without a value), the callback is no longer passed to the command as an extra argument, and asynchronous command errors without a callback are logged instead of dropped; synchronous validation errors are thrown directly to the caller.
-* **client-api**: `selectionUpdates` no longer replaces the whole client cache on each selection.
-* **client-api**: `encodeDefaultSize`, `encodeDefaultPointSize` and `encodeDefaultEdgeSize` work (they always threw).
-* **client-api**: `encodeDefaultPointColor` and `encodeDefaultEdgeColor` take the same arguments as `encodePointColor` (`[attribute, variation, colorsOrMapping]`); the variation and the colors or mapping were dropped or shifted.
-* **client-api**: `updateSetting` accepts `neighborhoodHighlight` and `neighborhoodHighlightHops` (the documented names, also used by the React props); the misspelled names keep working.
-* **client-api**: `saveWorkbook` reports success instead of throwing; the visualization's save completes without a value.
-* **client-api**: `selectionUpdates`, `labelUpdates` and `playUpdates` subscribe again when the page in the iframe reloads (it starts without subscriptions), so updates keep arriving after a reload.
-* **client-api**: Falcor requests no longer leave their response handlers behind, and a message with a non-string `type` from another script no longer throws (workarounds for `@graphistry/falcor-socket-datasource` 2.11.3 on the client's own transport instance).
-* **client-api**: When the visualization fails the first read, the retry log shows the visualization's error instead of a generic message.
-* **client-api**: `resetIcons()` and `resetColor()` without a graph type reset points and edges, and `resetSize()` resets point size; they sent the graph type `undefined`, which the visualization rejects.
-* **client-api-react**: Every iframe URL value (`type`, `controls`, `session`, `workbook` included) is URL encoded, so a prop value cannot add or override query parameters. Plain values give the same URL as before.
-* **client-api-react**: The component follows each new client-api state (a reload into another session) instead of keeping the first one, so prop updates, ref calls and the selection, label and play callbacks go to the current visualization.
-* **client-api-react**: `togglePanel={false}` (or unset) closes the panel that was open instead of throwing and dropping the initial settings.
-* **client-api-react**: Unmounting `<Graphistry>` releases its client-api subscription, listeners and data source on React versions before 19 too (they ignore the cleanup returned by the iframe ref callback).
-* **client-api-react**: A prop update in flight is no longer cancelled by the next render, so two quick prop changes both reach the visualization; updates in flight are cancelled only on unmount.
+* Corrected default size and color encoders, neighborhood setting names, reset behavior, and workbook save completion in `client-api`.
+* Fixed selection cache updates and restored selection, label, and play subscriptions after iframe reloads.
+* Fixed React prop updates, panel closing, in-flight update handling, and unmount cleanup across supported React versions.
+* Fixed CommonJS package version reporting and the minified full-bundle build output.
+* Fixed upload URL encoding, stale-setting checks, and error reporting for failed authentication and uploads.
+
+### Security
+
+* Removed logging of sensitive request, credential, token, URL, and upload-payload data from upload clients.
+* Removed the unused `crypto-browserify` dependency and updated the wrapper UUID dependency. The datasource still includes UUID 9, which has a moderate advisory.
 
 ### Added
 
-* **client-api**: Add the `expectedOrigin` option to `graphistryJS` for callers that need to pin an embed host before the initial handshake; opaque sandbox origins (`'null'`) remain supported when no origin is configured.
-* **node-api**: Export the `ClientType` union for password and personal-key clients.
-* **js-upload-api**, **client-api**, **client-api-react**: Add unit and protocol tests for auth refresh, binary uploads, embed isolation and React lifecycle behavior.
+* `node-api` exports the `ClientType` union for password and personal-key clients.
+* Added protocol, upload, and React lifecycle coverage for the corrected behavior.
 
 ### Infra
 
-* Release automation builds the candidate once, tests and publishes the same tarballs, and runs a post-publish smoke behind the protected `npm-release` environment.
-* CI includes the packed React 16.14/17/18 StrictMode/19 matrix and requires maintainer approval for fork workflows; fork jobs use read-only permissions and no secrets.
-* **client-api-react**: `build:full:min:js` builds the minified full bundles (`dist/index.full.*.min.js`); it rebuilt the non-minified ones.
-* **client-api**: `jsnext:main` points to a file the build produces (`dist/index.full.esm.min.js`).
-* Public package tarballs include the repository `LICENSE` file, matching the published 5.1.8 package contents.
-* **CI**: Use Compose v2 (`docker compose`), as the v1 `docker-compose` binary is no longer on GitHub runners, update `actions/checkout` to v4, and run the unit tests of js-upload-api, client-api and client-api-react in the built image. The verified baseline is Node.js 22 and 26.
+* CI verifies packed consumers, the supported React matrix, browser messaging, and supported Node.js runtimes.
+* Release automation builds package tarballs once and tests those artifacts before publication.
 
 ## 5.1.8 - 2025-07-16
 

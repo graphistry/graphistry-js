@@ -40,7 +40,7 @@ docker run --rm \
     set -euo pipefail
     cleanup_permissions() { chmod -R a+rwX /work /packages /evidence; }
     trap cleanup_permissions EXIT
-    apt-get update -qq && apt-get install -y -qq python3 make g++ jq >/dev/null
+    apt-get update -qq && apt-get install -y -qq ca-certificates python3 make g++ jq >/dev/null
     npm install --global npm@11.6.2 >/dev/null
     tools/pack-public-packages.sh /packages
     A5_REPORT_PATH=/evidence/offline-differential.json projects/compat-tests/run-packed-differential.sh /packages
@@ -50,11 +50,8 @@ docker run --rm \
     npm install --no-save --package-lock=false --no-audit --no-fund /packages/*.tgz
     BASELINE_VERSION="$(npm view @graphistry/client-api version)" CANDIDATE_VERSION="$CANDIDATE_VERSION" A5_PACK_DIR=/packages A5_REACT_EVIDENCE_DIR=/evidence/react-live node run-react-live.mjs
     for browser in chromium firefox webkit; do
-      if ./node_modules/.bin/playwright install --with-deps "$browser" >"/evidence/$browser-install.log" 2>&1; then
-        A5_BROWSER="$browser" A5_EVIDENCE_DIR="/evidence/$browser" A5_CLIENT_API_IIFE=/work/projects/rc-tests/node_modules/@graphistry/client-api/dist/index.full.iife.js A5_CONSUMERS_VERIFIED=1 A5_DIFFERENTIAL_REPORT=/evidence/offline-differential.json node run-live.mjs
-      else
-        echo "SKIP: Playwright could not install $browser on $(uname -m); see $browser-install.log" >"/evidence/$browser-skip.txt"
-      fi
+      ./node_modules/.bin/playwright install --with-deps "$browser" >"/evidence/$browser-install.log" 2>&1 || { cat "/evidence/$browser-install.log" >&2; exit 1; }
+      A5_BROWSER="$browser" A5_EVIDENCE_DIR="/evidence/$browser" A5_CLIENT_API_IIFE=/work/projects/rc-tests/node_modules/@graphistry/client-api/dist/index.full.iife.js A5_CONSUMERS_VERIFIED=1 A5_DIFFERENTIAL_REPORT=/evidence/offline-differential.json node run-live.mjs
     done
   '
 

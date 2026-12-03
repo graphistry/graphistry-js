@@ -19,7 +19,11 @@ const cache = { workbooks: { open: { $type: 'ref', value: ['workbooksById', work
 const send = (data) => parent.postMessage(data, '*');
 addEventListener('message', (event) => {
   const d = event.data || {};
-  if (d.type === 'ready') setTimeout(() => send({ type: 'init', agent: 'graphistryjs', cache, subscriptionAPIVersion: 1 }), Number(params.get('delay') || 0));
+  if (d.type === 'ready') {
+    const delay = Number(params.get('delay') || 0);
+    if (delay) send({ type: 'test-init-scheduled', view, delay });
+    setTimeout(() => send({ type: 'init', agent: 'graphistryjs', cache, subscriptionAPIVersion: 1 }), delay);
+  }
   if (d.type === 'falcor-operation' && d.method === 'get') {
     send({ type: 'falcor-operation-' + d.id, kind: 'N', value: { jsonGraph: cache, paths: d.pathSets || [] } });
     send({ type: 'falcor-operation-' + d.id, kind: 'C' });
@@ -31,7 +35,9 @@ window.emitSelection = (point) => send({ type:'graphistry-sub-update', agent:'gr
 window.readyMarker = true;
 </script>`;
 const host = `<!doctype html><meta charset="utf-8"><script src="/client-api.js"></script><iframe id="a" src="http://127.0.0.1:__VIZ__/viz?workbook=shared&view=v1"></iframe><iframe id="b" src="http://127.0.0.1:__VIZ__/viz?workbook=other&view=v1"></iframe><script>
-window.states = {a:[], b:[]}; window.selections = {a:[], b:[]}; window.subscriptions=[];
+window.states = {a:[], b:[]}; window.selections = {a:[], b:[]}; window.subscriptions=[]; window.delayedInitScheduled=[];
+function recordDelayedInit(event) { if (event.data?.type === 'test-init-scheduled') window.delayedInitScheduled.push(event.data.view); }
+addEventListener('message', recordDelayedInit);
 for (const id of ['a','b']) {
  const frame = document.getElementById(id);
  const sub = GraphistryModule.graphistryJS(frame).subscribe(g => {
@@ -106,15 +112,25 @@ test('two real iframe origins stay isolated and a same-WindowProxy origin change
     }, vizPort);
     assert.equal(wrongOriginResult, 0, 'explicit expectedOrigin rejects the actual viz origin');
 
-    const reloadView = await page.evaluate((port) => {
+    await page.evaluate((port) => {
       const iframe = document.createElement('iframe');
+      iframe.id = 'reload-test';
       iframe.src = `http://127.0.0.1:${port}/viz?workbook=reload&view=v1&delay=200`;
       document.body.append(iframe);
-      const states = [];
-      const sub = GraphistryModule.graphistryJS(iframe).subscribe((g) => states.push(g));
-      setTimeout(() => { iframe.src = `http://127.0.0.1:${port}/viz?workbook=reload&view=v2`; }, 30);
-      return new Promise((resolve) => setTimeout(() => { const paths = states.map((g) => g.view.getPath().join('.')); sub.unsubscribe(); iframe.remove(); resolve(paths); }, 500));
+      window.reloadStates = [];
+      window.reloadSub = GraphistryModule.graphistryJS(iframe).subscribe((g) => window.reloadStates.push(g));
     }, vizPort);
+    await page.waitForFunction(() => window.delayedInitScheduled.includes('v1'));
+    await page.locator('#reload-test').evaluate((frame, port) => {
+      frame.src = `http://127.0.0.1:${port}/viz?workbook=reload&view=v2`;
+    }, vizPort);
+    await page.waitForFunction(() => window.reloadStates.some((g) => g.view.getPath().join('.').endsWith('viewsById.v2')));
+    const reloadView = await page.evaluate(() => {
+      const paths = window.reloadStates.map((g) => g.view.getPath().join('.'));
+      window.reloadSub.unsubscribe();
+      document.getElementById('reload-test').remove();
+      return paths;
+    });
     assert.ok(reloadView.some((path) => path.endsWith('viewsById.v2')), `handshake survives reload during delayed init: ${reloadView}`);
 
     // Navigate the first iframe's existing WindowProxy to another HTTP origin.
@@ -139,6 +155,7 @@ test('two real iframe origins stay isolated and a same-WindowProxy origin change
         if (window['sub_' + id]) window['sub_' + id].unsubscribe();
         if (window.subscriptions[id]) window.subscriptions[id].unsubscribe();
       }
+      removeEventListener('message', recordDelayedInit);
     });
     await page.waitForFunction(() => window.__messageListenerCount() === 0);
     assert.deepEqual(errors, []);

@@ -27,6 +27,8 @@ on:
 jobs:
   audit:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     strategy:
       max-parallel: 2
       matrix:

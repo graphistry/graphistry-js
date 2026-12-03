@@ -147,7 +147,7 @@ To regenerate:
 Use Node.js 22, 24 or 26 for supported development and production runtimes. Node.js 20 is end of life; CI keeps it as a non-blocking best-effort canary only. CI pins npm 11.6.2 and has three tiers:
 
 1. **Tier 1 — pull request CI**: clean install of every lockfile, package lint/build/unit tests on Node 22/26, property tests, packed artifact checks, the packed Node API runtime matrix on Node 22/24/26, a non-blocking Node 20 canary, the React 16.14/17/18 StrictMode/19 matrix, browser stub tests, and CJS/ESM/TypeScript/CRA/Vite consumer builds. The offline differential compares the candidate with the baseline (latest published, currently 5.1.8).
-2. **Tier 2 — release candidate**: `release-candidate.yml` builds the four tarballs once, tests the same artifact against the published baseline, runs the React 17/18 StrictMode/19 and CRA live rows plus the A–E/H suite in Chromium, Firefox, and WebKit, and stores evidence. Browser installation or public-hub TLS failures are reported as skips; TLS checks are not disabled. Publishing stays behind `npm-release` approval.
+2. **Tier 2 — release candidate**: `release-candidate.yml` builds the four tarballs once, tests the same artifact against the published baseline, runs the React 17/18 StrictMode/19 and CRA live rows plus the A–E/H suite in Chromium, Firefox, and WebKit, and stores evidence. Browser install or TLS errors FAIL in every environment. Publishing stays behind `npm-release` approval.
 3. **Tier 3 — post-merge/nightly**: `nightly-live.yml` runs the low-rate public-hub smoke against master; after an approved publish the release workflow installs the published candidate and checks Node CJS/ESM exports.
 
 Commands and locations:
