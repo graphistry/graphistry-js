@@ -8,7 +8,7 @@ runtime modules imported by `client-api-react`. Build the client packages first 
 cd ../client-api && npm run build
 cd ../client-api-react && npm run build
 cd ../compat-tests
-for fixture in react17 react18-strict react19; do
+for fixture in react16-14 react17 react18-strict react19; do
   (cd fixtures/$fixture && npm ci)
 done
 npm run test:react-matrix
