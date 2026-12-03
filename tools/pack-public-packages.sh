@@ -5,9 +5,17 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 pack_dir="${1:?usage: tools/pack-public-packages.sh <pack-directory>}"
 mkdir -p "$pack_dir"
 
+install_mode="${A5_INSTALL_MODE:-ci}"
+[[ "$install_mode" == "ci" || "$install_mode" == "install" ]] || { echo "A5_INSTALL_MODE must be ci or install" >&2; exit 2; }
+
 for package in js-upload-api client-api client-api-react node-api; do
-  echo "npm ci: projects/$package"
-  (cd "$repo_root/projects/$package" && npm ci)
+  if [[ "$install_mode" == "install" ]]; then
+    echo "npm install: projects/$package"
+    (cd "$repo_root/projects/$package" && npm install --no-audit --no-fund)
+  else
+    echo "npm ci: projects/$package"
+    (cd "$repo_root/projects/$package" && npm ci)
+  fi
 done
 
 if [[ -n "${A5_VERSION:-}" ]]; then
