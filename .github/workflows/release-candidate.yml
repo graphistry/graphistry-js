@@ -74,11 +74,17 @@ jobs:
     needs: candidate-pack
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    env:
+      npm_config_fetch_retries: 5
+      npm_config_fetch_retry_mintimeout: 20000
+      npm_config_fetch_retry_maxtimeout: 120000
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: projects/compat-tests/package-lock.json
       - name: Pin npm
         run: npm install --global npm@11.6.2
       - uses: actions/download-artifact@v4
@@ -151,11 +157,17 @@ jobs:
     needs: [candidate-pack, candidate-consumers]
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      npm_config_fetch_retries: 5
+      npm_config_fetch_retry_mintimeout: 20000
+      npm_config_fetch_retry_maxtimeout: 120000
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: projects/rc-tests/package-lock.json
       - name: Pin npm
         run: npm install --global npm@11.6.2
       - uses: actions/download-artifact@v4

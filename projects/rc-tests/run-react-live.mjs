@@ -46,6 +46,7 @@ const selectedVersions = process.env.A5_REACT_ONLY ? versions.filter((version) =
 const rows = [];
 const apps = [];
 const hubErrorReports = [];
+const e10Reports = [];
 
 function hubErrorSignature(entry) {
     const location = (entry.location || '').replace(/-[A-Za-z0-9_-]{8,}\.js(?=[:?#]|$)/g, '-<bundle>.js').replace(/:\d+:\d+$/, '');
@@ -73,6 +74,12 @@ window.__listenerSet = listenerSet;
 window.__connections = [];
 window.__selectionValues = [];
 window.__selectionErrors = [];
+window.__bridgeMessages = [];
+add('message', (event) => {
+  if (event.data?.agent === 'graphistryjs' || String(event.data?.type || '').startsWith('graphistry-')) {
+    window.__bridgeMessages.push({ origin: event.origin, data: event.data });
+  }
+});
 window.addEventListener = (type, fn, ...args) => { if (type === 'message') listenerSet.add(fn); return add(type, fn, ...args); };
 window.removeEventListener = (type, fn, ...args) => { if (type === 'message') listenerSet.delete(fn); return remove(type, fn, ...args); };
 
@@ -175,12 +182,12 @@ for (const version of selectedVersions) {
         let scenario = 'E9-selection-update';
         page.on('console', (message) => {
             const location = message.location().url || '';
-            const text = message.text().slice(0, 500);
+            const text = message.text();
             const frame = location.includes('hub.graphistry.com') || text.includes('origin: https://hub.graphistry.com') ? 'hub' : location.includes('127.0.0.1:') ? 'host' : 'other';
             consoleMessages.push({ type: message.type(), frame, scenario, location, text });
         });
         page.on('pageerror', (error) => {
-            const stack = (error.stack || '').slice(0, 1600);
+            const stack = error.stack || '';
             const frame = stack.includes('https://hub.graphistry.com/') ? 'hub' : stack.includes('http://127.0.0.1:') ? 'host' : 'other';
             const location = stack.split('\n').find((line) => line.includes('https://hub.graphistry.com/') || line.includes('http://127.0.0.1:'))?.trim() || '';
             consoleMessages.push({ type: 'pageerror', frame, scenario, location, text: error.message.slice(0, 250), stack });
@@ -196,6 +203,30 @@ for (const version of selectedVersions) {
             const selectionGateCount = consoleMessages.filter((entry) => entry.frame === 'hub' && entry.type === 'error' && entry.text.includes('Unavailable subscription path requested') && entry.text.includes('graphistry-subscribe') && entry.text.includes('.selection.labels') && entry.scenario === 'E9-selection-update').length;
             const e9Pass = selectionGateCount > 0 && selectionState.values === 0 && selectionState.errors === 0 && hostPageErrors().length === 0;
             rows.push({ id: 'E9', variant, version: version.name, status: e9Pass ? 'PASS' : 'FAIL', detail: 'The public hub rejected the .selection.labels subscription as expected; gate logs=' + selectionGateCount + ', connected frames=' + selectionState.connections + ', selection values=' + selectionState.values + ', callback errors=' + selectionState.errors + ', host page errors=' + hostPageErrors().length + '.' });
+            scenario = 'mount';
+            let e10Record;
+            try {
+                const canvas = page.frameLocator('#primary iframe').locator('canvas').first();
+                await canvas.waitFor({ state: 'visible', timeout: 30000 });
+                await page.waitForTimeout(5000);
+                const iframe = await page.locator('#primary iframe').evaluate((frame) => ({ src: frame.src, width: frame.clientWidth, height: frame.clientHeight }));
+                const click = { x: 160, y: 120, button: 'left', waitAfterMs: 1500, coordinateBasis: 'same fixed point as the original React19 TypeError trial' };
+                const consoleStart = consoleMessages.length;
+                const bridgeStart = await page.evaluate(() => window.__bridgeMessages.length);
+                scenario = 'E10-selection-click';
+                await canvas.click({ position: { x: click.x, y: click.y }, force: true, timeout: 10000 });
+                await page.waitForTimeout(click.waitAfterMs);
+                const bridgeMessages = await page.evaluate((start) => window.__bridgeMessages.slice(start), bridgeStart);
+                const errors = consoleMessages.slice(consoleStart).filter((entry) => entry.type === 'error' || entry.type === 'pageerror');
+                const unapproved = errors.filter((entry) => !intendedHubErrorSignatures.has(hubErrorSignature(entry)));
+                e10Record = { variant, version: version.name, framework: version.framework || 'Vite', clickAttempted: true, click, iframe, bridgeMessages, errors, unapprovedSignatures: unapproved.map(hubErrorSignature) };
+                e10Reports.push(e10Record);
+                rows.push({ id: 'E10', variant, version: version.name, status: unapproved.length ? 'FAIL' : 'PASS', detail: JSON.stringify({ click, iframe, bridgeMessages, errors, unapprovedSignatures: e10Record.unapprovedSignatures }) });
+            } catch (error) {
+                e10Record = { variant, version: version.name, framework: version.framework || 'Vite', clickAttempted: false, reason: error.message, errors: consoleMessages.filter((entry) => entry.scenario === 'E10-selection-click' && (entry.type === 'error' || entry.type === 'pageerror')) };
+                e10Reports.push(e10Record);
+                rows.push({ id: 'E10', variant, version: version.name, status: 'SKIP', detail: 'Primary canvas not ready for the same E10 click: ' + error.message + '; frame errors=' + JSON.stringify(e10Record.errors) });
+            }
             scenario = 'mount';
             await page.frameLocator('#primary iframe').locator('canvas').first().waitFor({ state: 'visible', timeout: 120000 });
             await page.frameLocator('#secondary iframe').locator('canvas').first().waitFor({ state: 'visible', timeout: 120000 });
@@ -313,7 +344,7 @@ const hubErrorComparisons = [];
 for (const version of selectedVersions) {
     const candidateReport = hubErrorReports.find((report) => report.variant === 'candidate' && report.version === version.name);
     const baselineReport = hubErrorReports.find((report) => report.variant === 'legacy' && report.version === version.name);
-    for (const scenario of ['E9-selection-update', 'mount', 'E3-unmount', 'E6-special-props', 'A4-play-prop', 'E2-rapid-background', 'E4-dataset-switch', 'E5-toggle-panel']) {
+    for (const scenario of ['E9-selection-update', 'E10-selection-click', 'mount', 'E3-unmount', 'E6-special-props', 'A4-play-prop', 'E2-rapid-background', 'E4-dataset-switch', 'E5-toggle-panel']) {
         const candidateCounts = candidateReport?.scenarios[scenario] || {};
         const baselineCounts = baselineReport?.scenarios[scenario] || {};
         const candidateEvents = Object.values(candidateCounts).reduce((sum, count) => sum + count, 0);
@@ -325,12 +356,36 @@ for (const version of selectedVersions) {
             const additional = Math.max(0, count - (baselineCounts[signature] || 0));
             return additional > 0 && !intendedHubErrorSignatures.has(signature) ? [{ signature, count: additional }] : [];
         }) : [];
-        const status = scenario === 'E9-selection-update' ? (comparable && candidateOnly.length === 0 ? 'PASS' : 'FAIL') : !comparable ? 'SKIP' : candidateOnly.length ? 'FAIL' : 'PASS';
+        const status = scenario === 'E9-selection-update' ? (comparable && candidateOnly.length === 0 ? 'PASS' : 'FAIL') : scenario === 'E10-selection-click' ? (!comparable ? 'SKIP' : candidateOnly.length ? 'FAIL' : 'PASS') : !comparable ? 'SKIP' : candidateOnly.length ? 'FAIL' : 'PASS';
         const detail = `Hub-frame errors by scenario ${scenario}: candidate ${candidateEvents} events/${Object.keys(candidateCounts).length} signatures; baseline ${baselineEvents} events/${Object.keys(baselineCounts).length} signatures; unapproved candidate-only signatures=${candidateOnly.length}${candidateOnly.length ? ` (${JSON.stringify(candidateOnly).slice(0, 700)})` : ''}.`;
         hubErrorComparisons.push({ version: version.name, framework: version.framework || 'Vite', scenario, status, candidateEvents, candidateSignatures: Object.keys(candidateCounts).length, baselineEvents, baselineSignatures: Object.keys(baselineCounts).length, candidateOnly, comparable });
         rows.push({ id: `hub-errors.${version.name}.${scenario}`, variant: 'comparison', version: version.name, status, detail });
     }
 }
+
+for (const version of selectedVersions) {
+    const candidateClick = e10Reports.find((report) => report.variant === 'candidate' && report.version === version.name);
+    const baselineClick = e10Reports.find((report) => report.variant === 'legacy' && report.version === version.name);
+    const comparable = candidateClick?.clickAttempted && baselineClick?.clickAttempted;
+    const baselineSignatures = baselineClick?.unapprovedSignatures || [];
+    const candidateOnly = comparable ? (candidateClick?.unapprovedSignatures || []).filter((signature) => !baselineSignatures.includes(signature)) : [];
+    const status = !comparable ? 'SKIP' : candidateOnly.length ? 'FAIL' : 'PASS';
+    rows.push({ id: 'E10.compare.' + version.name, variant: 'comparison', version: version.name, status, detail: !comparable
+        ? 'Same-click comparison unavailable: candidate=' + (candidateClick?.clickAttempted ? 'clicked' : candidateClick?.reason || 'missing') + '; 5.1.8=' + (baselineClick?.clickAttempted ? 'clicked' : baselineClick?.reason || 'missing') + '.'
+        : 'Same fixed canvas point (160,120) compared candidate and 5.1.8; unapproved candidate-only error signatures=' + candidateOnly.length + '; candidate errors=' + candidateClick.errors.length + '; baseline errors=' + baselineClick.errors.length + '.' });
+}
+const candidate17Click = e10Reports.find((report) => report.variant === 'candidate' && report.version === 'react17');
+const candidate18Click = e10Reports.find((report) => report.variant === 'candidate' && report.version === 'react18-strict');
+const candidate19Click = e10Reports.find((report) => report.variant === 'candidate' && report.version === 'react19');
+const candidateReferenceReady = candidate17Click?.clickAttempted && candidate18Click?.clickAttempted;
+const candidateReferenceSignatures = [...(candidate17Click?.unapprovedSignatures || []), ...(candidate18Click?.unapprovedSignatures || [])];
+const candidate19Only = candidate19Click?.clickAttempted && candidateReferenceReady
+    ? (candidate19Click.unapprovedSignatures || []).filter((signature) => !candidateReferenceSignatures.includes(signature))
+    : [];
+const candidate19ComparisonStatus = !candidate19Click?.clickAttempted || !candidateReferenceReady ? 'SKIP' : candidate19Only.length ? 'FAIL' : 'PASS';
+rows.push({ id: 'E10.candidate-react19-vs-17-18', variant: 'comparison', version: 'react19', status: candidate19ComparisonStatus, detail: !candidate19Click?.clickAttempted || !candidateReferenceReady
+    ? 'Candidate React19 and candidate React17/18 did not all reach the same click; readiness is recorded in the E10 rows.'
+    : 'Candidate React19 compared with candidate React17/18 using the same fixed canvas point (160,120); React19-only unapproved signatures=' + candidate19Only.length + '; React17/18 signatures=' + candidateReferenceSignatures.length + '.' });
 
 for (const entry of rows) {
     if (entry.variant === 'legacy' && entry.status === 'FAIL' && ['E2', 'E3', 'E5', 'E6', 'E8'].includes(entry.id)) {
@@ -339,13 +394,13 @@ for (const entry of rows) {
 }
 
 const matrix = ['| Row | Version | Candidate | Published baseline |', '|---|---|---|---|'];
-for (const id of ['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'E9', 'A4']) {
+for (const id of ['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'E9', 'E10', 'A4']) {
     for (const version of selectedVersions) {
         const status = (variant) => rows.find((entry) => entry.id === id && entry.variant === variant && entry.version === version.name)?.status || 'NOT RUN';
         matrix.push(`| ${id} | ${version.name} | ${status('candidate')} | ${status('legacy')} |`);
     }
 }
 const hubErrorMatrix = ['| Version | Scenario | Candidate events / signatures | Baseline events / signatures | Candidate-only | Status |', '|---|---|---:|---:|---:|---|', ...hubErrorComparisons.map((entry) => `| ${entry.version} (${entry.framework}) | ${entry.scenario} | ${entry.candidateEvents} / ${entry.candidateSignatures} | ${entry.baselineEvents} / ${entry.baselineSignatures} | ${entry.candidateOnly.length} | ${entry.status} |`)];
-await writeFile(join(output, 'react-live-report.json'), `${JSON.stringify({ host: 'dgx-spark', target: 'https://hub.graphistry.com', account: false, uploads: false, apps, hubErrorReports, hubErrorComparisons, rows }, null, 2)}\n`);
+await writeFile(join(output, 'react-live-report.json'), `${JSON.stringify({ host: 'dgx-spark', target: 'https://hub.graphistry.com', account: false, uploads: false, apps, hubErrorReports, hubErrorComparisons, e10Reports, rows }, null, 2)}\n`);
 await writeFile(join(output, 'summary.md'), `# React live hub coverage\n\n- Candidate ${candidateVersion} and published baseline ${baselineVersion} ran in fresh Vite and CRA apps against the public hub.\n- Versions: React 17, React 18 StrictMode, React 19; CRA uses React 18 StrictMode.\n- Rows: ${rows.filter((entry) => entry.status === 'PASS').length} pass, ${rows.filter((entry) => entry.status === 'FAIL').length} fail, ${rows.filter((entry) => entry.status === 'SKIP').length} skipped.\n\n## Hub-frame error comparison\n\nCandidate-only error signatures fail unless listed in the baseline-keyed hubErrorSignatures allowlist.\n\n${hubErrorMatrix.join('\n')}\n\n## React behavior matrix\n\n${matrix.join('\n')}\n`);
 if (rows.some((entry) => entry.status === 'FAIL')) process.exitCode = 1;
