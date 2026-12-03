@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 export function classifyLiveStatusPair(id, candidate, baseline, expectedFixes, expectedCandidateRows = new Set(['A2', 'B1'])) {
     if (candidate === 'FAIL') return { classification: 'regression', expectedFix: null };
-    if (candidate === 'SKIP') return { classification: 'candidate-skip', expectedFix: null, fails: baseline === 'PASS' || expectedCandidateRows.has(id) };
+    if (candidate === 'SKIP') return { classification: 'candidate-skip', expectedFix: null, fails: baseline?.startsWith('PASS') || expectedCandidateRows.has(id) };
     if (baseline === 'PASS' && !candidate.startsWith('PASS')) return { classification: 'regression', expectedFix: null };
     if (candidate.startsWith('PASS') && baseline === 'EXPECTED FAILURE') {
         const expectedFix = expectedFixes.get(id) || null;

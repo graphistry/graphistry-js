@@ -33,6 +33,7 @@ test('reports candidate SKIP and fails expected candidate rows', () => {
     const fixes = new Map();
     assert.deepEqual(classifyLiveStatusPair('A2', 'SKIP', 'PASS', fixes), { classification: 'candidate-skip', expectedFix: null, fails: true });
     assert.deepEqual(classifyLiveStatusPair('G2', 'SKIP', 'PASS', fixes), { classification: 'candidate-skip', expectedFix: null, fails: true });
+    assert.deepEqual(classifyLiveStatusPair('G2', 'SKIP', 'PASS (closest public analog)', fixes), { classification: 'candidate-skip', expectedFix: null, fails: true });
     assert.deepEqual(classifyLiveStatusPair('E9', 'SKIP', 'EXPECTED FAILURE', fixes, new Set(['E9'])), { classification: 'candidate-skip', expectedFix: null, fails: true });
     assert.deepEqual(classifyLiveStatusPair('G2', 'SKIP', 'SKIP', fixes), { classification: 'candidate-skip', expectedFix: null, fails: false });
 });
