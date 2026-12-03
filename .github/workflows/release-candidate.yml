@@ -195,17 +195,37 @@ jobs:
 
   publish:
     needs: [candidate-pack, candidate-consumers, candidate-live, candidate-react-live]
-    if: ${{ vars.NPM_RELEASE_ENABLED == 'true' && (github.event_name != 'workflow_dispatch' || inputs.enable_publish == true) }}
+    if: >-
+      ${{ vars.NPM_RELEASE_ENABLED == 'true' && github.event_name == 'workflow_dispatch' && inputs.enable_publish == true && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/release/')) }}
     runs-on: ubuntu-latest
     environment:
       name: npm-release
     permissions:
       contents: read
     steps:
+      - name: Guard publish trigger and identify source artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]]; then
+            echo "Publishing requires workflow_dispatch." >&2
+            exit 1
+          fi
+          case "$GITHUB_REF" in
+            refs/heads/master|refs/heads/release/*) ;;
+            *) echo "Publishing requires master or a release branch; got $GITHUB_REF." >&2; exit 1 ;;
+          esac
+          echo "Source commit SHA for the package artifact: $GITHUB_SHA"
       - uses: actions/download-artifact@v4
         with:
           name: rc-packages-${{ needs.candidate-pack.outputs.candidate_version }}
           path: ${{ runner.temp }}/rc-packages
+      - name: Identify exact package artifact digests
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "SHA-256 of package tarballs to publish:"
+          sha256sum "$RUNNER_TEMP"/rc-packages/*.tgz
       - name: Publish the exact tested tarballs in dependency order
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
@@ -219,7 +239,8 @@ jobs:
 
   post-publish-smoke:
     needs: [candidate-pack, publish]
-    if: ${{ needs.publish.result == 'success' }}
+    if: >-
+      ${{ needs.publish.result == 'success' && vars.NPM_RELEASE_ENABLED == 'true' && github.event_name == 'workflow_dispatch' && inputs.enable_publish == true && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/release/')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

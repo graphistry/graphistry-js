@@ -164,9 +164,15 @@ Live tests may use only public datasets. They do not upload files, save workbook
 
 # Publish for public consumption (Maintainer only)
 
-The release candidate PR drives the publish workflow. It builds the four public packages once, stores the tarballs, checks those exact bytes with the packed differential and consumer suites, and runs the live browser suite. A successful `publish` job downloads and publishes those same tarballs in dependency order; the post-publish smoke installs the published version and checks CJS/ESM exports. Start with a manual dispatch of `release-candidate.yml` and supply the required candidate version. The baseline defaults to the latest published `@graphistry/client-api`; set `baseline_version` only for a deliberate reproduction.
+The release-candidate workflow builds the four public packages once, stores the tarballs, checks those exact bytes with the packed differential and consumer suites, and runs the live browser suite. Pull-request validation never publishes. Publishing can run only from a manual `workflow_dispatch` on `master` or `release/*`, with `enable_publish=true`, `NPM_RELEASE_ENABLED=true`, and approval by the protected `npm-release` environment. The publish job downloads and publishes those same tarballs in dependency order; the post-publish smoke installs the published version and checks CJS/ESM exports. For validation, dispatch `release-candidate.yml` with the required candidate version and leave `enable_publish=false`. The baseline defaults to the latest published `@graphistry/client-api`; set `baseline_version` only for a deliberate reproduction.
 
-Publishing requires a one-time GitHub Environment named `npm-release`, required reviewers, an environment `NPM_TOKEN` secret using an npm automation token scoped to the four packages, and repository variable `NPM_RELEASE_ENABLED=true`. Dispatch defaults `enable_publish` to false. Keep it false for validation runs. The publish job can run only when the variable is exactly `true`, the workflow input enables publishing when dispatched, and GitHub grants the environment approval.
+Before enabling publishing, set up its protections in this order:
+
+1. Create the GitHub Environment `npm-release`, require authorized reviewers, and restrict deployment branches to `master` and `release/*`.
+2. Add an environment-scoped `NPM_TOKEN` using an npm automation token scoped to the four public packages.
+3. After verifying the environment rules and secret, set repository variable `NPM_RELEASE_ENABLED` to the exact string `true`.
+
+Dispatch defaults `enable_publish` to false; keep it false for validation runs. Publishing also requires `workflow_dispatch` from `master` or `release/*`; pull-request, push, and schedule runs cannot publish. The job performs a runtime event/ref guard and records the source commit and package tarball SHA-256 values before publishing. GitHub environment approval remains required.
 
 See [the release-candidate harness](projects/rc-tests/README.md) for setup details and local DGX instructions. For an emergency fallback only, a maintainer may use a clean release checkout and publish the already built, signed-off package tarballs individually with `npm publish <tarball> --access public`; record the candidate and package checksums and run the post-publish smoke. Do not version or rebuild packages in the fallback path.
 
