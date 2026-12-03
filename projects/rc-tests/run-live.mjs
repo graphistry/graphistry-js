@@ -9,6 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright';
 import { classifyLiveStatusPair, missingCandidateRowFailures, validateDifferentialReport } from './differential-report.mjs';
+import { hasCompletedReloadState } from './reload-evidence.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../..');
@@ -242,30 +243,35 @@ async function runVariant(variant) {
         const beforeReloadLoadEvents = await page.evaluate(() => window.__viz0ReloadLoadEvents || 0);
         await page.locator('#viz0').evaluate((frame) => {
             window.__viz0ReloadLoadEvents = window.__viz0ReloadLoadEvents || 0;
-            frame.addEventListener('load', () => { window.__viz0ReloadLoadEvents += 1; }, { once: true });
+            frame.addEventListener('load', () => {
+                window.__viz0ReloadGraphStatesAtLoad = window.__graphs[0].length;
+                window.__viz0ReloadLoadEvents += 1;
+            }, { once: true });
             frame.src = frame.src;
         });
         try {
-            await page.waitForFunction(({ count, loadEvents }) => window.__graphs[0].length > count || (window.__viz0ReloadLoadEvents || 0) > loadEvents, { count: beforeReload, loadEvents: beforeReloadLoadEvents }, { timeout: 60000 });
+            await page.waitForFunction((loadEvents) => (window.__viz0ReloadLoadEvents || 0) > loadEvents, beforeReloadLoadEvents, { timeout: 60000 });
         } catch {}
         let reloadEvidence = await page.evaluate(({ count, loadEvents }) => ({
             graphStates: window.__graphs[0].length,
+            graphStatesAtLoad: window.__viz0ReloadGraphStatesAtLoad,
             loadEvents: window.__viz0ReloadLoadEvents || 0,
             stateAdvanced: window.__graphs[0].length > count,
             reloadCompleted: (window.__viz0ReloadLoadEvents || 0) > loadEvents,
         }), { count: beforeReload, loadEvents: beforeReloadLoadEvents });
-        if (!reloadEvidence.stateAdvanced && reloadEvidence.reloadCompleted) {
+        if (reloadEvidence.reloadCompleted && !hasCompletedReloadState(reloadEvidence)) {
             try {
-                await page.waitForFunction((count) => window.__graphs[0].length > count, beforeReload, { timeout: 120000 });
+                await page.waitForFunction((graphStatesAtLoad) => window.__graphs[0].length > graphStatesAtLoad, reloadEvidence.graphStatesAtLoad, { timeout: 120000 });
             } catch {}
             reloadEvidence = await page.evaluate(({ count, loadEvents }) => ({
                 graphStates: window.__graphs[0].length,
+                graphStatesAtLoad: window.__viz0ReloadGraphStatesAtLoad,
                 loadEvents: window.__viz0ReloadLoadEvents || 0,
                 stateAdvanced: window.__graphs[0].length > count,
                 reloadCompleted: (window.__viz0ReloadLoadEvents || 0) > loadEvents,
             }), { count: beforeReload, loadEvents: beforeReloadLoadEvents });
         }
-        if (reloadEvidence.stateAdvanced) row(`${variant}.B1`, 'PASS', `Reloaded iframe re-handshook and emitted graph state: ${JSON.stringify(reloadEvidence)}.`);
+        if (hasCompletedReloadState(reloadEvidence)) row(`${variant}.B1`, 'PASS', `Iframe reload completed and graph-state count advanced: ${JSON.stringify(reloadEvidence)}.`);
         else if (reloadEvidence.reloadCompleted && variant === 'legacy') row(`${variant}.B1`, 'EXPECTED FAILURE', `The baseline iframe reload completed, but ${baselineVersion} did not re-establish graph state; #208 resubscribes after frame reloads: ${JSON.stringify(reloadEvidence)}.`);
         else if (variant === 'legacy') row(`${variant}.B1`, 'SKIP', `The public baseline iframe reload did not complete, so state re-establishment is inconclusive: ${JSON.stringify(reloadEvidence)}.`);
         else row(`${variant}.B1`, 'FAIL', `Candidate iframe reload did not re-establish graph state: ${JSON.stringify(reloadEvidence)}.`);
