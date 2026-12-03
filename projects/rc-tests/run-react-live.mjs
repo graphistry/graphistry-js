@@ -25,7 +25,10 @@ for (const name of packageNames) {
 const baselineVersion = process.env.BASELINE_VERSION || execFileSync('npm', ['view', '@graphistry/client-api', 'version'], { encoding: 'utf8' }).trim();
 const candidateVersion = JSON.parse(execFileSync('tar', ['-xOf', candidate['client-api'], 'package/package.json'], { encoding: 'utf8' })).version;
 const intendedDiffs = JSON.parse(await readFile(resolve(here, '../compat-tests/intended-diffs.json'), 'utf8'));
-const intendedHubErrorSignatures = new Set(intendedDiffs.baseline === baselineVersion ? (intendedDiffs.hubErrorSignatures || []) : []);
+const intendedHubErrorSignatures = new Set(intendedDiffs.baseline === baselineVersion ? (intendedDiffs.hubErrorSignatures || []).map((entry) => typeof entry === 'string' ? entry : entry.signature) : []);
+const expectedSelectionGateSignature = intendedDiffs.baseline === baselineVersion
+    ? (intendedDiffs.hubErrorSignatures || []).map((entry) => typeof entry === 'string' ? entry : entry.signature).find((signature) => signature.includes("path: '.selection.labels'") && signature.includes('graphistry-subscribe'))
+    : undefined;
 console.log(`React live baseline=${baselineVersion} candidate=${candidateVersion}`);
 const baselineDir = await mkdtemp(join(tmpdir(), 'graphistry-react-baseline-'));
 for (const name of packageNames) {
@@ -46,7 +49,7 @@ const hubErrorReports = [];
 
 function hubErrorSignature(entry) {
     const location = (entry.location || '').replace(/-[A-Za-z0-9_-]{8,}\.js(?=[:?#]|$)/g, '-<bundle>.js').replace(/:\d+:\d+$/, '');
-    const message = entry.text.replace(/https?:\/\/127\.0\.0\.1:\d+/g, '<host-origin>').replace(/\b[0-9a-f]{8,}\b/gi, '<hex>').replace(/:\d{4,}\b/g, ':<n>').replace(/\s+/g, ' ').trim();
+    const message = entry.text.replace(/https?:\/\/127\.0\.0\.1:\d+/g, '<host-origin>').replace(/userAgent: [\s\S]*?, params:/, 'userAgent: <browser>, params:').replace(/\b[0-9a-f]{8,}\b/gi, '<hex>').replace(/:\d{4,}\b/g, ':<n>').replace(/\s+/g, ' ').trim();
     return `${entry.type}|${location}|${message}`;
 }
 
@@ -68,6 +71,8 @@ const add = window.addEventListener.bind(window);
 const remove = window.removeEventListener.bind(window);
 window.__listenerSet = listenerSet;
 window.__connections = [];
+window.__selectionValues = [];
+window.__selectionErrors = [];
 window.addEventListener = (type, fn, ...args) => { if (type === 'message') listenerSet.add(fn); return add(type, fn, ...args); };
 window.removeEventListener = (type, fn, ...args) => { if (type === 'message') listenerSet.delete(fn); return remove(type, fn, ...args); };
 
@@ -81,13 +86,17 @@ function App() {
   const [play, setPlay] = useState(false);
   const [showSecondary, setShowSecondary] = useState(true);
   const onConnected = useCallback((g) => { window.__connections.push({ target: g?.targetOrigin || '', time: Date.now() }); }, []);
+  const onSelectionUpdate = useCallback((error, value) => {
+    if (error) window.__selectionErrors.push(error.message || String(error));
+    if (value !== undefined) window.__selectionValues.push(value);
+  }, []);
   window.__setDataset = setDataset;
   window.__setBackground = setBackgroundColor;
   window.__setPanel = setTogglePanel;
   window.__setSpecial = () => { setWorkbook('w & 1'); setSession('s?#'); setControls('a#b & c'); };
   window.__setPlay = setPlay;
   window.__setSecondary = setShowSecondary;
-  const primary = React.createElement(Graphistry, { graphistryHost: 'https://hub.graphistry.com', dataset, backgroundColor, togglePanel, workbook, session, controls, play, onClientAPIConnected: onConnected, onSelectionUpdate: (error, value) => window.__selectionEvents.push({ error: String(error || ''), value: !!value }) });
+  const primary = React.createElement(Graphistry, { graphistryHost: 'https://hub.graphistry.com', dataset, backgroundColor, togglePanel, workbook, session, controls, play, onClientAPIConnected: onConnected, onSelectionUpdate });
   const secondary = React.createElement(Graphistry, { graphistryHost: 'https://hub.graphistry.com', dataset: 'Twitter', backgroundColor: '#eeeeee', play: false, onClientAPIConnected: onConnected });
   const defaultsOnly = ${version.react.startsWith('19.') ? 'true' : 'false'}
     ? React.createElement(Graphistry, { dataset: 'Miserables' })
@@ -163,7 +172,7 @@ for (const version of selectedVersions) {
         const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
         const page = await browser.newPage();
         const consoleMessages = [];
-        let scenario = 'mount';
+        let scenario = 'E9-selection-update';
         page.on('console', (message) => {
             const location = message.location().url || '';
             const text = message.text().slice(0, 500);
@@ -180,6 +189,14 @@ for (const version of selectedVersions) {
         try {
             await page.goto(`http://127.0.0.1:${host.port}`);
             await page.waitForFunction(() => document.querySelectorAll('#primary iframe, #secondary iframe').length === 2, undefined, { timeout: 30000 });
+            const selectionGateError = () => consoleMessages.some((entry) => entry.frame === 'hub' && entry.type === 'error' && entry.text.includes('Unavailable subscription path requested') && entry.text.includes('graphistry-subscribe') && entry.text.includes('.selection.labels') && entry.scenario === 'E9-selection-update');
+            const gateDeadline = Date.now() + 60000;
+            while (!selectionGateError() && Date.now() < gateDeadline) await page.waitForTimeout(250);
+            const selectionState = await page.evaluate(() => ({ values: window.__selectionValues.length, errors: window.__selectionErrors.length, connections: window.__connections.length }));
+            const selectionGateCount = consoleMessages.filter((entry) => entry.frame === 'hub' && entry.type === 'error' && entry.text.includes('Unavailable subscription path requested') && entry.text.includes('graphistry-subscribe') && entry.text.includes('.selection.labels') && entry.scenario === 'E9-selection-update').length;
+            const e9Pass = selectionGateCount > 0 && selectionState.values === 0 && selectionState.errors === 0 && hostPageErrors().length === 0;
+            rows.push({ id: 'E9', variant, version: version.name, status: e9Pass ? 'PASS' : 'FAIL', detail: 'The public hub rejected the .selection.labels subscription as expected; gate logs=' + selectionGateCount + ', connected frames=' + selectionState.connections + ', selection values=' + selectionState.values + ', callback errors=' + selectionState.errors + ', host page errors=' + hostPageErrors().length + '.' });
+            scenario = 'mount';
             await page.frameLocator('#primary iframe').locator('canvas').first().waitFor({ state: 'visible', timeout: 120000 });
             await page.frameLocator('#secondary iframe').locator('canvas').first().waitFor({ state: 'visible', timeout: 120000 });
             if (version.react.startsWith('19.')) {
@@ -296,17 +313,19 @@ const hubErrorComparisons = [];
 for (const version of selectedVersions) {
     const candidateReport = hubErrorReports.find((report) => report.variant === 'candidate' && report.version === version.name);
     const baselineReport = hubErrorReports.find((report) => report.variant === 'legacy' && report.version === version.name);
-    for (const scenario of ['mount', 'E3-unmount', 'E6-special-props', 'A4-play-prop', 'E2-rapid-background', 'E4-dataset-switch', 'E5-toggle-panel']) {
+    for (const scenario of ['E9-selection-update', 'mount', 'E3-unmount', 'E6-special-props', 'A4-play-prop', 'E2-rapid-background', 'E4-dataset-switch', 'E5-toggle-panel']) {
         const candidateCounts = candidateReport?.scenarios[scenario] || {};
         const baselineCounts = baselineReport?.scenarios[scenario] || {};
         const candidateEvents = Object.values(candidateCounts).reduce((sum, count) => sum + count, 0);
         const baselineEvents = Object.values(baselineCounts).reduce((sum, count) => sum + count, 0);
-        const comparable = candidateReport?.appReady && baselineReport?.appReady;
+        const selectionGateComparable = scenario === 'E9-selection-update' && expectedSelectionGateSignature
+            && candidateCounts[expectedSelectionGateSignature] > 0 && baselineCounts[expectedSelectionGateSignature] > 0;
+        const comparable = scenario === 'E9-selection-update' ? Boolean(selectionGateComparable) : candidateReport?.appReady && baselineReport?.appReady;
         const candidateOnly = comparable ? Object.entries(candidateCounts).flatMap(([signature, count]) => {
             const additional = Math.max(0, count - (baselineCounts[signature] || 0));
             return additional > 0 && !intendedHubErrorSignatures.has(signature) ? [{ signature, count: additional }] : [];
         }) : [];
-        const status = !comparable ? 'SKIP' : candidateOnly.length ? 'FAIL' : 'PASS';
+        const status = scenario === 'E9-selection-update' ? (comparable && candidateOnly.length === 0 ? 'PASS' : 'FAIL') : !comparable ? 'SKIP' : candidateOnly.length ? 'FAIL' : 'PASS';
         const detail = `Hub-frame errors by scenario ${scenario}: candidate ${candidateEvents} events/${Object.keys(candidateCounts).length} signatures; baseline ${baselineEvents} events/${Object.keys(baselineCounts).length} signatures; unapproved candidate-only signatures=${candidateOnly.length}${candidateOnly.length ? ` (${JSON.stringify(candidateOnly).slice(0, 700)})` : ''}.`;
         hubErrorComparisons.push({ version: version.name, framework: version.framework || 'Vite', scenario, status, candidateEvents, candidateSignatures: Object.keys(candidateCounts).length, baselineEvents, baselineSignatures: Object.keys(baselineCounts).length, candidateOnly, comparable });
         rows.push({ id: `hub-errors.${version.name}.${scenario}`, variant: 'comparison', version: version.name, status, detail });
@@ -320,7 +339,7 @@ for (const entry of rows) {
 }
 
 const matrix = ['| Row | Version | Candidate | Published baseline |', '|---|---|---|---|'];
-for (const id of ['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'A4']) {
+for (const id of ['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'E9', 'A4']) {
     for (const version of selectedVersions) {
         const status = (variant) => rows.find((entry) => entry.id === id && entry.variant === variant && entry.version === version.name)?.status || 'NOT RUN';
         matrix.push(`| ${id} | ${version.name} | ${status('candidate')} | ${status('legacy')} |`);

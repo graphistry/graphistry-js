@@ -24,6 +24,10 @@ ReactDOM.render(
 );
 
 ```
+### Selection updates
+
+The `onSelectionUpdate` callback (backed by `selectionUpdates`) requires the server feature flag `flag_unsafe_jsapi_export_row`; without it, the server rejects the subscription and no updates arrive.
+
 ### Additional React examples
 
 * API: [Interactive storybook](https://graphistry.github.io/graphistry-js/)

@@ -13,6 +13,8 @@ The `rxjs` version is an unpinned peer dependency:
 
 ## Docs
 
+`selectionUpdates` requires the server feature flag `flag_unsafe_jsapi_export_row`; without it, the server rejects the subscription and no updates arrive.
+
 1. To use this interactions API, call GraphistryJS with an IFrame containing a graphistry vizualization
 1. See [client-api](projects/client-api/README.md) ([interactive storybook docs](https://graphistry.github.io/graphistry-js/?path=/story/graphistry-vanilla-js))
 1. Refer to the Graphistry class for a list of the methods currently supported. More on the way!

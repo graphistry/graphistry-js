@@ -1,6 +1,11 @@
 {
   "baseline": "5.1.8",
-  "hubErrorSignatures": [],
+  "hubErrorSignatures": [
+    {
+      "signature": "error|https://hub.graphistry.com/graph/static/viz/index-<bundle>.js|Unavailable subscription path requested { data: { type: 'graphistry-subscribe', agent: 'graphistryjs', path: '.selection.labels', options: { pageSize: 1000, withColumns: false } }, allowedPaths: '.labels', flag_unsafe_jsapi_export_row: false } @LocalDataSink {filename: undefined, type: console.error, origin: https://hub.graphistry.com, userAgent: <browser>, params: Object}",
+      "reason": "server flag flag_unsafe_jsapi_export_row off on public hub; selection API gated since 2023-03; same request in baseline"
+    }
+  ],
   "entries": [
     {
       "id": "api.encodeDefaultColor.1",
