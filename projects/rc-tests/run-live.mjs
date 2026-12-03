@@ -13,31 +13,43 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../..');
 const apiPath = process.env.A5_CLIENT_API_IIFE || resolve(here, 'node_modules/@graphistry/client-api/dist/index.full.iife.js');
 const browserName = process.env.A5_BROWSER || 'chromium';
-const baselineVersion = process.env.BASELINE_VERSION || execFileSync('npm', ['view', '@graphistry/client-api', 'version'], { encoding: 'utf8' }).trim();
-const candidateVersion = process.env.CANDIDATE_VERSION || JSON.parse(await readFile(resolve(here, 'node_modules/@graphistry/client-api/package.json'), 'utf8')).version;
-console.log(`Live baseline=${baselineVersion} candidate=${candidateVersion}`);
-const browserType = { chromium, firefox, webkit }[browserName];
-assert.ok(browserType, `Unsupported browser: ${browserName}`);
 const evidence = resolve(process.env.A5_EVIDENCE_DIR || join(here, 'evidence', new Date().toISOString().replaceAll(':', '-')));
 await mkdir(evidence, { recursive: true });
-const differentialPath = process.env.A5_DIFFERENTIAL_REPORT;
-const differentialReport = differentialPath ? JSON.parse(await readFile(differentialPath, 'utf8')) : undefined;
-if (differentialReport) {
-    assert.equal(differentialReport.unapproved?.length, 0, 'offline differential has an unapproved change');
-    assert.equal(differentialReport.missingExpected?.length, 0, 'offline differential missed an expected #208 change');
-}
-
-const legacyDir = mkdtempSync(join(tmpdir(), 'graphistry-live-baseline-'));
-execFileSync('npm', ['pack', `@graphistry/client-api@${baselineVersion}`, '--pack-destination', legacyDir], { stdio: 'ignore' });
-execFileSync('tar', ['-xzf', join(legacyDir, `graphistry-client-api-${baselineVersion}.tgz`), '--strip-components=1', '-C', legacyDir]);
-const legacyApiPath = join(legacyDir, 'dist/index.full.iife.js');
-const candidateBytes = await readFile(apiPath);
-const legacyBytes = await readFile(legacyApiPath);
+let baselineVersion = 'unresolved';
+let candidateVersion = 'unresolved';
+let differentialReport;
+let browserType;
 const logs = [];
 const serverObservations = [];
 const rows = [];
 let hostServer;
 let hostPort;
+let currentStage = 'bootstrap';
+
+try {
+    currentStage = 'resolve versions and browser';
+    baselineVersion = process.env.BASELINE_VERSION || execFileSync('npm', ['view', '@graphistry/client-api', 'version'], { encoding: 'utf8' }).trim();
+    candidateVersion = process.env.CANDIDATE_VERSION || JSON.parse(await readFile(resolve(here, 'node_modules/@graphistry/client-api/package.json'), 'utf8')).version;
+    console.log(`Live baseline=${baselineVersion} candidate=${candidateVersion}`);
+    browserType = { chromium, firefox, webkit }[browserName];
+    assert.ok(browserType, `Unsupported browser: ${browserName}`);
+
+    currentStage = 'validate packed differential report';
+    const differentialPath = process.env.A5_DIFFERENTIAL_REPORT;
+    differentialReport = differentialPath ? JSON.parse(await readFile(differentialPath, 'utf8')) : undefined;
+    if (differentialReport) {
+        assert.equal(differentialReport.unapproved?.length, 0, 'offline differential has an unapproved change');
+        assert.equal(differentialReport.missingExpected?.length, 0, 'offline differential missed an expected #208 change');
+    }
+
+    currentStage = 'pack and extract published baseline';
+    const legacyDir = mkdtempSync(join(tmpdir(), 'graphistry-live-baseline-'));
+    execFileSync('npm', ['pack', `@graphistry/client-api@${baselineVersion}`, '--pack-destination', legacyDir], { stdio: 'ignore' });
+    execFileSync('tar', ['-xzf', join(legacyDir, `graphistry-client-api-${baselineVersion}.tgz`), '--strip-components=1', '-C', legacyDir]);
+    const legacyApiPath = join(legacyDir, 'dist/index.full.iife.js');
+    currentStage = 'read candidate and baseline bundles';
+    const candidateBytes = await readFile(apiPath);
+    const legacyBytes = await readFile(legacyApiPath);
 
 function row(id, status, detail) { rows.push({ id, status, detail }); }
 function skip(id, reason) { row(id, 'SKIP', reason); }
@@ -61,6 +73,7 @@ function html(variant) {
     </script></body>`;
 }
 
+currentStage = 'start live comparison server';
 hostServer = createServer(async (req, res) => {
     if (req.url?.startsWith('/client-api.js')) {
         const variant = new URL(req.url, 'http://localhost').searchParams.get('variant');
@@ -322,8 +335,6 @@ async function runVariant(variant) {
     }
 }
 
-let currentStage = 'candidate live run';
-try {
     currentStage = 'candidate live run';
     const candidate = await runVariant('candidate');
     currentStage = 'published baseline live run';
@@ -444,5 +455,5 @@ try {
     }
     throw error;
 } finally {
-    await new Promise((resolve, reject) => hostServer.close((err) => err ? reject(err) : resolve()));
+    if (hostServer?.listening) await new Promise((resolve, reject) => hostServer.close((err) => err ? reject(err) : resolve()));
 }
