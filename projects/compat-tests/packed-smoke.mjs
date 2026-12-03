@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
@@ -10,29 +10,34 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../..');
 const work = await mkdtemp(join(tmpdir(), 'graphistry-packed-consumer-'));
 const cache = join(work, 'npm-cache');
-const packDir = join(work, 'packs');
+const packDir = process.env.A5_PACK_DIR ? resolve(process.env.A5_PACK_DIR) : join(work, 'packs');
 await mkdir(packDir, { recursive: true });
 const packages = [
-    ['client-api', '@graphistry/client-api', 'graphistry-client-api-5.1.6.tgz'],
-    ['client-api-react', '@graphistry/client-api-react', 'graphistry-client-api-react-5.1.6.tgz'],
-    ['js-upload-api', '@graphistry/js-upload-api', 'graphistry-js-upload-api-5.1.6.tgz'],
-    ['node-api', '@graphistry/node-api', 'graphistry-node-api-5.1.6.tgz']
+    ['client-api', '@graphistry/client-api'],
+    ['client-api-react', '@graphistry/client-api-react'],
+    ['js-upload-api', '@graphistry/js-upload-api'],
+    ['node-api', '@graphistry/node-api']
 ];
 function run(command, args, cwd) {
     const result = spawnSync(command, args, { cwd, stdio: 'inherit', env: process.env });
     if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} failed (${result.status})`);
 }
-for (const [directory] of packages) {
-    run('npm', ['--cache', cache, 'pack', '--pack-destination', packDir], resolve(repo, 'projects', directory));
+if (!process.env.A5_PACK_DIR) {
+    for (const [directory] of packages) {
+        run('npm', ['--cache', cache, 'pack', '--pack-destination', packDir], resolve(repo, 'projects', directory));
+    }
 }
+const availableTarballs = new Set(readdirSync(packDir));
 for (const kind of ['cjs', 'esm']) {
     const consumer = join(work, kind);
     await mkdir(consumer);
     await writeFile(join(consumer, 'package.json'), JSON.stringify({ private: true, type: kind === 'esm' ? 'module' : 'commonjs' }));
     const tarballs = [];
-    for (const [directory, packageName, tarball] of packages) {
+    for (const [directory, packageName] of packages) {
         const manifest = JSON.parse(await readFile(resolve(repo, 'projects', directory, 'package.json'), 'utf8'));
         assert.equal(manifest.name, packageName);
+        const tarball = `graphistry-${packageName.split('/')[1]}-${manifest.version}.tgz`;
+        assert.ok(availableTarballs.has(tarball), `missing packed artifact ${tarball}`);
         tarballs.push(join(packDir, tarball));
     }
     run('npm', ['install', '--no-audit', '--no-fund', '--cache', cache, ...tarballs, 'typescript@4.6.4'], consumer);

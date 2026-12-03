@@ -78,9 +78,11 @@ async function instrumentReact(sourcePath, includeGraphURL) {
     const exports = includeGraphURL
         ? 'export { propsToCommands, bindings, panelNames, graphURL };'
         : 'export { propsToCommands, bindings, panelNames };';
-    // Node's ESM resolver does not add `.js` to the React package subpath.
-    // Resolve that CJS subpath explicitly so both bundles can run in Node.
-    const source = readFileSync(sourcePath, 'utf8').replaceAll("'react/jsx-runtime'", "'react/jsx-runtime.js'").replaceAll('"react/jsx-runtime"', '"react/jsx-runtime.js"');
+    // React 17 has no package exports map, while React 18 exports the extensionless subpath.
+    // Resolve both supported layouts explicitly so the same comparison works across consumer versions.
+    const reactManifest = JSON.parse(readFileSync(resolve(nodeModules, 'react/package.json'), 'utf8'));
+    const sourceText = readFileSync(sourcePath, 'utf8');
+    const source = reactManifest.exports?.['./jsx-runtime'] ? sourceText : sourceText.replaceAll("'react/jsx-runtime'", "'react/jsx-runtime.js'").replaceAll('"react/jsx-runtime"', '"react/jsx-runtime.js"');
     assert.match(source, /function propsToCommands\s*\(/, `propsToCommands missing in ${sourcePath}`);
     assert.match(source, /\bbindings\b/, `bindings missing in ${sourcePath}`);
     if (includeGraphURL) assert.match(source, /\bgraphURL\b/, `graphURL missing in ${sourcePath}`);
@@ -405,7 +407,9 @@ async function main() {
         unapproved,
         missingExpected,
     };
-    console.log(JSON.stringify(report, null, 2));
+    const serializedReport = `${JSON.stringify(report, null, 2)}\n`;
+    console.log(serializedReport);
+    if (process.env.A5_REPORT_PATH) writeFileSync(process.env.A5_REPORT_PATH, serializedReport);
     if (!discover) {
         assert.equal(unapproved.length, 0, `Unmapped 5.1.8→candidate differences: ${unapproved.map((d) => d.id).join(', ')}`);
         assert.equal(missingExpected.length, 0, `Expected #208 differences not observed: ${missingExpected.join(', ')}`);

@@ -7,7 +7,8 @@ import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const bundle = await readFile(resolve(here, '../../client-api/dist/index.full.iife.js'), 'utf8');
+const bundlePath = process.env.A5_CLIENT_API_IIFE || resolve(here, '../../client-api/dist/index.full.iife.js');
+const bundle = await readFile(bundlePath, 'utf8');
 const viz = `<!doctype html><meta charset="utf-8"><script>
 const params = new URLSearchParams(location.search);
 const workbook = params.get('workbook') || 'w';

@@ -45,6 +45,9 @@ on:
     - cron: '0 1 1-31/2 * *'
 
 
+permissions:
+  contents: read
+
 jobs:
   ci:
     runs-on: ubuntu-latest
@@ -144,3 +147,105 @@ jobs:
     - name: "Ensure binaries"
       run: |
         ./tools/extract-dist.sh
+
+  build-pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pin npm
+        run: npm install --global npm@11.6.2
+      - name: Build and pack four public packages once
+        run: tools/pack-public-packages.sh "$RUNNER_TEMP/a5-packages"
+      - name: Unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm --prefix projects/js-upload-api run test:unit
+          npm --prefix projects/client-api run test:unit
+          (cd projects/client-api && FC_RUNS=1000 npm run test:unit:property)
+          npm --prefix projects/client-api-react run test:unit
+          npm --prefix projects/node-api run test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a5-package-tarballs
+          path: ${{ runner.temp }}/a5-packages/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  artifact-unit-differential:
+    needs: build-pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: a5-package-tarballs
+          path: ${{ runner.temp }}/a5-packages
+      - name: Install the exact build artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/a5-consumer"
+          cd "$RUNNER_TEMP/a5-consumer"
+          npm init -y
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/a5-packages/*.tgz
+      - name: Run unit and differential checks against the packed artifact
+        env:
+          A5_PACK_DIR: ${{ runner.temp }}/a5-packages
+        run: |
+          npm --prefix projects/compat-tests run test:packed
+      - name: Compare npm 5.1.8 with the packed candidate
+        run: projects/compat-tests/run-packed-differential.sh "$RUNNER_TEMP/a5-packages"
+
+  stub-browser:
+    needs: build-pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: a5-package-tarballs
+          path: ${{ runner.temp }}/a5-packages
+      - name: Install Playwright dependencies and candidate tarballs
+        run: |
+          cd projects/client-api-e2e
+          npm ci
+          npm install --no-save --package-lock=false --no-audit --no-fund "$RUNNER_TEMP"/a5-packages/*.tgz
+      - name: Install Chromium
+        run: npx --yes playwright@1.65.1 install --with-deps chromium
+      - name: Run two-origin stub tests against the packed API
+        env:
+          A5_CLIENT_API_IIFE: ${{ github.workspace }}/projects/client-api-e2e/node_modules/@graphistry/client-api/dist/index.full.iife.js
+        run: npm --prefix projects/client-api-e2e run test:e2e:browser
+
+  consumer-apps:
+    needs: build-pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: a5-package-tarballs
+          path: ${{ runner.temp }}/a5-packages
+      - name: Run packed CJS, ESM, TypeScript, React 17/18/19, CRA and Vite consumers
+        env:
+          A5_PACK_DIR: ${{ runner.temp }}/a5-packages
+        run: node projects/compat-tests/consumer-smoke.mjs
