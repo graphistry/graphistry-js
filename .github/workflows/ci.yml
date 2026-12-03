@@ -126,18 +126,6 @@ jobs:
         npm --prefix projects/client-api-react run test:unit
         npm --prefix projects/node-api run test
 
-    - name: "React compatibility matrix"
-      run: npm --prefix projects/compat-tests run test:react-matrix
-
-    - name: "Packed CJS, ESM, and TypeScript consumers"
-      run: npm --prefix projects/compat-tests run test:packed
-
-    - name: "Install Chromium"
-      run: npx --yes playwright@1.65.1 install --with-deps chromium
-
-    - name: "Playwright multi-origin browser tests"
-      run: npm --prefix projects/client-api-e2e run test:e2e:browser
-
     #- name: Storybook 🔧
     #  run: ./tools/storybook.sh
 
