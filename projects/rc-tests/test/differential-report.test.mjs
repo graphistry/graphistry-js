@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyLiveStatusPair, validateDifferentialReport } from '../differential-report.mjs';
+import { classifyLiveStatusPair, isAuthorizedWebkitTlsSkip, validateDifferentialReport } from '../differential-report.mjs';
 
 const versions = { baselineVersion: '5.1.8', candidateVersion: '5.1.9' };
 const valid = { ...versions, mode: 'strict', unapproved: [], missingExpected: [] };
@@ -40,6 +40,14 @@ test('fails a non-pass candidate when the baseline passed', () => {
     const fixes = new Map();
     assert.equal(classifyLiveStatusPair('A2', 'SKIP', 'PASS', fixes).fails, true);
     assert.equal(classifyLiveStatusPair('A2', 'EXPECTED FAILURE', 'PASS', fixes).classification, 'regression');
+});
+
+test('permits only the explicitly scoped DGX WebKit public-Hub TLS skip', () => {
+    const messages = [{ text: 'Failed to load resource: Unacceptable TLS certificate' }];
+    assert.equal(isAuthorizedWebkitTlsSkip('webkit', 'dgx-spark', messages), true);
+    assert.equal(isAuthorizedWebkitTlsSkip('webkit', '', messages), false);
+    assert.equal(isAuthorizedWebkitTlsSkip('chromium', 'dgx-spark', messages), false);
+    assert.equal(isAuthorizedWebkitTlsSkip('webkit', 'dgx-spark', [{ text: 'navigation timeout' }]), false);
 });
 
 for (const [name, report] of [
