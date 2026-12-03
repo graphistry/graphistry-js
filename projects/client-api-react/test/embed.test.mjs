@@ -1,7 +1,7 @@
 // Unit tests for the <Graphistry> embed URL and panel toggle helpers. Run with `npm run test:unit`
 // (bundles with esbuild, then runs in plain Node with assert; no test framework).
 import assert from 'assert';
-import { graphURL, panelToggle } from '../src/embed.js';
+import { graphURL, panelToggle, createGraphName } from '../src/embed.js';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -34,6 +34,12 @@ test('unset optional values are left out', () => {
     for (const key of ['type', 'controls', 'session', 'workbook']) {
         assert.strictEqual(url.searchParams.has(key), false, key);
     }
+});
+
+test('graph names are unique UUID v4 IDs', () => {
+    const names = Array.from({ length: 512 }, () => createGraphName());
+    assert.strictEqual(new Set(names).size, names.length);
+    assert.ok(names.every((name) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(name)));
 });
 
 test('togglePanel opens a named panel and closes the open one when it becomes false or unset', () => {
