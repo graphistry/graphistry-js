@@ -23,9 +23,12 @@ trap cleanup EXIT
 git clone --quiet --filter=blob:none https://github.com/graphistry/graphistry-js.git "$work/repo"
 git -C "$work/repo" fetch --quiet --depth=1 origin "$ref"
 git -C "$work/repo" checkout --quiet --detach FETCH_HEAD
+source_sha="$(git -C "$work/repo" rev-parse HEAD)"
 mkdir -p "$work/packages"
-
-echo "host=$(hostname) arch=$(uname -m) image=$image ref=$ref server=$server candidate=$version"
+printf 'requested_ref=%s\nresolved_commit=%s\ncandidate_version=%s\nimage=%s\nserver=%s\nhost=%s\narchitecture=%s\n' \
+  "$ref" "$source_sha" "$version" "$image" "$server" "$(hostname)" "$(uname -m)" \
+  > "$evidence/provenance.txt"
+echo "host=$(hostname) arch=$(uname -m) image=$image ref=$ref resolved_commit=$source_sha server=$server candidate=$version"
 docker run --rm \
   -v "$work/repo:/work" \
   -v "$work/packages:/packages" \
@@ -54,6 +57,10 @@ docker run --rm \
       A5_BROWSER="$browser" A5_EVIDENCE_DIR="/evidence/$browser" A5_CLIENT_API_IIFE=/work/projects/rc-tests/node_modules/@graphistry/client-api/dist/index.full.iife.js A5_CONSUMERS_VERIFIED=1 A5_DIFFERENTIAL_REPORT=/evidence/offline-differential.json node run-live.mjs
     done
   '
+
+if compgen -G "$work/packages/*.tgz" >/dev/null; then
+  sha256sum "$work/packages"/*.tgz | sed "s|$work/packages/||" > "$evidence/package-sha256.txt"
+fi
 
 echo "Evidence written under $evidence"
 if [[ "${A5_KEEP_WORK:-0}" == 1 ]]; then echo "Scratch clone retained at $work/repo"; fi
