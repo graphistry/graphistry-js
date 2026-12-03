@@ -1,0 +1,424 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const requiredPaths = [
+    'A5_LEGACY_API',
+    'A5_CANDIDATE_API',
+    'A5_LEGACY_REACT',
+    'A5_CANDIDATE_REACT',
+    'A5_REACT_NODE_MODULES',
+];
+for (const key of requiredPaths) {
+    if (!process.env[key]) throw new Error(`Set ${key} to the extracted 5.1.8 or candidate build path.`);
+}
+
+const discover = process.env.A5_DISCOVER === '1';
+const expectedFixes = {
+    ...Object.fromEntries(['api.encodeDefaultColor.1', 'api.encodeDefaultPointColor.2', 'api.encodeDefaultPointColor.3', 'api.encodeDefaultEdgeColor.2', 'api.encodeDefaultEdgeColor.3'].map((id) => [id, '#208: default color encodings accept [attribute, variation, colorsOrMapping] and preserve colors/mappings.'])),
+    ...Object.fromEntries(['api.encodeDefaultSize.1', 'api.encodeDefaultSize.2', 'api.encodeDefaultPointSize.1', 'api.encodeDefaultPointSize.2', 'api.encodeDefaultEdgeSize.1', 'api.encodeDefaultEdgeSize.2'].map((id) => [id, '#208: encodeDefaultSize and its point/edge helpers now emit Falcor writes instead of throwing.'])),
+    'api.resetColor.1': '#208: resetColor without a graph type resets both points and edges.',
+    'api.resetIcons.1': '#208: resetIcons without a graph type resets both points and edges.',
+    'api.resetSize.1': '#208: resetSize without a graph type resets point size as specified by #208.',
+    'api.updateSetting.3': '#208: updateSetting supports correctly spelled neighborhoodHighlight.',
+    'api.updateSetting.4': '#208: updateSetting supports correctly spelled neighborhoodHighlightHops.',
+    'react.binding.neighborhoodHighlight': '#208: React binding follows the newly supported neighborhoodHighlight setting.',
+    'react.binding.neighborhoodHighlightHops': '#208: React binding follows the newly supported neighborhoodHighlightHops setting.',
+    ...Object.fromEntries([
+        'react.togglePanel.filters-to-undefined', 'react.togglePanel.filters-to-false',
+        'react.togglePanel.undefined-to-false',
+        'react.togglePanel.exclusions-to-undefined', 'react.togglePanel.exclusions-to-false',
+        'react.togglePanel.scene-to-undefined', 'react.togglePanel.scene-to-false',
+        'react.togglePanel.labels-to-undefined', 'react.togglePanel.labels-to-false',
+        'react.togglePanel.layout-to-undefined', 'react.togglePanel.layout-to-false',
+    ].map((id) => [id, '#208: false or unset togglePanel values close the currently open panel without throwing.'])),
+    'react.graphURL.special': '#208: graphURL encodes special characters in every iframe URL value.',
+};
+
+function sorted(value) {
+    if (value === undefined) return { __a5Undefined: true };
+    if (value === null || typeof value !== 'object') {
+        if (typeof value === 'number' && !Number.isFinite(value)) return String(value);
+        return value;
+    }
+    if (Array.isArray(value)) return value.map(sorted);
+    if (value instanceof Date) return value.toISOString();
+    const result = {};
+    for (const key of Object.keys(value).sort()) {
+        if (typeof value[key] !== 'function') result[key] = sorted(value[key]);
+    }
+    return result;
+}
+
+function same(left, right) {
+    return JSON.stringify(sorted(left)) === JSON.stringify(sorted(right));
+}
+
+const temporaryFiles = [];
+const createdLinks = [];
+
+async function importAsMjs(sourcePath, suffix, exports = '') {
+    const source = readFileSync(sourcePath, 'utf8');
+    const instrumentedPath = `${sourcePath}.${suffix}.mjs`;
+    writeFileSync(instrumentedPath, `${source}\n${exports}\n`);
+    temporaryFiles.push(instrumentedPath);
+    return import(`${pathToFileURL(instrumentedPath).href}?a5=${Date.now()}-${Math.random()}`);
+}
+
+async function instrumentReact(sourcePath, includeGraphURL) {
+    const packageDir = dirname(dirname(sourcePath));
+    const nodeModules = resolve(process.env.A5_REACT_NODE_MODULES);
+    const packageNodeModules = resolve(packageDir, 'node_modules');
+    if (!existsSync(packageNodeModules)) {
+        symlinkSync(nodeModules, packageNodeModules, 'dir');
+        createdLinks.push(packageNodeModules);
+    }
+    const exports = includeGraphURL
+        ? 'export { propsToCommands, bindings, panelNames, graphURL };'
+        : 'export { propsToCommands, bindings, panelNames };';
+    // Node's ESM resolver does not add `.js` to the React package subpath.
+    // Resolve that CJS subpath explicitly so both bundles can run in Node.
+    const source = readFileSync(sourcePath, 'utf8').replaceAll("'react/jsx-runtime'", "'react/jsx-runtime.js'").replaceAll('"react/jsx-runtime"', '"react/jsx-runtime.js"');
+    assert.match(source, /function propsToCommands\s*\(/, `propsToCommands missing in ${sourcePath}`);
+    assert.match(source, /\bbindings\b/, `bindings missing in ${sourcePath}`);
+    if (includeGraphURL) assert.match(source, /\bgraphURL\b/, `graphURL missing in ${sourcePath}`);
+    const instrumentedPath = `${sourcePath}.a5-instrumented.mjs`;
+    writeFileSync(instrumentedPath, `${source}\n${exports}\n`);
+    temporaryFiles.push(instrumentedPath);
+    return import(`${pathToFileURL(instrumentedPath).href}?a5=${Date.now()}-${Math.random()}`);
+}
+
+function setClock(fn) {
+    const oldNow = Date.now;
+    const oldRandom = Math.random;
+    Date.now = () => 1700000000123;
+    Math.random = () => 0.125;
+    try {
+        return fn();
+    } finally {
+        Date.now = oldNow;
+        Math.random = oldRandom;
+    }
+}
+
+function recordingObservable(value) {
+    return {
+        subscribe(next, error, complete) {
+            const observer = typeof next === 'object' && next !== null
+                ? next
+                : { next, error, complete };
+            observer.next?.(value);
+            observer.complete?.();
+            return { unsubscribe() {} };
+        },
+    };
+}
+
+function makeFakeGraph(calls) {
+    const model = (name) => ({
+        _path: [name, 'workbook-a', 'view-a'],
+        set(...values) {
+            calls.push({ method: 'set', model: name, values: sorted(values) });
+            return recordingObservable({ json: { toJSON: () => ({}) } });
+        },
+        call(...args) {
+            calls.push({ method: 'call', model: name, args: sorted(args) });
+            return recordingObservable({ json: { toJSON: () => ({}) } });
+        },
+        get(...args) {
+            calls.push({ method: 'get', model: name, args: sorted(args) });
+            return recordingObservable({ json: { toJSON: () => ({}) } });
+        },
+    });
+    return {
+        models: { view: model('view'), workbook: model('workbook') },
+        updateStateWithResult: (result) => ({ result }),
+    };
+}
+
+function quietConsole(fn) {
+    const warnings = [];
+    const errors = [];
+    const original = { debug: console.debug, warn: console.warn, error: console.error };
+    console.debug = () => {};
+    console.warn = (...args) => warnings.push(args.map(sorted));
+    console.error = (...args) => errors.push(args.map(sorted));
+    try {
+        return { result: fn(), warnings, errors };
+    } finally {
+        Object.assign(console, original);
+    }
+}
+
+function errorValue(error) {
+    if (!error) return null;
+    const message = error.message.replace(/^(Property "[^"]+" is not a valid setting), available are:.*$/, '$1');
+    return { name: error.name, message };
+}
+
+function runApiCase(api, name, args) {
+    const calls = [];
+    let thrown = null;
+    let observableError = null;
+    const observed = quietConsole(() => setClock(() => {
+        try {
+            const operation = api[name](...args);
+            api.of(makeFakeGraph(calls)).pipe(operation).subscribe({ error: (e) => { observableError = e; } });
+        } catch (e) {
+            thrown = e;
+        }
+    }));
+    return sorted({
+        calls,
+        thrown: errorValue(thrown),
+        observableError: errorValue(observableError),
+        warnings: observed.warnings,
+        errors: observed.errors,
+    });
+}
+
+const apiCases = {
+    encodeColor: [['point', 'kind', 'categorical', ['red', 'blue']], ['edge', 'kind', 'continuous', { red: '#f00' }]],
+    resetColor: [[], ['point'], ['edge']],
+    encodePointColor: [['kind'], [['kind', 'categorical', ['red', 'blue']]], [['kind', 'continuous', { red: '#f00' }]]],
+    resetPointColor: [[]],
+    encodeEdgeColor: [['kind'], [['kind', 'categorical', ['red', 'blue']]], [['kind', 'continuous', { red: '#f00' }]]],
+    resetEdgeColor: [[]],
+    encodeAxis: [[{ x: 'degree', y: 'pagerank', z: 'betweenness' }]],
+    encodeIcons: [['point', 'kind', { categorical: { fixed: { a: 'circle' } } }], ['edge', 'kind', { categorical: { fixed: { a: 'arrow' } } }]],
+    resetIcons: [[], ['point'], ['edge']],
+    encodePointIcons: [['kind'], [['kind', { categorical: { fixed: { a: 'circle' } } }]], [['kind', 'categorical', { fixed: { a: 'circle' } }]]],
+    resetPointIcons: [[]],
+    encodeEdgeIcons: [['kind'], [['kind', { categorical: { fixed: { a: 'arrow' } } }]], [['kind', 'categorical', { fixed: { a: 'arrow' } }]]],
+    resetEdgeIcons: [[]],
+    encodeSize: [['point', 'degree', { categorical: { fixed: { 1: 2 } } }], ['edge', 'weight', { continuous: { min: 1, max: 4 } }]],
+    resetSize: [[], ['point'], ['edge']],
+    encodePointSize: [['degree'], [['degree', { min: 1, max: 8 }]]],
+    resetPointSize: [[]],
+    togglePanel: ['filters', 'exclusions', 'scene', 'labels', 'layout'].flatMap((panel) => [[[panel, true]], [[panel, false]]]),
+    toggleClustering: [[true], [false]],
+    encodeDefaultIcons: [['point', 'kind', { categorical: { fixed: { a: 'circle' } } }], ['edge', 'kind', { categorical: { fixed: { a: 'arrow' } } }]],
+    encodeDefaultPointIcons: [['kind'], [['kind', { categorical: { fixed: { a: 'circle' } } }]]],
+    encodeDefaultEdgeIcons: [['kind'], [['kind', { categorical: { fixed: { a: 'arrow' } } }]]],
+    encodeDefaultSize: [['point', 'degree', { min: 1, max: 8 }], ['edge', 'weight', { min: 1, max: 8 }]],
+    encodeDefaultPointSize: [['degree'], [['degree', { min: 1, max: 8 }]]],
+    encodeDefaultEdgeSize: [['weight'], [['weight', { min: 1, max: 8 }]]],
+    encodeDefaultColor: [['point', 'kind', 'categorical', ['red', 'blue']], ['edge', 'kind', 'continuous', { red: '#f00' }]],
+    encodeDefaultPointColor: [['kind'], [['kind', 'categorical', ['red', 'blue']]], [['kind', 'continuous', { red: '#f00' }]]],
+    encodeDefaultEdgeColor: [['kind'], [['kind', 'categorical', ['red', 'blue']]], [['kind', 'continuous', { red: '#f00' }]]],
+    toggleInspector: [[true], [false]],
+    toggleTimebars: [[true], [false]],
+    toggleHistograms: [[true], [false]],
+    toggleToolbar: [[true], [false]],
+    resetFilters: [[]],
+    resetExclusions: [[]],
+    updateSetting: [['background', '#112233'], ['pointSize', 3], ['neighborhoodHighlight', 'incoming'], ['neighborhoodHighlightHops', 2], ['neighbhorhoodHighlight', 'both'], ['neighbhorhoodHighlightHops', 4]],
+    updateZoom: [[1.75]],
+};
+
+function compare(id, before, after, differences) {
+    if (same(before, after)) return;
+    const expectedFix = expectedFixes[id] || null;
+    differences.push({ id, expectedFix, before: sorted(before), after: sorted(after) });
+}
+
+function propValue(binding) {
+    const { name, jsCommand } = binding;
+    if (jsCommand === 'togglePanel') return ['filters', true];
+    if (jsCommand === 'tickClustering') return 25;
+    if (jsCommand === 'addFilters') return ['point:degree > 0'];
+    if (jsCommand === 'addFilter') return 'point:degree > 0';
+    if (jsCommand === 'addExclusions') return ['point:degree = 0'];
+    if (jsCommand === 'addExclusion') return 'point:degree = 0';
+    if (jsCommand === 'toggleInspector' || jsCommand === 'toggleTimebars' || jsCommand === 'toggleHistograms') return true;
+    if (name === 'encodeAxis') return { x: 'degree', y: 'pagerank' };
+    if (name === 'encodePointSize') return ['degree', { min: 1, max: 8 }];
+    if (name === 'encodePointColor' || name === 'encodeEdgeColor') return ['kind', 'categorical', ['red', 'blue']];
+    if (name === 'encodePointIcons') return ['kind', { categorical: { fixed: { a: 'circle' } } }];
+    if (name === 'encodeEdgeIcons') return ['kind', { categorical: { fixed: { a: 'arrow' } } }];
+    if (name === 'filters') return ['point:degree > 0'];
+    if (name === 'exclusions') return ['point:degree = 0'];
+    if (name === 'filter') return 'point:degree > 0';
+    if (name === 'exclusion') return 'point:degree = 0';
+    if (name === 'neighborhoodHighlight') return 'incoming';
+    if (name === 'backgroundColor' || name === 'labelColor' || name === 'labelBackground') return '#123456';
+    if (/^(show|prune|linLog|locked|strong|dissuade)/.test(name)) return true;
+    if (name === 'setTogglePanel') return ['filters', true];
+    if (name.endsWith('Opacity')) return 0.65;
+    if (name === 'neighborhoodHighlightHops' || name === 'pointsOfInterestMax') return 3;
+    return 4;
+}
+
+function changedValue(value) {
+    if (typeof value === 'boolean') return !value;
+    if (typeof value === 'number') return value + 1;
+    if (typeof value === 'string') return `${value}-changed`;
+    if (Array.isArray(value)) return [...value, 'changed'];
+    return { ...value, changed: true };
+}
+
+function runProps(react, props, prevState) {
+    const calls = [];
+    let thrown = null;
+    let observableError = null;
+    let commandKeys = [];
+    const observed = quietConsole(() => setClock(() => {
+        try {
+            const commands = react.propsToCommands({
+                g: makeFakeGraph(calls),
+                props,
+                prevState,
+                axesMap: new Map(),
+                tolerateLoadErrors: false,
+            });
+            commandKeys = Object.keys(commands).sort();
+            // tickClustering intentionally delays its second Falcor write. Its public
+            // operator is covered by the client API fixture; here compare the React
+            // prop-to-command mapping without introducing wall-clock scheduling.
+            for (const key of commandKeys) {
+                if (key !== 'ticks') commands[key].subscribe({ error: (e) => { observableError = e; } });
+            }
+        } catch (e) {
+            thrown = e;
+        }
+    }));
+    return sorted({ commandKeys, calls, thrown: errorValue(thrown), observableError: errorValue(observableError), warnings: observed.warnings, errors: observed.errors });
+}
+
+function legacyGraphURL(props) {
+    const playNormalized = typeof props.play === 'boolean' ? props.play : (props.play | 0) * 1000;
+    let optionalParams = '';
+    if (props.type) optionalParams += `&type=${props.type}`;
+    if (props.controls) optionalParams += `&controls=${props.controls}`;
+    if (props.session) optionalParams += `&session=${props.session}`;
+    if (props.workbook) optionalParams += `&workbook=${props.workbook}`;
+    const extraParams = Object.entries(props.queryParamExtra || {}).map(([key, value]) => `&${key}=${value}`).join('');
+    // This is the old URL builder in the npm 5.1.8 React bundle (dist/index.esm.js, line 11801).
+    return `${props.graphistryHost || ''}/graph/graph.html?play=${playNormalized}&info=${props.showInfo}&menu=${props.showMenu}&splashAfter=${props.showSplashScreen}&dataset=${encodeURIComponent(props.dataset)}${optionalParams}${extraParams}`;
+}
+
+async function main() {
+    const legacyApiPath = resolve(process.env.A5_LEGACY_API);
+    const candidateApiPath = resolve(process.env.A5_CANDIDATE_API);
+    const legacyReactPath = resolve(process.env.A5_LEGACY_REACT);
+    const candidateReactPath = resolve(process.env.A5_CANDIDATE_REACT);
+    const [legacyApi, candidateApi] = await Promise.all([
+        importAsMjs(legacyApiPath, 'a5'),
+        importAsMjs(candidateApiPath, 'a5'),
+    ]);
+    const [legacyReact, candidateReact] = await Promise.all([
+        instrumentReact(legacyReactPath, false),
+        instrumentReact(candidateReactPath, true),
+    ]);
+    const differences = [];
+
+    const operationNames = (api) => Object.keys(api)
+        .filter((name) => /^(encode|reset|toggle)/.test(name) || name === 'updateSetting' || name === 'updateZoom')
+        .sort();
+    const legacyOperations = operationNames(legacyApi);
+    const candidateOperations = operationNames(candidateApi);
+    compare('api.operation-inventory', legacyOperations, candidateOperations, differences);
+    assert.deepEqual(Object.keys(apiCases).sort(), candidateOperations, 'Every encode/reset/toggle/updateSetting/updateZoom export must have an explicit fixture.');
+    assert.deepEqual(Object.keys(apiCases).sort(), legacyOperations, 'The npm 5.1.8 API inventory must have an explicit fixture.');
+    for (const name of candidateOperations) {
+        for (let i = 0; i < apiCases[name].length; i++) {
+            const id = `api.${name}.${i + 1}`;
+            compare(id, runApiCase(legacyApi, name, apiCases[name][i]), runApiCase(candidateApi, name, apiCases[name][i]), differences);
+        }
+    }
+
+    const signature = (react) => react.bindings.map(({ name, nameDefault, jsName, jsCommand }) => ({ name, nameDefault, jsName, jsCommand }));
+    compare('react.binding-inventory', signature(legacyReact), signature(candidateReact), differences);
+    assert.deepEqual(signature(legacyReact).map((x) => x.name).sort(), signature(candidateReact).map((x) => x.name).sort(), 'Every 5.1.8 binding must still exist.');
+    for (const binding of candidateReact.bindings) {
+        const value = propValue(binding);
+        const first = {
+            mount: runProps(legacyReact, { [binding.name]: value }, {}),
+            update: runProps(legacyReact, { [binding.name]: changedValue(value) }, { [binding.name]: value }),
+        };
+        const second = {
+            mount: runProps(candidateReact, { [binding.name]: value }, {}),
+            update: runProps(candidateReact, { [binding.name]: changedValue(value) }, { [binding.name]: value }),
+        };
+        compare(`react.binding.${binding.name}`, first, second, differences);
+    }
+
+    const panelNames = ['filters', 'exclusions', 'scene', 'labels', 'layout'];
+    const panelTransitions = [];
+    for (const previous of [undefined, ...panelNames]) {
+        for (const next of [undefined, false, ...panelNames, 'unknown']) {
+            panelTransitions.push([previous, next]);
+        }
+    }
+    for (const [previous, next] of panelTransitions) {
+        const before = runProps(legacyReact, { togglePanel: next }, { togglePanel: previous });
+        const after = runProps(candidateReact, { togglePanel: next }, { togglePanel: previous });
+        compare(`react.togglePanel.${String(previous)}-to-${String(next)}`, before, after, differences);
+    }
+
+    const urlCases = {
+        plain: {
+            graphistryHost: 'https://hub.graphistry.com', play: 3, showInfo: true, showMenu: false,
+            showSplashScreen: true, dataset: 'Miserables', type: 'vgraph', controls: 'abc',
+            session: 's1', workbook: 'w1', queryParamExtra: { bg: 'white', maxZoom: 10 },
+        },
+        omitted: {
+            graphistryHost: 'https://hub.graphistry.com', play: false, showInfo: false, showMenu: true,
+            showSplashScreen: false, dataset: 'Twitter',
+        },
+        special: {
+            graphistryHost: 'https://hub.graphistry.com', play: 1, showInfo: true, showMenu: true,
+            showSplashScreen: false, dataset: 'Miserables & friends', type: 'vgraph&play=0',
+            controls: 'a#b', session: 's&x=1', workbook: 'w 1', queryParamExtra: { 'x y': 'a&b', quote: '"' },
+        },
+        unusualPlay: {
+            graphistryHost: '', play: undefined, showInfo: undefined, showMenu: true,
+            showSplashScreen: undefined, dataset: 'a/b', type: '', controls: '', session: '', workbook: '',
+        },
+    };
+    for (const [name, props] of Object.entries(urlCases)) {
+        const oldUrl = legacyGraphURL(props);
+        const newUrl = candidateReact.graphURL(props);
+        compare(`react.graphURL.${name}`, oldUrl, newUrl, differences);
+        if (name !== 'special') assert.equal(oldUrl, newUrl, `Plain URL changed for ${name}.`);
+    }
+
+    const unapproved = differences.filter((difference) => !difference.expectedFix);
+    const missingExpected = Object.keys(expectedFixes).filter((id) => !differences.some((d) => d.id === id));
+    const report = {
+        mode: discover ? 'discover' : 'strict',
+        source: {
+            legacyClientApi: legacyApiPath,
+            candidateClientApi: candidateApiPath,
+            legacyReact: legacyReactPath,
+            candidateReact: candidateReactPath,
+        },
+        coverage: {
+            clientApiOperations: candidateOperations,
+            reactBindings: candidateReact.bindings.map((b) => b.name),
+        panelTransitions: panelTransitions.map(([a, b]) => `${String(a)}->${String(b)}`),
+            graphURLCases: Object.keys(urlCases),
+        },
+        differences,
+        unapproved,
+        missingExpected,
+    };
+    console.log(JSON.stringify(report, null, 2));
+    if (!discover) {
+        assert.equal(unapproved.length, 0, `Unmapped 5.1.8→candidate differences: ${unapproved.map((d) => d.id).join(', ')}`);
+        assert.equal(missingExpected.length, 0, `Expected #208 differences not observed: ${missingExpected.join(', ')}`);
+    }
+}
+
+try {
+    await main();
+} finally {
+    for (const file of temporaryFiles) {
+        try { unlinkSync(file); } catch {}
+    }
+    for (const link of createdLinks) {
+        try { unlinkSync(link); } catch {}
+    }
+}

@@ -21,3 +21,13 @@ consumers, then checks runtime imports, TypeScript declarations, `module`, and `
 ```sh
 npm run test:packed
 ```
+
+## Offline 5.1.8 differential
+
+`npm run test:differential` compares extracted npm 5.1.8 bundles with candidate build outputs. It
+requires `A5_LEGACY_API`, `A5_CANDIDATE_API`, `A5_LEGACY_REACT`, `A5_CANDIDATE_REACT`, and
+`A5_REACT_NODE_MODULES` paths. CI and `tools/rc-test.sh` supply these paths from unpacked tarballs
+and built artifacts. The runner checks every client-api `encode*`/`reset*`/`toggle*`,
+`updateSetting`, and `updateZoom` export, every React binding and panel transition, and a graphURL
+matrix. It fails on unapproved differences; expected behavior changes are pinned to #208 fixes in
+the report.
