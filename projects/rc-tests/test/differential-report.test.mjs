@@ -1,12 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateDifferentialReport } from '../differential-report.mjs';
+import { classifyExpectedLiveStatusDifference, validateDifferentialReport } from '../differential-report.mjs';
 
 const versions = { baselineVersion: '5.1.8', candidateVersion: '5.1.9' };
 const valid = { ...versions, mode: 'strict', unapproved: [], missingExpected: [] };
 
 test('accepts a matching strict report with explicit empty result arrays', () => {
     assert.equal(validateDifferentialReport(valid, versions), valid);
+});
+
+test('allows only the exact candidate-only packed consumer PASS / baseline SKIP pair', () => {
+    const fixes = new Map();
+    assert.match(classifyExpectedLiveStatusDifference('G1', 'PASS (packed consumer job)', 'SKIP', fixes), /Candidate-only packed consumer verification/);
+    assert.equal(classifyExpectedLiveStatusDifference('G1', 'PASS', 'SKIP', fixes), null);
+    assert.equal(classifyExpectedLiveStatusDifference('G1', 'PASS (packed consumer job)', 'EXPECTED FAILURE', fixes), null);
+    assert.equal(classifyExpectedLiveStatusDifference('B1', 'PASS', 'EXPECTED FAILURE', fixes), null);
+    fixes.set('B1', 'expected B1 fix');
+    assert.equal(classifyExpectedLiveStatusDifference('B1', 'PASS', 'EXPECTED FAILURE', fixes), 'expected B1 fix');
 });
 
 for (const [name, report] of [

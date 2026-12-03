@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright';
-import { validateDifferentialReport } from './differential-report.mjs';
+import { classifyExpectedLiveStatusDifference, validateDifferentialReport } from './differential-report.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../..');
@@ -528,9 +528,7 @@ async function runVariant(variant) {
         };
     });
     for (const difference of statusDiffs) {
-        difference.expectedFix = difference.candidate === 'PASS' && difference.legacy === 'EXPECTED FAILURE'
-            ? expectedStatusDiffs.get(difference.id) || null
-            : null;
+        difference.expectedFix = classifyExpectedLiveStatusDifference(difference.id, difference.candidate, difference.legacy, expectedStatusDiffs);
     }
     const unapprovedLiveDiffs = statusDiffs.filter((item) => !item.expectedFix).concat(trafficDiffs.filter((item) => !item.expectedFix));
     const liveDiff = {

@@ -185,4 +185,4 @@ expectMutationToFail('F5 cross-origin init/message acceptance', () => {
     assert.equal(faultySourceOnly({ source: 1, origin: 'https://attacker.test', data: { agent: 'graphistryjs' } }, 1), false,
         'a same-WindowProxy message from an attacker origin must be rejected');
 });
-console.log(`# fast-check pass: runs=${runs} seed=${seed}; generated command max=40; seeded fault injections=2`);
+console.log(`# fast-check pass: runs=${runs} seed=${seed}; generated command max=40; seeded fault injections=3`);
