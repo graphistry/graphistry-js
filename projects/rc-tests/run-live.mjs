@@ -317,7 +317,8 @@ async function runVariant(variant) {
         } catch {}
         await writeFile(join(evidence, `${variant}-${browserName}-failure-console.json`), `${JSON.stringify([...consoleMessages, { type: 'runner-error', text: error.message }], null, 2)}\n`);
         const webkitTlsUnavailable = browserName === 'webkit' && consoleMessages.some((entry) => entry.text.includes('Unacceptable TLS certificate'));
-        if (webkitTlsUnavailable) {
+        const allowDgxWebkitTlsSkip = process.env.A5_ALLOW_WEBKIT_TLS_SKIP === 'dgx-spark';
+        if (webkitTlsUnavailable && allowDgxWebkitTlsSkip) {
             const reason = 'WebKit rejected the public Hub TLS certificate in this DGX browser runtime; live rows are skipped without disabling TLS validation.';
             for (const id of ['A1', 'A2', 'A3', 'A4', 'A5', 'B1', 'B2', 'B3', 'B4', 'B5', 'C1', 'C2', 'C3', 'C4', 'C5.allow-same-origin', 'C5.opaque', 'C6', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'H10']) skip(`${variant}.${id}`, reason);
             return { variant, screenshotSha256: null, trafficSummary: {}, consoleMessages, webkitTlsUnavailable: true };
