@@ -8,7 +8,10 @@ export function graphURL({
     graphistryHost, play, showInfo, showMenu, showSplashScreen, dataset,
     type, controls, session, workbook, queryParamExtra
 }) {
-    const playNormalized = typeof play === 'boolean' ? play : (play | 0) * 1000;
+    const playNumber = Number(play);
+    const playNormalized = typeof play === 'boolean'
+        ? play
+        : Number.isFinite(playNumber) ? Math.round(playNumber * 1000) : 0;
     const params = [
         ['play', playNormalized],
         ['info', showInfo],
