@@ -8,7 +8,7 @@ import * as gAPI from '@graphistry/client-api';
 import { ajax, catchError, first, forkJoin, map, of, switchMap, tap } from '@graphistry/client-api';  // avoid explicit rxjs dep
 import { bg } from './bg';
 import { bindings, panelNames, calls } from './bindings.js';
-import { graphURL, panelToggle, createGraphName } from './embed.js';
+import { graphURL, panelToggle, createGraphName, cancelReplacedClientSubscriptions } from './embed.js';
 import { Client as ClientBase, ClientPKey as ClientPKeyBase, selectionUpdates, subscribeLabels, playUpdates } from '@graphistry/client-api';
 
 export const Client = ClientBase;
@@ -314,16 +314,13 @@ function handleUpdates({ g, gRef, isFirstRun, axesMap, props, inFlight }) {
     // Prop updates in flight run to completion across ordinary prop renders: a quick second prop
     // change must not drop the first. They are cancelled only on client detach or unmount.
     useEffect(() => () => {
-        inFlight.current.forEach((sub) => sub.unsubscribe());
-        inFlight.current.clear();
+        cancelReplacedClientSubscriptions(inFlight.current, null);
     }, []);
 
-    // A detached iframe disposes its client transport. Cancel prop commands started for that
-    // client before its emitter is torn down, including commands that are still awaiting replies.
+    // Cancel commands owned by a client as soon as a new client state replaces it, before the old
+    // emitter is torn down. Passing null also cancels every command on iframe detach.
     useEffect(() => {
-        if (g) return;
-        inFlight.current.forEach((sub) => sub.unsubscribe());
-        inFlight.current.clear();
+        cancelReplacedClientSubscriptions(inFlight.current, g);
     }, [g]);
 
     useEffect(() => {
@@ -346,7 +343,7 @@ function handleUpdates({ g, gRef, isFirstRun, axesMap, props, inFlight }) {
                     error(e) { console.error('iframe prop change error', e, commands); },
                     complete() { console.debug('iframe prop change done', commands); }
                 });
-            inFlight.current.add(sub);
+            inFlight.current.set(sub, g);
             sub.add(() => inFlight.current.delete(sub));
         } else {
             console.debug('no changes to settings', prevState, currState, commands);
@@ -450,8 +447,7 @@ function generateIframeRef({
                 console.debug('iframe unmounted!', iframe);
                 gRef.current = null;
                 setG(null);
-                inFlight.current.forEach((activeSub) => activeSub.unsubscribe());
-                inFlight.current.clear();
+                cancelReplacedClientSubscriptions(inFlight.current, null);
                 sub.unsubscribe();
                 if (subRef.current === sub) {
                     subRef.current = null;
@@ -467,8 +463,7 @@ function generateIframeRef({
             console.debug('no iframe', typeof (iframe), { iframe, url });
             gRef.current = null;
             setG(null);
-            inFlight.current.forEach((activeSub) => activeSub.unsubscribe());
-            inFlight.current.clear();
+            cancelReplacedClientSubscriptions(inFlight.current, null);
             if (subRef.current) {
                 subRef.current.unsubscribe();
                 subRef.current = null;
@@ -518,7 +513,7 @@ const Graphistry = forwardRef((rawProps, ref) => {
     const prevSub = usePrevious(gSub);
 
     const [axesMap] = useState(new WeakMap());
-    const inFlight = useRef(new Set());
+    const inFlight = useRef(new Map());
 
     const [isFirstRun, setFirstRun] = useState(true);
     handleUpdates({ g, gRef, isFirstRun, axesMap, props, inFlight });

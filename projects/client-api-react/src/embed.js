@@ -54,3 +54,13 @@ export function panelToggle(prevTogglePanel, togglePanel, panelNames) {
 export function createGraphName() {
     return uuidv4();
 }
+
+
+/** Cancel pending prop commands that belong to a replaced client. */
+export function cancelReplacedClientSubscriptions(inFlight, currentClient) {
+    for (const [subscription, owner] of inFlight) {
+        if (owner !== currentClient) {
+            subscription.unsubscribe();
+        }
+    }
+}

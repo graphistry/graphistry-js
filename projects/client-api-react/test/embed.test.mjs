@@ -1,7 +1,7 @@
 // Unit tests for the <Graphistry> embed URL and panel toggle helpers. Run with `npm run test:unit`
 // (bundles with esbuild, then runs in plain Node with assert; no test framework).
 import assert from 'assert';
-import { graphURL, panelToggle, createGraphName } from '../src/embed.js';
+import { graphURL, panelToggle, createGraphName, cancelReplacedClientSubscriptions } from '../src/embed.js';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -34,6 +34,24 @@ test('unset optional values are left out', () => {
     for (const key of ['type', 'controls', 'session', 'workbook']) {
         assert.strictEqual(url.searchParams.has(key), false, key);
     }
+});
+
+test('cancelReplacedClientSubscriptions releases work owned by a replaced client', () => {
+    const oldClient = {};
+    const newClient = {};
+    const inFlight = new Map();
+    let oldUnsubscribed = 0;
+    let newUnsubscribed = 0;
+    const oldSubscription = { unsubscribe() { oldUnsubscribed++; inFlight.delete(oldSubscription); } };
+    const newSubscription = { unsubscribe() { newUnsubscribed++; inFlight.delete(newSubscription); } };
+    inFlight.set(oldSubscription, oldClient);
+    inFlight.set(newSubscription, newClient);
+
+    cancelReplacedClientSubscriptions(inFlight, newClient);
+
+    assert.equal(oldUnsubscribed, 1);
+    assert.equal(newUnsubscribed, 0);
+    assert.deepEqual([...inFlight.keys()], [newSubscription]);
 });
 
 test('graph names are unique UUID v4 IDs', () => {
