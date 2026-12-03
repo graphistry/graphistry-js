@@ -9,12 +9,14 @@ export function isAllowedFrameEvent(event, frameWindow, expectedOrigin) {
 // Partial init envelopes may omit current-view identity. Missing data is unknown; known view ids
 // distinguish otherwise identical workbook states.
 export function areSameInit(a, b) {
+    const samePage = a.frameGeneration != null && b.frameGeneration != null
+        ? a.frameGeneration === b.frameGeneration
+        : a.cacheSignature === b.cacheSignature;
     return a.target === b.target
         && a.targetOrigin === b.targetOrigin
         && a.expectedOrigin === b.expectedOrigin
         && a.subscriptionAPIVersion === b.subscriptionAPIVersion
-        && a.frameGeneration === b.frameGeneration
-        && a.cacheSignature === b.cacheSignature
+        && samePage
         && a.workbooks === b.workbooks
         && (a.view == null || b.view == null || a.view === b.view);
 }
