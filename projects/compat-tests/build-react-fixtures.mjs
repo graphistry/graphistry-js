@@ -62,10 +62,10 @@ for (const fixture of fixtures) {
     const testSource = await readFile(resolve(source, 'test.cjs'), 'utf8');
     // The source fixture's relative path points into the monorepo. In the fresh
     // tarball app, read the installed consumer package's manifest instead.
-    await writeFile(resolve(cwd, 'test.cjs'), testSource.replace(
-        "require('../../../client-api-react/package.json')",
-        "require('@graphistry/client-api-react/package.json')"
-    ));
+    await writeFile(resolve(cwd, 'test.cjs'), testSource
+        .replace("require('../../../client-api-react/package.json')", "require('@graphistry/client-api-react/package.json')")
+        .replace("require('../../defaults-only.cjs')", "require('./defaults-only.cjs')"));
+    await copyFile(resolve(here, 'defaults-only.cjs'), resolve(cwd, 'defaults-only.cjs'));
     await writeFile(resolve(cwd, 'Graphistry.cjs'), "module.exports = require('@graphistry/client-api-react');\n");
     run('npm', ['install', '--no-audit', '--no-fund', '--legacy-peer-deps'], cwd);
     verifySingleReact(cwd);
