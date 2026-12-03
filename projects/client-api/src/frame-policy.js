@@ -18,9 +18,7 @@ export function areSameInit(a, b) {
         && (a.view == null || b.view == null || a.view === b.view);
 }
 
-// Keep the comparison baseline current when the page first sends a partial init without a view.
-// RxJS distinctUntilChanged retains its previous value when the comparator says "same", so a
-// later full init would otherwise leave an undefined view latched forever.
+// Advance the baseline when a partial init omits a view and a later init supplies it.
 export function advanceInitState(previous, next) {
     if (!previous || !areSameInit(previous, next)) return { state: next, emit: true };
     if (previous.view == null && next.view != null) {
