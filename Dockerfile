@@ -1,4 +1,5 @@
-FROM node:16.13.0-slim as base
+ARG NODE_IMAGE=node:22-bookworm-slim
+FROM ${NODE_IMAGE} as base
 WORKDIR /opt/graphistry-js
 
 RUN --mount=target=/var/lib/apt/lists,type=cache,sharing=locked \
