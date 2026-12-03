@@ -5,11 +5,13 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 ## Unreleased
 
-Combined changes from PRs #208, #210, and #211.
+Combined changes from PRs #208, #210, #211, and #212.
 
 ### Changed
 
-* The React package metadata now declares the repository's Apache-2.0 license, and every public package tarball includes the license text.
+* `client-api-react` now resolves documented component defaults with the React 19 JSX runtime; fixes #198 while preserving support for React 16.8/16.14, 17, 18 and 19.
+* `client-api-react` license metadata changed from ISC to Apache-2.0; all public package tarballs include the Apache-2.0 license text.
+* Removed the unused `crypto-browserify` dependency and updated the wrapper UUID dependency to 11.1.1; packed Vite consumer gzip impact is +45 bytes. The datasource still brings UUID 9 and its moderate advisory. A prepared `graphistry/falcor#20` maintenance release would update `@graphistry/falcor-socket-datasource` to 2.11.4; publication remains a user decision.
 
 ## 5.1.7 - 2026-11-28
 
@@ -59,6 +61,8 @@ Combined changes from PRs #208, #210, and #211.
 
 ### Infra
 
+* Release automation builds the candidate once, tests and publishes the same tarballs, and runs a post-publish smoke behind the protected `npm-release` environment.
+* CI includes the packed React 16.14/17/18 StrictMode/19 matrix and requires maintainer approval for fork workflows; fork jobs use read-only permissions and no secrets.
 * **client-api-react**: `build:full:min:js` builds the minified full bundles (`dist/index.full.*.min.js`); it rebuilt the non-minified ones.
 * **client-api**: `jsnext:main` points to a file the build produces (`dist/index.full.esm.min.js`).
 * Public package tarballs include the repository `LICENSE` file, matching the published 5.1.8 package contents.
