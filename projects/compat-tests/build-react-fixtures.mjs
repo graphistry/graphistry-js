@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, symlinkSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, symlinkSync, unlinkSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -8,6 +8,12 @@ for (const name of ['react17', 'react18-strict', 'react19']) {
     const cwd = resolve(here, 'fixtures', name);
     const clientApiLink = resolve(cwd, 'node_modules/@graphistry/client-api');
     if (!existsSync(clientApiLink)) {
+        // Remove a stale symlink left by a prior checkout/mount before linking.
+        try {
+            if (lstatSync(clientApiLink).isSymbolicLink()) unlinkSync(clientApiLink);
+        } catch (error) {
+            if (error.code !== 'ENOENT') throw error;
+        }
         mkdirSync(dirname(clientApiLink), { recursive: true });
         symlinkSync(resolve(here, '../client-api'), clientApiLink, 'dir');
     }
