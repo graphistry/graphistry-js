@@ -80,7 +80,7 @@ function App() {
   window.__setSecondary = setShowSecondary;
   const primary = React.createElement(Graphistry, { graphistryHost: 'https://hub.graphistry.com', dataset, backgroundColor, togglePanel, workbook, session, controls, play, onClientAPIConnected: onConnected, onSelectionUpdate: (error, value) => window.__selectionEvents.push({ error: String(error || ''), value: !!value }) });
   const secondary = React.createElement(Graphistry, { graphistryHost: 'https://hub.graphistry.com', dataset: 'Twitter', backgroundColor: '#eeeeee', play: false, onClientAPIConnected: onConnected });
-  const defaultsOnly = version.react.startsWith('19.')
+  const defaultsOnly = ${version.react.startsWith('19.') ? 'true' : 'false'}
     ? React.createElement(Graphistry, { dataset: 'Miserables' })
     : null;
   return React.createElement(React.Fragment, null,
