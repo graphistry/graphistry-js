@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict';
 
-export function classifyExpectedLiveStatusDifference(id, candidate, baseline, expectedFixes) {
-    if (candidate === 'PASS' && baseline === 'EXPECTED FAILURE') return expectedFixes.get(id) || null;
-    if (id === 'G1' && candidate === 'PASS (packed consumer job)' && baseline === 'SKIP') {
-        return 'Candidate-only packed consumer verification; the published baseline is intentionally not rerun through that matrix.';
+export function classifyLiveStatusPair(id, candidate, baseline, expectedFixes, expectedCandidateRows = new Set(['A2', 'B1'])) {
+    if (candidate === 'FAIL') return { classification: 'regression', expectedFix: null };
+    if (candidate === 'SKIP') return { classification: 'candidate-skip', expectedFix: null, fails: expectedCandidateRows.has(id) };
+    if (baseline === 'PASS' && !candidate.startsWith('PASS')) return { classification: 'regression', expectedFix: null };
+    if (candidate.startsWith('PASS') && baseline === 'EXPECTED FAILURE') {
+        const expectedFix = expectedFixes.get(id) || null;
+        return { classification: expectedFix ? 'intended' : 'regression', expectedFix };
     }
-    return null;
+    if (candidate.startsWith('PASS') && (baseline === 'SKIP' || baseline === 'NOT RUN')) {
+        return { classification: 'inconclusive-baseline', expectedFix: null };
+    }
+    return { classification: candidate === baseline ? 'same' : 'inconclusive', expectedFix: null };
 }
 
 export function validateDifferentialReport(report, { baselineVersion, candidateVersion }) {

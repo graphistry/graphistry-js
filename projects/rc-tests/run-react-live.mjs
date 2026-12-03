@@ -391,6 +391,10 @@ for (const entry of rows) {
     if (entry.variant === 'legacy' && entry.status === 'FAIL' && ['E2', 'E3', 'E5', 'E6', 'E8'].includes(entry.id)) {
         entry.status = 'EXPECTED FAILURE';
     }
+    if (entry.variant === 'candidate' && entry.status === 'SKIP' && /^E(?:[1-9]|10)$/.test(entry.id)) {
+        entry.status = 'FAIL';
+        entry.detail = `Candidate ${entry.id} is required in the React live matrix but was skipped. ${entry.detail}`;
+    }
 }
 
 const matrix = ['| Row | Version | Candidate | Published baseline |', '|---|---|---|---|'];

@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright';
-import { classifyExpectedLiveStatusDifference, validateDifferentialReport } from './differential-report.mjs';
+import { classifyLiveStatusPair, validateDifferentialReport } from './differential-report.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../..');
@@ -160,8 +160,9 @@ async function runVariant(variant) {
             try { return await command(name, args, index); }
             catch (error) { return { ok: false, thrown: true, reason: error.message }; }
         };
+        const seedSettingValues = ['#111111', '#222222', '#333333', '#444444'];
         const settingValues = ['#a50000', '#00a500', '#0000a5', '#a5a500'];
-        const readSettings = () => page.evaluate(() => Promise.all(window.__graphs.map((states, index) => new Promise((resolve) => {
+        const readSettingsOnce = () => page.evaluate(() => Promise.all(window.__graphs.map((states, index) => new Promise((resolve) => {
             let settled = false;
             let subscription;
             let timer;
@@ -183,7 +184,19 @@ async function runVariant(variant) {
                 finish({ error: String(error?.message || error) });
             }
         }))));
+        const readSettings = async () => {
+            let readbacks = [];
+            for (let attemptIndex = 0; attemptIndex < 2; attemptIndex++) {
+                readbacks = await readSettingsOnce();
+                if (readbacks.length === 4 && readbacks.every((readback) => !readback.error)) break;
+            }
+            return readbacks;
+        };
+        const seedSettings = await Promise.all(seedSettingValues.map((value, index) => attempt('updateSetting', ['background', value], index)));
         const beforeSettings = await readSettings();
+        const seededSettingsSucceeded = seedSettings.every((result, index) => result.ok && result.index === index)
+            && beforeSettings.length === 4
+            && beforeSettings.every((readback, index) => !readback.error && normalizeColor(readback.value) === normalizeColor(seedSettingValues[index]));
         const settings = [];
         const settingReadbacks = [];
         const expectedPerStep = [];
@@ -196,10 +209,11 @@ async function runVariant(variant) {
             settingReadbacks.push(await readSettings());
         }
         const onlyTargetChanged = settingReadbacks.every((readbacks, stepIndex) => readbacks.length === 4 && readbacks.every((readback, index) => !readback.error && normalizeColor(readback.value) === expectedPerStep[stepIndex][index]));
-        const allSettingsSucceeded = settings.every((result, index) => result.ok && result.index === index)
+        const allSettingsSucceeded = seededSettingsSucceeded
+            && settings.every((result, index) => result.ok && result.index === index)
             && settingReadbacks.every((readbacks, changedIndex) => normalizeColor(readbacks[changedIndex]?.value) === normalizeColor(settingValues[changedIndex]))
             && onlyTargetChanged;
-        row(`${variant}.A2`, allSettingsSucceeded ? 'PASS' : variant === 'candidate' ? 'FAIL' : 'SKIP', allSettingsSucceeded ? `Sent distinct background values to each of four indexed graphs and read the setting back from all four after each command. Initial readbacks (including unset-path timeouts): ${JSON.stringify(beforeSettings)}; normalized readbacks: ${JSON.stringify(settingReadbacks)}.` : `Per-embed update/readback isolation failed; initial=${JSON.stringify(beforeSettings)}, commands=${JSON.stringify(settings)}, readbacks=${JSON.stringify(settingReadbacks)}.`);
+        row(`${variant}.A2`, allSettingsSucceeded ? 'PASS' : variant === 'candidate' ? 'FAIL' : 'SKIP', allSettingsSucceeded ? `Seeded four distinct known background values, then sent four distinct indexed updates and read all four settings after every command; each step matched its exact expected vector. Seed commands=${JSON.stringify(seedSettings)}; seed readbacks=${JSON.stringify(beforeSettings)}; update readbacks=${JSON.stringify(settingReadbacks)}.` : `Per-embed update/readback isolation failed; seed commands=${JSON.stringify(seedSettings)}, seed readbacks=${JSON.stringify(beforeSettings)}, update commands=${JSON.stringify(settings)}, readbacks=${JSON.stringify(settingReadbacks)}.`);
         await writeFile(join(evidence, `${variant}-${browserName}-a2-checkpoint.json`), `${JSON.stringify(rows.filter((entry) => entry.id === `${variant}.A2`), null, 2)}\n`);
         const defaultSize = await attempt('encodeDefaultPointSize', []);
         if (defaultSize.ok) row(`${variant}.D1`, 'PASS', 'encodeDefaultPointSize completed against the live graph.');
@@ -528,12 +542,28 @@ async function runVariant(variant) {
         };
     });
     for (const difference of statusDiffs) {
-        difference.expectedFix = classifyExpectedLiveStatusDifference(difference.id, difference.candidate, difference.legacy, expectedStatusDiffs);
+        const classification = classifyLiveStatusPair(difference.id, difference.candidate, difference.legacy, expectedStatusDiffs);
+        difference.classification = classification.classification;
+        difference.expectedFix = classification.expectedFix;
     }
-    const unapprovedLiveDiffs = statusDiffs.filter((item) => !item.expectedFix).concat(trafficDiffs.filter((item) => !item.expectedFix));
+    const inconclusiveBaseline = statusDiffs.filter((item) => item.classification === 'inconclusive-baseline').map((item) => ({
+        id: item.id,
+        candidate: item.candidate,
+        baseline: item.legacy,
+        reason: rows.find((entry) => entry.id === `legacy.${item.id}`)?.detail || 'No baseline result was recorded.',
+    }));
+    const candidateSkips = rows.filter((entry) => entry.id.startsWith('candidate.') && entry.status === 'SKIP').map((entry) => ({
+        id: entry.id.slice('candidate.'.length),
+        baseline: legacyRows[entry.id.slice('candidate.'.length)] || 'NOT RUN',
+        reason: entry.detail,
+        fails: classifyLiveStatusPair(entry.id.slice('candidate.'.length), 'SKIP', legacyRows[entry.id.slice('candidate.'.length)] || 'NOT RUN', expectedStatusDiffs).fails,
+    }));
+    const unapprovedLiveDiffs = statusDiffs.filter((item) => item.classification === 'regression').concat(trafficDiffs.filter((item) => !item.expectedFix));
     const liveDiff = {
         statusDiffs,
         trafficDiffs,
+        inconclusiveBaseline,
+        candidateSkips,
         screenshotSha256: { candidate: candidate.screenshotSha256, legacy: baseline.screenshotSha256, byteEqual: candidate.screenshotSha256 && baseline.screenshotSha256 ? candidate.screenshotSha256 === baseline.screenshotSha256 : null },
         unapproved: unapprovedLiveDiffs,
     };
@@ -555,10 +585,16 @@ async function runVariant(variant) {
     const unapprovedSummary = unapprovedLiveDiffs.length
         ? `\`\`\`json\n${JSON.stringify(unapprovedLiveDiffs, null, 2)}\n\`\`\``
         : 'None.';
+    const inconclusiveSummary = inconclusiveBaseline.length
+        ? JSON.stringify(inconclusiveBaseline, null, 2)
+        : 'None.';
+    const candidateSkipSummary = candidateSkips.length
+        ? JSON.stringify(candidateSkips, null, 2)
+        : 'None.';
     const failedRows = rows.filter((entry) => entry.status === 'FAIL');
-    const summary = `# A5 live smoke\n\n- Baseline: ${baselineVersion}\n- Candidate: ${candidateVersion}\n- Browser: ${browserName}\n- Target: ${report.target}\n- Candidate and published-baseline comparison: completed\n- Rows: ${rows.filter((entry) => entry.status.startsWith('PASS')).length} pass, ${failedRows.length} fail, ${rows.filter((entry) => entry.status === 'SKIP').length} skip\n- Server version: ${report.serverVersion}\n- graphistry#3830: ${report.graphistry3830}\n\n## Candidate / baseline row status\n\n${matrix}\n\n## Failed rows\n\n${failedRows.length ? JSON.stringify(failedRows, null, 2) : 'None.'}\n\n## Unapproved candidate/baseline differences\n\n${unapprovedSummary}\n`;
+    const summary = `# A5 live smoke\n\n- Baseline: ${baselineVersion}\n- Candidate: ${candidateVersion}\n- Browser: ${browserName}\n- Target: ${report.target}\n- Candidate and published-baseline comparison: completed\n- Rows: ${rows.filter((entry) => entry.status.startsWith('PASS')).length} pass, ${failedRows.length} fail, ${rows.filter((entry) => entry.status === 'SKIP').length} skip\n- Server version: ${report.serverVersion}\n- graphistry#3830: ${report.graphistry3830}\n\n## Candidate / baseline row status\n\n${matrix}\n\n## Failed rows\n\n${failedRows.length ? JSON.stringify(failedRows, null, 2) : 'None.'}\n\n## Inconclusive baseline rows\n\n${inconclusiveSummary}\n\n## Candidate SKIPs\n\n${candidateSkipSummary}\n\n## Unapproved candidate/baseline regressions\n\n${unapprovedSummary}\n`;
     await writeFile(join(evidence, 'summary.md'), summary);
-    if (failedRows.length || unapprovedLiveDiffs.length || candidate.error || baseline.error) process.exitCode = 1;
+    if (failedRows.length || candidateSkips.some((entry) => entry.fails) || unapprovedLiveDiffs.length || candidate.error || baseline.error) process.exitCode = 1;
 } catch (error) {
     const failure = {
         stage: currentStage,
