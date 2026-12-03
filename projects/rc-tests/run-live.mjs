@@ -190,6 +190,7 @@ async function runVariant(variant) {
             && settingReadbacks.every((readbacks, changedIndex) => readbacks[changedIndex]?.value === settingValues[changedIndex])
             && onlyTargetChanged;
         row(`${variant}.A2`, allSettingsSucceeded ? 'PASS' : variant === 'candidate' ? 'FAIL' : 'SKIP', allSettingsSucceeded ? `Sent distinct background values to each of four indexed graphs and read the setting back from all four after each command: ${JSON.stringify(settingReadbacks)}.` : `Per-embed update/readback isolation failed; initial=${JSON.stringify(beforeSettings)}, commands=${JSON.stringify(settings)}, readbacks=${JSON.stringify(settingReadbacks)}.`);
+        await writeFile(join(evidence, `${variant}-${browserName}-a2-checkpoint.json`), `${JSON.stringify(rows.filter((entry) => entry.id === `${variant}.A2`), null, 2)}\n`);
         const defaultSize = await attempt('encodeDefaultPointSize', []);
         if (defaultSize.ok) row(`${variant}.D1`, 'PASS', 'encodeDefaultPointSize completed against the live graph.');
         else if (variant === 'legacy' && defaultSize.thrown) row(`${variant}.D1`, 'EXPECTED FAILURE', 'the baseline throws synchronously for the default-size setter; #208 makes it emit the expected Falcor write.');
