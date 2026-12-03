@@ -104,13 +104,27 @@ test('two real iframe origins stay isolated and a same-WindowProxy origin change
 
     const wrongOriginResult = await page.evaluate((port) => {
       const iframe = document.createElement('iframe');
+      const observedInit = new Promise((resolve) => {
+        const onMessage = (event) => {
+          if (event.source === iframe.contentWindow && event.data?.type === 'init') {
+            removeEventListener('message', onMessage);
+            resolve(event.origin);
+          }
+        };
+        addEventListener('message', onMessage);
+      });
       iframe.src = `http://127.0.0.1:${port}/viz?workbook=wrong&view=v1`;
       document.body.append(iframe);
       const states = [];
       const sub = GraphistryModule.graphistryJS(iframe, { expectedOrigin: 'https://attacker.test' }).subscribe((g) => states.push(g));
-      return new Promise((resolve) => setTimeout(() => { sub.unsubscribe(); iframe.remove(); resolve(states.length); }, 150));
+      return observedInit.then((origin) => {
+        sub.unsubscribe();
+        iframe.remove();
+        return { origin, stateCount: states.length };
+      });
     }, vizPort);
-    assert.equal(wrongOriginResult, 0, 'explicit expectedOrigin rejects the actual viz origin');
+    assert.equal(wrongOriginResult.origin, `http://127.0.0.1:${vizPort}`, 'test did not observe the unexpected-origin init');
+    assert.equal(wrongOriginResult.stateCount, 0, 'explicit expectedOrigin rejects the observed init');
 
     await page.evaluate((port) => {
       const iframe = document.createElement('iframe');
@@ -134,7 +148,18 @@ test('two real iframe origins stay isolated and a same-WindowProxy origin change
     assert.ok(reloadView.some((path) => path.endsWith('viewsById.v2')), `handshake survives reload during delayed init: ${reloadView}`);
 
     // Navigate the first iframe's existing WindowProxy to another HTTP origin.
-      const attacker = createServer((req, res) => res.end(`<script>
+      await page.evaluate(() => {
+      window.attackerMessages = [];
+      window.recordAttackerMessages = (event) => {
+        const iframe = document.getElementById('a');
+        if (event.source === iframe.contentWindow
+            && ['init', 'graphistry-sub-update'].includes(event.data?.type)) {
+          window.attackerMessages.push({ origin: event.origin, type: event.data.type });
+        }
+      };
+      addEventListener('message', window.recordAttackerMessages);
+    });
+    const attacker = createServer((req, res) => res.end(`<script>
         const cache={workbooks:{open:{\$type:'ref',value:['workbooksById','stolen']}},workbooksById:{stolen:{id:'stolen',views:{current:{\$type:'ref',value:['workbooksById','stolen','viewsById','evil']}},viewsById:{evil:{id:'evil'}}}}};
         addEventListener('message',e=>{if(e.data.type==='ready')parent.postMessage({type:'init',agent:'graphistryjs',cache,subscriptionAPIVersion:1},'*')});
         parent.postMessage({type:'graphistry-sub-update',agent:'graphistryjs',path:'.selection.labels',data:{point:[99],edge:[]}}, '*');
@@ -142,7 +167,8 @@ test('two real iframe origins stay isolated and a same-WindowProxy origin change
     const attackerPort = await listen(attacker);
     try {
       await page.locator('#a').evaluate((frame, port) => { frame.src = `http://127.0.0.1:${port}/`; }, attackerPort);
-      await page.waitForTimeout(100);
+      await page.waitForFunction(() => attackerMessages.some(({ type }) => type === 'init')
+        && attackerMessages.some(({ type }) => type === 'graphistry-sub-update'));
       assert.deepEqual(await page.evaluate(() => selections.a), []);
       assert.deepEqual(await page.evaluate(() => selections.b), [[2]]);
       assert.match(await page.evaluate(() => states.a.at(-1).view.getPath().join('.')), /viewsById\.v2$/,
@@ -156,6 +182,7 @@ test('two real iframe origins stay isolated and a same-WindowProxy origin change
         if (window.subscriptions[id]) window.subscriptions[id].unsubscribe();
       }
       removeEventListener('message', recordDelayedInit);
+      removeEventListener('message', recordAttackerMessages);
     });
     await page.waitForFunction(() => window.__messageListenerCount() === 0);
     assert.deepEqual(errors, []);
