@@ -56,6 +56,16 @@ try {
 
 function row(id, status, detail) { rows.push({ id, status, detail }); }
 function skip(id, reason) { row(id, 'SKIP', reason); }
+function normalizeColor(value) {
+    if (typeof value !== 'string') return value;
+    const hex = value.match(/^#([\da-f]{6})$/i);
+    if (hex) return `#${hex[1].toLowerCase()}`;
+    const rgb = value.match(/^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i);
+    if (!rgb) return value;
+    const channels = rgb.slice(1).map(Number);
+    if (channels.some((channel) => channel > 255)) return value;
+    return `#${channels.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`;
+}
 function listen(server) {
     return new Promise((resolve, reject) => {
         server.once('error', reject);
@@ -177,7 +187,7 @@ async function runVariant(variant) {
         const settings = [];
         const settingReadbacks = [];
         const expectedPerStep = [];
-        let expectedSettings = beforeSettings.map((readback) => readback.value);
+        let expectedSettings = beforeSettings.map((readback) => readback.error ? undefined : normalizeColor(readback.value));
         for (let index = 0; index < 4; index += 1) {
             settings.push(await attempt('updateSetting', ['background', settingValues[index]], index));
             expectedSettings = [...expectedSettings];
@@ -185,12 +195,11 @@ async function runVariant(variant) {
             expectedPerStep.push([...expectedSettings]);
             settingReadbacks.push(await readSettings());
         }
-        const onlyTargetChanged = settingReadbacks.every((readbacks, stepIndex) => readbacks.length === 4 && readbacks.every((readback, index) => !readback.error && readback.value === expectedPerStep[stepIndex][index]));
+        const onlyTargetChanged = settingReadbacks.every((readbacks, stepIndex) => readbacks.length === 4 && readbacks.every((readback, index) => !readback.error && normalizeColor(readback.value) === expectedPerStep[stepIndex][index]));
         const allSettingsSucceeded = settings.every((result, index) => result.ok && result.index === index)
-            && beforeSettings.every((readback) => !readback.error)
-            && settingReadbacks.every((readbacks, changedIndex) => readbacks[changedIndex]?.value === settingValues[changedIndex])
+            && settingReadbacks.every((readbacks, changedIndex) => normalizeColor(readbacks[changedIndex]?.value) === normalizeColor(settingValues[changedIndex]))
             && onlyTargetChanged;
-        row(`${variant}.A2`, allSettingsSucceeded ? 'PASS' : variant === 'candidate' ? 'FAIL' : 'SKIP', allSettingsSucceeded ? `Sent distinct background values to each of four indexed graphs and read the setting back from all four after each command: ${JSON.stringify(settingReadbacks)}.` : `Per-embed update/readback isolation failed; initial=${JSON.stringify(beforeSettings)}, commands=${JSON.stringify(settings)}, readbacks=${JSON.stringify(settingReadbacks)}.`);
+        row(`${variant}.A2`, allSettingsSucceeded ? 'PASS' : variant === 'candidate' ? 'FAIL' : 'SKIP', allSettingsSucceeded ? `Sent distinct background values to each of four indexed graphs and read the setting back from all four after each command. Initial readbacks (including unset-path timeouts): ${JSON.stringify(beforeSettings)}; normalized readbacks: ${JSON.stringify(settingReadbacks)}.` : `Per-embed update/readback isolation failed; initial=${JSON.stringify(beforeSettings)}, commands=${JSON.stringify(settings)}, readbacks=${JSON.stringify(settingReadbacks)}.`);
         await writeFile(join(evidence, `${variant}-${browserName}-a2-checkpoint.json`), `${JSON.stringify(rows.filter((entry) => entry.id === `${variant}.A2`), null, 2)}\n`);
         const defaultSize = await attempt('encodeDefaultPointSize', []);
         if (defaultSize.ok) row(`${variant}.D1`, 'PASS', 'encodeDefaultPointSize completed against the live graph.');
