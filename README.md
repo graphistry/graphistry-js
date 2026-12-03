@@ -9,6 +9,7 @@
 ![GitHub](https://img.shields.io/github/license/graphistry/graphistry-js)
 
 ![CI main](https://github.com/graphistry/graphistry-js/workflows/CI/badge.svg) ![Security audit](https://github.com/graphistry/graphistry-js/workflows/Audit/badge.svg) ![CI docs](https://github.com/graphistry/graphistry-js/workflows/Storybook/badge.svg)
+See [DEVELOP.md](DEVELOP.md) for local testing and the protected release workflow.
 
 [<img src="https://img.shields.io/badge/slack-Graphistry%20chat-yellow.svg?logo=slack">](https://join.slack.com/t/graphistry-community/shared_invite/zt-53ik36w2-fpP0Ibjbk7IJuVFIRSnr6g)
 ![Twitter Follow](https://img.shields.io/twitter/follow/graphistry)
