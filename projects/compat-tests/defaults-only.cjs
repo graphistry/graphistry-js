@@ -63,10 +63,15 @@ async function assertDefaultsOnly({ React, Graphistry, render, settle, waitForId
 
   const initialSetCommands = calls.filter((message) =>
     message.type === 'falcor-operation' && message.method === 'set');
-  const commandText = JSON.stringify(initialSetCommands);
-  assert.equal(initialSetCommands.length, 2, 'default background and toolbar settings produce two initial commands');
-  assert.ok(commandText.includes('#333339'), 'the default background color is sent in an initial command');
-  assert.ok(commandText.toLowerCase().includes('showtoolbar'), 'the default toolbar setting is sent in an initial command');
+  const commandSnapshot = initialSetCommands.map(({ jsonGraphEnvelope }) => {
+    const path = jsonGraphEnvelope.paths[0];
+    const value = path.reduce((node, part) => node && node[part], jsonGraphEnvelope.jsonGraph);
+    return { path: path.slice(4).join('.'), value: value.value };
+  }).sort((a, b) => a.path.localeCompare(b.path));
+  assert.deepEqual(commandSnapshot, [
+    { path: 'scene.renderer.background.color', value: '#333339' },
+    { path: 'toolbar.visible', value: true }
+  ], 'the same default background and toolbar commands are sent on every React version');
 
   const initialSnapshot = {
     src: url.origin + url.pathname + '?' + [...url.searchParams].filter(([key]) => key !== 'session')
@@ -76,7 +81,7 @@ async function assertDefaultsOnly({ React, Graphistry, render, settle, waitForId
     iframeClassName: iframe.className,
     iframeStyle: iframe.style.cssText,
     allowFullScreen: iframe.allowFullscreen,
-    commands: initialSetCommands.map(({ jsonGraphEnvelope }) => jsonGraphEnvelope)
+    commands: commandSnapshot
   };
   process.stdout.write('[defaults-only] ' + React.version + ' ' + JSON.stringify(initialSnapshot) + '\n');
 

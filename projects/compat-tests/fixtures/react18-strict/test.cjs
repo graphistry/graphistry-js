@@ -142,4 +142,4 @@ async function waitForIdle() {
     warnings, errors }) + '\n');
   dom.window.close();
   process.exit(0);
-})().catch((error) => { console.error(error); process.exit(1); });
+})().catch((error) => { process.stderr.write(String(error.stack || error) + "\\n"); process.exit(1); });
