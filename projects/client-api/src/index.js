@@ -2052,9 +2052,11 @@ export function graphistryJS(iFrame, { expectedOrigin: expectedOriginOption } = 
 
     console.debug('init graphistryJS: modified', { iFrame, fromEvent, updateSetting, ajax });
 
+    let frameGeneration = 0;
     const flow = (
         fromEvent(iFrame, 'load')
             .pipe(
+                tap(() => { frameGeneration += 1; }),
                 tap((v) => { console.debug('Starting iframe protocol listen flow: Load trigger'), v }),
                 // the load event, not the iframe, is emitted: map back so each load sends ready again
                 map(() => iFrame),
@@ -2078,8 +2080,8 @@ export function graphistryJS(iFrame, { expectedOrigin: expectedOriginOption } = 
                                 // workbooks is read now: the Model built from this init later mutates its cache
                                 map(({ data: { cache, subscriptionAPIVersion }, cache: cache2, origin }) => {
                                     if (learnedOrigin === undefined) learnedOrigin = origin;
-                                    return ({ target, expectedOrigin: learnedOrigin,
-                                        targetOrigin: frameOrigin(origin), cache, cache2, subscriptionAPIVersion,
+                                    return ({ target, frameGeneration, cacheSignature: JSON.stringify(cache || cache2 || null),
+                                        expectedOrigin: learnedOrigin, targetOrigin: frameOrigin(origin), cache, cache2, subscriptionAPIVersion,
                                         workbooks: initWorkbooks({ cache, cache2 }), view: initView({ cache, cache2 }) });
                                 }),
                                 tap(({ targetOrigin }) => {

@@ -56,6 +56,7 @@ class FakeFrame {
         this.origin = origin;
         this.workbook = workbook;
         this.view = view;
+        this.title = 'first cache';
         this.received = [];
         this.dropped = [];
         // subscription counts per path; the page starts with none, like the viz page
@@ -76,6 +77,7 @@ class FakeFrame {
             workbooks: { open: { $type: 'ref', value: ['workbooksById', w] } },
             workbooksById: { [w]: {
                 id: w,
+                title: this.title,
                 views: { current: { $type: 'ref', value: ['workbooksById', w, 'viewsById', v] } },
                 viewsById: { [v]: { id: v } }
             } }
@@ -332,6 +334,27 @@ test('a same-workbook reload with a changed current view emits new state and dis
 
     assert.strictEqual(viewPath(a.latest()), 'workbooksById.w1.viewsById.v2');
     assert.strictEqual(disposeCount, 1, 'the replaced data source was not disposed exactly once');
+    a.sub.unsubscribe();
+});
+
+test('a same-workbook and view reload replaces the model when cached data changes', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const iframe = new FakeIframe(frame);
+    const a = connect(iframe);
+    await waitFor(() => a.states.length >= 1, 'initial state');
+    const oldState = a.latest();
+    const oldEmitter = oldState.models.model._source.emitter;
+    let disposeCount = 0;
+    const dispose = oldEmitter.dispose;
+    oldEmitter.dispose = function () { disposeCount++; return dispose.call(this); };
+
+    frame.title = 'updated cache';
+    iframe.load();
+    await waitFor(() => a.states.length >= 2, 'same-identity cache reload state');
+
+    assert.strictEqual(viewPath(a.latest()), 'workbooksById.w1.viewsById.v1');
+    assert.notStrictEqual(a.latest().models.model, oldState.models.model, 'reload reused the stale model');
+    assert.equal(disposeCount, 1, 'old data source was not disposed exactly once');
     a.sub.unsubscribe();
 });
 
