@@ -14,6 +14,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 ### Fix
 
+* **client-api-react**: Apply component defaults with React 19's JSX runtime and preserve fractional `play` durations. Fixes #198; related context in #207.
 * **js-upload-api**: A failed first login no longer crashes Node with an unhandled rejection and is no longer cached: the next request logs in again. Concurrent requests share one login.
 * **js-upload-api**: A request rejected with HTTP 401 logs in again once with the stored credentials and is retried, so long-running clients survive token expiry; concurrent stale-token requests share the refresh for password and personal-key clients.
 * **js-upload-api**: A non-JSON response (proxy error page) is reported with its HTTP status instead of a JSON `SyntaxError`, and a rejected login throws `Error('Auth token failure')` with the server response on `error.response` instead of `[object Object]`.
