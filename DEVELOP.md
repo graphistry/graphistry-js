@@ -2,7 +2,7 @@
 
 ## TL;DR
 
-Docker compose (`docker compose` or `docker-compose`, with or without `sudo`):
+Docker Compose v2 (`docker compose`; Node.js 22+ and npm 11):
 
 ```bash
 ./dc build
@@ -12,7 +12,7 @@ Docker compose (`docker compose` or `docker-compose`, with or without `sudo`):
 and
 
 ```bash
-docker-compose run --rm --entrypoint=/usr/local/bin/node graphistry-js ./node_modules/lerna/dist/cli.js run lint
+docker compose run --rm --entrypoint=/usr/local/bin/node graphistry-js ./node_modules/lerna/dist/cli.js run lint
 ```
 
 # Docs
@@ -128,7 +128,7 @@ npm run lint
 
 We use `package-lock.json` as part of aiding reproducibility
 
-Make sure you have a recent `node` and `npm` -- we have not containerized these steps yet
+Use Node.js 22 or later and npm 11. CI installs npm 11.6.2 for reproducible builds and lockfile checks.
 
 To regenerate:
 - go to a project or the root level
@@ -142,35 +142,32 @@ To regenerate:
 - CI uses `pull_request` with read-only repository permissions. Never use `pull_request_target`, expose secrets to fork jobs, or grant write permissions unless a job requires them.
 - Keep npm publishing behind the protected `npm-release` environment. Pass workflow inputs through environment variables and quote them in shell commands; do not interpolate `${{ inputs.* }}` directly into `run:` scripts.
 
+# Testing
+
+Use Node.js 22+ and npm 11. CI has three tiers:
+
+1. **Tier 1 — pull request CI**: clean install of every lockfile, package lint/build/unit tests, property tests, packed artifact checks, the React 16.14/17/18 StrictMode/19 matrix, browser stub tests, and CJS/ESM/TypeScript/CRA/Vite consumer builds. The offline differential compares the candidate with the baseline (latest published, currently 5.1.8).
+2. **Tier 2 — release candidate**: `release-candidate.yml` builds the four tarballs once, tests the same artifact against the published baseline, runs the React 17/18 StrictMode/19 and CRA live rows plus the A–E/H suite in Chromium, Firefox, and WebKit, and stores evidence. Publishing stays behind `npm-release` approval.
+3. **Tier 3 — post-merge/nightly**: `nightly-live.yml` runs the low-rate public-hub smoke against master; after an approved publish the release workflow installs the published candidate and checks Node CJS/ESM exports.
+
+Commands and locations:
+
+- `npm --prefix projects/client-api run test:unit` and `npm --prefix projects/client-api run test:unit:property` — unit and fast-check property coverage.
+- `projects/compat-tests/run-packed-differential.sh <pack-dir>` — compare packed candidate bundles with the baseline (latest published, currently 5.1.8). It resolves the baseline from `npm view @graphistry/client-api version`; set `BASELINE_VERSION` to reproduce another published baseline. `npm --prefix projects/compat-tests run test:differential` runs the extracted-bundle comparison when its five `A5_*` input paths are supplied.
+- `npm --prefix projects/compat-tests run test:react-matrix` — packed React compatibility matrix; set `A5_REACT_FIXTURE` for one fixture. `npm --prefix projects/compat-tests run test:packed` runs the packed consumer smoke.
+- `npm --prefix projects/client-api-e2e run test:e2e:browser` — two-origin browser security tests.
+- `projects/rc-tests/run-live.mjs` — live public-hub rows; `tools/rc-test.sh <ref> https://hub.graphistry.com <candidate-version>` builds, packs and runs the release harness on dgx-spark.
+
+The differential allowlist lives in `projects/compat-tests/intended-diffs.json` and is keyed by baseline. A behavior-changing PR adds a baseline entry with a concise reason and issue link. After a release, the baseline changes and the old expected-diff set becomes empty; add entries only for intentional changes against the new baseline. Do not record temporary environment differences as intended behavior.
+
+Live tests may use only public datasets. They do not upload files, save workbooks, or publish packages. The deterministic stub-browser suite covers attacker origins and sandbox edge cases.
+
 # Publish for public consumption (Maintainer only)
 
-0. Login to npm: `npm login`
+The release candidate PR drives the publish workflow. It builds the four public packages once, stores the tarballs, checks those exact bytes with the packed differential and consumer suites, and runs the live browser suite. A successful `publish` job downloads and publishes those same tarballs in dependency order; the post-publish smoke installs the published version and checks CJS/ESM exports. Start with a manual dispatch of `release-candidate.yml` and supply the required candidate version. The baseline defaults to the latest published `@graphistry/client-api`; set `baseline_version` only for a deliberate reproduction.
 
-1. Build from a local checkout of branch with a corresponding PR:
+Publishing requires a one-time GitHub Environment named `npm-release`, required reviewers, an environment `NPM_TOKEN` secret using an npm automation token scoped to the four packages, and repository variable `NPM_RELEASE_ENABLED=true`. Dispatch defaults `enable_publish` to false. Keep it false for validation runs. The publish job can run only when the variable is exactly `true`, the workflow input enables publishing when dispatched, and GitHub grants the environment approval.
 
-Ex:
+See [the release-candidate harness](projects/rc-tests/README.md) for setup details and local DGX instructions. For an emergency fallback only, a maintainer may use a clean release checkout and publish the already built, signed-off package tarballs individually with `npm publish <tarball> --access public`; record the candidate and package checksums and run the post-publish smoke. Do not version or rebuild packages in the fallback path.
 
-```bash
-./dc build
-./tools/extract-dist.sh
-```
-
-2. Ensure git clean (`git status`) + npm auth (`npm login`)
-
-3. Publish:
-
-```bash
-lerna version X.Y.Z-alpha.2
-lerna publish from-package
-```
-
-As an even bigger hammer, to update even unchanged dependencies, try `lerna publish X.Y.Z --force-publish`
-
-4. Merge the PR in github
-
-This publishes ghpages
-
-5. Most likely, you also want to update version dependencies in:
-
-* pivot-app
-* viz-app
+After merge, the `nightly-live.yml` workflow can be started manually with `gh workflow run nightly-live.yml`.
