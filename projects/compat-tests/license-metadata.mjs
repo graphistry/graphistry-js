@@ -14,7 +14,7 @@ const rootLicense = readFileSync(join(root, 'LICENSE'), 'utf8');
 function packageManifests(directory) {
   const found = [];
   for (const entry of readdirSync(directory)) {
-    if (entry === 'node_modules' || entry === '.git') continue;
+    if (['node_modules', '.git', 'dist', 'build', 'docs', 'www'].includes(entry)) continue;
     const path = join(directory, entry);
     const stats = statSync(path);
     if (stats.isDirectory()) found.push(...packageManifests(path));
