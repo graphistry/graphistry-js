@@ -5,7 +5,9 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 ## Dev
 
-## 5.1.7 - 2026-11-28
+### Changed
+
+* The React package metadata now declares the repository's Apache-2.0 license, and every public package tarball includes the license text.
 
 ### Security
 
