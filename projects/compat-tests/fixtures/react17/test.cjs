@@ -12,6 +12,7 @@ global.requestAnimationFrame = dom.window.requestAnimationFrame.bind(dom.window)
 global.cancelAnimationFrame = dom.window.cancelAnimationFrame.bind(dom.window);
 
 const React = require('react');
+const { jsx } = require('react/jsx-runtime');
 const ReactDOM = require('react-dom');
 global.IS_REACT_ACT_ENVIRONMENT = true;
 const { act } = React.act ? React : require('react-dom/test-utils');
@@ -112,7 +113,7 @@ async function waitForIdle() {
 
 (async () => {
   const isStrict = process.env.REACT_FIXTURE === 'react18-strict';
-  await assertDefaultsOnly({ React, Graphistry, render, settle, waitForIdle, rootNode, calls });
+  await assertDefaultsOnly({ React, jsx, Graphistry, render, settle, waitForIdle, rootNode, calls });
   render(isStrict ? React.createElement(React.StrictMode, null, element('s1', 'red')) : element('s1', 'red'));
   await settle();
   assert.ok(document.querySelector('iframe'), 'Graphistry mounted an iframe');
