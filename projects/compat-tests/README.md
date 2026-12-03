@@ -1,17 +1,18 @@
 # Private React and packed-consumer checks
 
-Each React fixture has its own lockfile and installs exactly one React/ReactDOM version plus the
-runtime modules imported by `client-api-react`. Build the client packages first so the local
-`client-api` symlink resolves its current `dist` entrypoint, then install each fixture and run:
+Each React fixture has its own lockfile and pins one React/ReactDOM version. Every fixture
+installs all four candidate package tarballs, then checks defaults, prop updates, and listener
+release on unmount. React 18 and 19 run in StrictMode.
 
 ```sh
-cd ../client-api && npm run build
-cd ../client-api-react && npm run build
-cd ../compat-tests
+tools/pack-public-packages.sh /tmp/a5-packages
+cd projects/compat-tests
 for fixture in react16-14 react17 react18-strict react19; do
   (cd fixtures/$fixture && npm ci)
 done
-npm run test:react-matrix
+A5_PACK_DIR=/tmp/a5-packages npm run test:react-matrix
+# A single CI matrix cell:
+A5_PACK_DIR=/tmp/a5-packages A5_REACT_FIXTURE=react19 npm run test:react-fixture
 ```
 
 The packed-consumer smoke expects built `client-api`, `client-api-react`, `js-upload-api`, and
