@@ -2,6 +2,10 @@ ARG NODE_IMAGE=node:22-bookworm-slim
 FROM ${NODE_IMAGE} as base
 WORKDIR /opt/graphistry-js
 
+# Keep the npm CLI aligned with the repository lockfiles.
+RUN npm install --global npm@11.6.2 \
+    && test "$(npm --version)" = "11.6.2"
+
 RUN --mount=target=/var/lib/apt/lists,type=cache,sharing=locked \
     --mount=target=/var/cache/apt,type=cache,sharing=locked \
     rm -f /etc/apt/apt.conf.d/docker-clean \
