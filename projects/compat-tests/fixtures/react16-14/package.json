@@ -1,0 +1,16 @@
+{
+  "name": "@graphistry/compat-react16-14",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "test": "REACT_FIXTURE=react16-14 node test.cjs"
+  },
+  "dependencies": {
+    "jsdom": "26.1.0",
+    "prop-types": "15.8.1",
+    "react": "16.14.0",
+    "react-dom": "16.14.0",
+    "shallowequal": "1.1.0",
+    "uuid": "9.0.1"
+  }
+}
