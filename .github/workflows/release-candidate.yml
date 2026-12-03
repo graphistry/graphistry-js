@@ -84,7 +84,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: projects/compat-tests/package-lock.json
+          cache-dependency-path: projects/compat-tests/fixtures/react17/package-lock.json
       - name: Pin npm
         run: npm install --global npm@11.6.2
       - uses: actions/download-artifact@v4
