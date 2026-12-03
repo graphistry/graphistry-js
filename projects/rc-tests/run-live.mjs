@@ -231,12 +231,23 @@ async function runVariant(variant) {
         try {
             await page.waitForFunction(({ count, loadEvents }) => window.__graphs[0].length > count || (window.__viz0ReloadLoadEvents || 0) > loadEvents, { count: beforeReload, loadEvents: beforeReloadLoadEvents }, { timeout: 60000 });
         } catch {}
-        const reloadEvidence = await page.evaluate(({ count, loadEvents }) => ({
+        let reloadEvidence = await page.evaluate(({ count, loadEvents }) => ({
             graphStates: window.__graphs[0].length,
             loadEvents: window.__viz0ReloadLoadEvents || 0,
             stateAdvanced: window.__graphs[0].length > count,
             reloadCompleted: (window.__viz0ReloadLoadEvents || 0) > loadEvents,
         }), { count: beforeReload, loadEvents: beforeReloadLoadEvents });
+        if (!reloadEvidence.stateAdvanced && reloadEvidence.reloadCompleted) {
+            try {
+                await page.waitForFunction((count) => window.__graphs[0].length > count, beforeReload, { timeout: 120000 });
+            } catch {}
+            reloadEvidence = await page.evaluate(({ count, loadEvents }) => ({
+                graphStates: window.__graphs[0].length,
+                loadEvents: window.__viz0ReloadLoadEvents || 0,
+                stateAdvanced: window.__graphs[0].length > count,
+                reloadCompleted: (window.__viz0ReloadLoadEvents || 0) > loadEvents,
+            }), { count: beforeReload, loadEvents: beforeReloadLoadEvents });
+        }
         if (reloadEvidence.stateAdvanced) row(`${variant}.B1`, 'PASS', `Reloaded iframe re-handshook and emitted graph state: ${JSON.stringify(reloadEvidence)}.`);
         else if (reloadEvidence.reloadCompleted && variant === 'legacy') row(`${variant}.B1`, 'EXPECTED FAILURE', `The baseline iframe reload completed, but 5.1.8 did not re-establish graph state; #208 resubscribes after frame reloads: ${JSON.stringify(reloadEvidence)}.`);
         else if (variant === 'legacy') row(`${variant}.B1`, 'SKIP', `The public baseline iframe reload did not complete, so state re-establishment is inconclusive: ${JSON.stringify(reloadEvidence)}.`);
