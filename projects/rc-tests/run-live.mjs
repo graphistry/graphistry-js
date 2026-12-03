@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright';
-import { classifyLiveStatusPair, validateDifferentialReport } from './differential-report.mjs';
+import { classifyLiveStatusPair, missingCandidateRowFailures, validateDifferentialReport } from './differential-report.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../..');
@@ -524,8 +524,12 @@ async function runVariant(variant) {
         if (variant === 'legacy' && entry.status === 'FAIL' && expectedStatusDiffs.has(id)) entry.status = 'EXPECTED FAILURE';
     }
     const rowStatuses = (variant) => Object.fromEntries(rows.filter((entry) => entry.id.startsWith(`${variant}.`)).map((entry) => [entry.id.slice(variant.length + 1), entry.status]));
-    const candidateRows = rowStatuses('candidate');
     const legacyRows = rowStatuses('legacy');
+    const missingCandidateFailures = missingCandidateRowFailures(rowStatuses('candidate'), legacyRows);
+    for (const failure of missingCandidateFailures) {
+        row(`candidate.${failure.id}`, failure.status, failure.detail);
+    }
+    const candidateRows = rowStatuses('candidate');
     const rowMatrix = [...new Set([...Object.keys(candidateRows), ...Object.keys(legacyRows)])].sort().map((id) => ({
         id,
         candidate: candidateRows[id] || 'NOT RUN',
@@ -567,6 +571,7 @@ async function runVariant(variant) {
         trafficDiffs,
         inconclusiveBaseline,
         candidateSkips,
+        missingCandidateRows: missingCandidateFailures.map((failure) => failure.id),
         screenshotSha256: { candidate: candidate.screenshotSha256, legacy: baseline.screenshotSha256, byteEqual: candidate.screenshotSha256 && baseline.screenshotSha256 ? candidate.screenshotSha256 === baseline.screenshotSha256 : null },
         unapproved: unapprovedLiveDiffs,
     };

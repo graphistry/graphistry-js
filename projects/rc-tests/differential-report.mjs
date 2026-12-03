@@ -14,6 +14,19 @@ export function classifyLiveStatusPair(id, candidate, baseline, expectedFixes, e
     return { classification: candidate === baseline ? 'same' : 'inconclusive', expectedFix: null };
 }
 
+export function findMissingCandidateRows(candidateRows, baselineRows, requiredCandidateRows = new Set(['A2', 'B1'])) {
+    const rowIds = new Set([...Object.keys(candidateRows), ...Object.keys(baselineRows), ...requiredCandidateRows]);
+    return [...rowIds].filter((id) => !Object.hasOwn(candidateRows, id)).sort();
+}
+
+export function missingCandidateRowFailures(candidateRows, baselineRows, requiredCandidateRows = new Set(['A2', 'B1'])) {
+    return findMissingCandidateRows(candidateRows, baselineRows, requiredCandidateRows).map((id) => ({
+        id,
+        status: 'FAIL',
+        detail: 'Candidate live row was not emitted; the browser comparison is incomplete.',
+    }));
+}
+
 export function validateDifferentialReport(report, { baselineVersion, candidateVersion }) {
     assert.ok(report && typeof report === 'object' && !Array.isArray(report), 'offline differential report must be a JSON object');
     assert.equal(report.mode, 'strict', 'offline differential must use strict mode');

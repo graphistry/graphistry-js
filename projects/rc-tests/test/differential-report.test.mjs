@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyLiveStatusPair, validateDifferentialReport } from '../differential-report.mjs';
+import { classifyLiveStatusPair, missingCandidateRowFailures, validateDifferentialReport } from '../differential-report.mjs';
 
 const versions = { baselineVersion: '1.2.3', candidateVersion: '2.3.4' };
 const valid = { ...versions, mode: 'strict', unapproved: [], missingExpected: [] };
@@ -40,6 +40,20 @@ test('fails a non-pass candidate when the baseline passed', () => {
     const fixes = new Map();
     assert.equal(classifyLiveStatusPair('A2', 'SKIP', 'PASS', fixes).fails, true);
     assert.equal(classifyLiveStatusPair('A2', 'EXPECTED FAILURE', 'PASS', fixes).classification, 'regression');
+});
+
+test('reports baseline-only rows and required rows missing from both variants', () => {
+    assert.deepEqual(
+        missingCandidateRowFailures({ B1: 'PASS', E1: 'SKIP' }, { A2: 'PASS', B1: 'PASS', E1: 'SKIP', E2: 'PASS' }),
+        [
+            { id: 'A2', status: 'FAIL', detail: 'Candidate live row was not emitted; the browser comparison is incomplete.' },
+            { id: 'E2', status: 'FAIL', detail: 'Candidate live row was not emitted; the browser comparison is incomplete.' },
+        ],
+    );
+    assert.deepEqual(
+        missingCandidateRowFailures({}, {}, new Set(['A2', 'B1'])).map((failure) => failure.id),
+        ['A2', 'B1'],
+    );
 });
 
 for (const [name, report] of [
