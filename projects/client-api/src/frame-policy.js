@@ -13,7 +13,8 @@ export function areSameInit(a, b) {
         && a.targetOrigin === b.targetOrigin
         && a.expectedOrigin === b.expectedOrigin
         && a.subscriptionAPIVersion === b.subscriptionAPIVersion
-        && (a.frameGeneration === b.frameGeneration || a.cacheSignature === b.cacheSignature)
+        && a.frameGeneration === b.frameGeneration
+        && a.cacheSignature === b.cacheSignature
         && a.workbooks === b.workbooks
         && (a.view == null || b.view == null || a.view === b.view);
 }

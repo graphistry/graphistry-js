@@ -358,6 +358,26 @@ test('a same-workbook and view reload replaces the model when cached data change
     a.sub.unsubscribe();
 });
 
+test('a same-workbook, view, and cache reload still replaces the page state', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const iframe = new FakeIframe(frame);
+    const a = connect(iframe);
+    await waitFor(() => a.states.length >= 1, 'initial state');
+    const oldState = a.latest();
+    const oldEmitter = oldState.models.model._source.emitter;
+    let disposeCount = 0;
+    const dispose = oldEmitter.dispose;
+    oldEmitter.dispose = function () { disposeCount++; return dispose.call(this); };
+
+    frame.reloadPage(iframe);
+    await waitFor(() => a.states.length >= 2, 'same-identity page reload state');
+
+    assert.strictEqual(viewPath(a.latest()), 'workbooksById.w1.viewsById.v1');
+    assert.notStrictEqual(a.latest().models.model, oldState.models.model, 'same-cache reload reused the stale model');
+    assert.equal(disposeCount, 1, 'old data source was not disposed exactly once');
+    a.sub.unsubscribe();
+});
+
 test('a full init refines a partial view baseline before a later view change', async () => {
     const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
     const iframe = new FakeIframe(frame);
