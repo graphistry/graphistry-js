@@ -16,7 +16,7 @@ const { jsx } = require('react/jsx-runtime');
 const ReactDOM = require('react-dom');
 global.IS_REACT_ACT_ENVIRONMENT = true;
 const { act } = React.act ? React : require('react-dom/test-utils');
-const { Graphistry } = require('./Graphistry.cjs');
+const { Graphistry } = require('@graphistry/client-api-react');
 const { assertDefaultsOnly } = require('../../defaults-only.cjs');
 const calls = [];
 const connected = [];
@@ -156,7 +156,7 @@ async function waitForIdle() {
   assert.ok(Graphistry.defaultProps && Graphistry.defaultProps.play === 5, 'the component retains its documented defaultProps metadata');
   assert.deepStrictEqual(errors, [], 'detach/unmount produced no React or Falcor transport errors');
   process.stdout.write(JSON.stringify({ react: React.version, strict: isStrict, connected: connected.length, cleared: clearsAfterUnmount,
-    defaultPropsMetadata: Graphistry.defaultProps.play, peerRange: require('../../../client-api-react/package.json').peerDependencies,
+    defaultPropsMetadata: Graphistry.defaultProps.play, peerRange: require('@graphistry/client-api-react/package.json').peerDependencies,
     warnings, errors }) + '\n');
   dom.window.close();
   process.exit(0);
