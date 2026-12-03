@@ -31,7 +31,9 @@ ReactDOM.render(
 
 ### Versions
 
-* `@graphistry/client-api-react` wraps `@graphistry/client-api`, so use aligned versions
-* By default, `React` is linked as an external dependency (16.8+, 17.x, 18.x, 19.x)
-* You can use multiple module formats: `@graphistry/client-api-react` (default) or pick a specific format via `@graphistry/client-api-react/dist/index.{esm,cjs,iife}.js`
-* You can also use the library standalone, where React is already inlined: `@graphistry/client-api-react/dist/index.full.{esm,cjs,iife}.js`
+* `@graphistry/client-api-react` wraps `@graphistry/client-api`, so use aligned package versions.
+* The external React dependency supports React 16.8+ (including the React 16.14 fixture), 17, 18, and 19. CI covers 16.14, 17, 18 StrictMode, and 19 StrictMode.
+* React 19's JSX runtime does not apply function-component `defaultProps`; this package resolves its documented defaults inside the component so React 19 receives the same defaults as earlier supported versions. Fixes #198.
+* The package license is Apache-2.0, matching the repository license.
+* You can use multiple module formats: `@graphistry/client-api-react` (default) or pick a specific format via `@graphistry/client-api-react/dist/index.{esm,cjs,iife}.js`.
+* You can also use the library standalone, where React is already inlined: `@graphistry/client-api-react/dist/index.full.{esm,cjs,iife}.js`.
