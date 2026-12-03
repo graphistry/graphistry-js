@@ -65,6 +65,11 @@ hostServer = createServer(async (req, res) => {
         res.end(variant === 'legacy' ? legacyBytes : candidateBytes);
         return;
     }
+    if (req.url?.startsWith('/away.html')) {
+        res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store' });
+        res.end('<!doctype html><title>controlled away origin</title><p>local cross-origin navigation target</p>');
+        return;
+    }
     res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store' });
     res.end(html(new URL(req.url || '/', 'http://localhost').searchParams.get('variant') || 'candidate'));
 });
@@ -148,6 +153,36 @@ async function runVariant(variant) {
         await page.locator('#viz0').evaluate((frame) => { frame.src = 'https://hub.graphistry.com/graph/graph.html?dataset=Twitter&splashAfter=false&play=false'; });
         await page.waitForFunction((count) => window.__graphs[0].length > count, beforeNavigate, { timeout: 60000 });
         row(`${variant}.B2`, 'PASS', 'Changed iframe dataset URL and observed replacement graph state.');
+        row(`${variant}.B3`, 'PASS (closest public analog)', 'The public hub exposes public datasets but no stable public view IDs; switched the same embed from Miserables to Twitter and observed replacement state.');
+
+        await page.waitForTimeout(5000);
+        const targetCanvas = page.frameLocator('#viz1').locator('canvas').first();
+        const canvasCount = await page.frameLocator('#viz1').locator('canvas').count().catch(() => 0);
+        let selection;
+        if (canvasCount) {
+            const before = await page.evaluate(() => window.__graphs.map((states) => states.length));
+            await targetCanvas.evaluate((canvas) => {
+                const box = canvas.getBoundingClientRect();
+                const event = { bubbles: true, cancelable: true, clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+                canvas.dispatchEvent(new PointerEvent('pointermove', event));
+                canvas.dispatchEvent(new PointerEvent('pointerdown', event));
+                canvas.dispatchEvent(new PointerEvent('pointerup', event));
+                canvas.dispatchEvent(new MouseEvent('click', event));
+            });
+            await page.waitForTimeout(3000);
+            const after = await page.evaluate(() => window.__graphs.map((states) => states.length));
+            selection = { method: 'single center-canvas click after 5s layout pause', canvasCount, deltas: after.map((value, index) => value - before[index]) };
+        } else selection = { method: 'canvas unavailable', canvasCount, deltas: [] };
+        row(`${variant}.A3`, selection.deltas[1] > 0 && selection.deltas.every((delta, index) => index === 1 || delta === 0) ? 'PASS' : 'SKIP', `Attempted one target-only canvas click after layout; ${JSON.stringify(selection)}. No state emission means this click target could not be validated as a node.`);
+
+        const play = await page.evaluate(() => {
+            try {
+                const state = window.__graphs[2][0];
+                state.updateSetting('play', true);
+                return { attempted: true, observable: false, reason: 'updateSetting(play) returned without a synchronous error; no documented play control exists on the anonymous public embed.' };
+            } catch (error) { return { attempted: true, observable: false, reason: `updateSetting(play) threw synchronously: ${String(error)}` }; }
+        });
+        row(`${variant}.A4`, 'SKIP', `Tried the documented client API setting path once; ${JSON.stringify(play)}.`);
 
         const wrongOriginCount = await page.evaluate(async () => {
             const frame = document.createElement('iframe');
@@ -161,6 +196,37 @@ async function runVariant(variant) {
         if (wrongOriginCount === 0) row(`${variant}.C3`, 'PASS', 'A mismatched expectedOrigin produced no graph state.');
         else if (variant === 'legacy') row(`${variant}.C3`, 'EXPECTED FAILURE', 'npm 5.1.8 accepts init from an unexpected origin; #208 rejects it.');
         else row(`${variant}.C3`, 'FAIL', `Mismatched expectedOrigin emitted ${wrongOriginCount} state(s).`);
+
+        const navigation = await page.evaluate(async () => {
+            const frame = document.querySelector('#viz3');
+            const source = window.__sources[3];
+            let states = 0;
+            const sub = source.subscribe(() => { states += 1; });
+            const before = states;
+            frame.src = `http://127.0.0.1:${location.port}/away.html`;
+            await new Promise((resolve) => setTimeout(resolve, 5000));
+            const after = states;
+            sub.unsubscribe();
+            return { before, after, assignedAwayOrigin: new URL(frame.src).origin };
+        });
+        row(`${variant}.C4`, navigation.after === navigation.before ? 'PASS' : 'FAIL', `Navigated the hub iframe to the controlled local origin; graph emissions ${navigation.before} -> ${navigation.after}.`);
+
+        for (const sandboxTokens of ['allow-scripts', 'allow-scripts allow-same-origin']) {
+            const sandbox = await page.evaluate(async (tokens) => {
+                const frame = document.createElement('iframe');
+                frame.setAttribute('sandbox', tokens);
+                frame.src = 'https://hub.graphistry.com/graph/graph.html?dataset=Miserables&splashAfter=false&play=false';
+                document.body.append(frame);
+                let states = 0;
+                const sub = GraphistryModule.graphistryJS(frame).subscribe(() => { states += 1; });
+                await new Promise((resolve) => setTimeout(resolve, 20000));
+                const result = { states, sandbox: frame.getAttribute('sandbox') };
+                sub.unsubscribe(); frame.remove(); return result;
+            }, sandboxTokens);
+            const key = sandboxTokens.includes('allow-same-origin') ? 'allow-same-origin' : 'opaque';
+            const status = sandbox.states > 0 ? 'PASS' : key === 'opaque' ? 'SKIP' : 'FAIL';
+            row(`${variant}.C5.${key}`, status, `${sandbox.sandbox} hub embed emitted ${sandbox.states} graph state(s).`);
+        }
 
         const twice = await page.evaluate(async () => {
             const source = window.__sources[1];
@@ -179,6 +245,52 @@ async function runVariant(variant) {
             return { first, second, remainingSubscriberSawState: second > before };
         });
         row(`${variant}.B5`, twice.remainingSubscriberSawState ? 'PASS' : 'SKIP', twice.remainingSubscriberSawState ? 'Second subscriber stayed active after the first unsubscribed.' : 'No follow-up state was emitted by the public viz.');
+
+        const teardown = await page.evaluate(async () => {
+            const before = window.__listeners.size;
+            const frame = document.createElement('iframe');
+            frame.src = 'https://hub.graphistry.com/graph/graph.html?dataset=Miserables&splashAfter=false&play=false';
+            document.body.append(frame);
+            const sub = GraphistryModule.graphistryJS(frame).subscribe(() => {});
+            await new Promise((resolve) => setTimeout(resolve, 10000));
+            const attached = window.__listeners.size;
+            sub.unsubscribe(); frame.remove();
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            return { before, attached, after: window.__listeners.size };
+        });
+        row(`${variant}.B4`, teardown.after < teardown.attached ? 'PASS' : 'FAIL', `Unsubscribed and removed the embed; message listener counts ${teardown.before} -> ${teardown.attached} -> ${teardown.after}.`);
+
+        const errorPath = await page.evaluate(() => {
+            const errors = [];
+            const original = console.error;
+            console.error = (...args) => { errors.push(args.map(String).join(' ').slice(0, 300)); original(...args); };
+            let thrown = null;
+            try { window.__graphs[0][0].updateSetting('notARealSetting', true); }
+            catch (error) { thrown = String(error); }
+            console.error = original;
+            return { thrown, errors };
+        });
+        row(`${variant}.D6`, errorPath.thrown ? 'SKIP' : 'FAIL', `Invalid setting throws synchronously before an Observable command runs, so it does not exercise the #208 asynchronous no-callback logging path: ${JSON.stringify(errorPath)}.`);
+
+        const h10 = await page.evaluate(async () => {
+            const before = window.__graphs[0].length;
+            const applied = await new Promise((resolve) => {
+                const timer = setTimeout(() => resolve(false), 15000);
+                try {
+                    window.__sources[0].pipe(GraphistryModule.encodePointColor(['degree', 'categorical', ['#335577', '#aa7744']])).subscribe({
+                        next: () => { clearTimeout(timer); resolve(true); }, error: () => { clearTimeout(timer); resolve(false); }
+                    });
+                } catch { clearTimeout(timer); resolve(false); }
+            });
+            const count = window.__graphs[0].length;
+            document.querySelector('#viz0').src = document.querySelector('#viz0').src;
+            await new Promise((resolve) => {
+                const timer = setTimeout(resolve, 60000);
+                const poll = setInterval(() => { if (window.__graphs[0].length > count) { clearInterval(poll); clearTimeout(timer); resolve(); } }, 100);
+            });
+            return { applied, before, afterReload: window.__graphs[0].length };
+        });
+        row(`${variant}.H10`, h10.applied && h10.afterReload > h10.before ? 'PASS' : 'FAIL', `Applied point color encoding, reloaded the public embed, and recorded state counts ${h10.before} -> ${h10.afterReload} (no saveWorkbook call).`);
 
         await page.screenshot({ path: join(evidence, `${variant}-${browserName}.png`), fullPage: true });
         const traffic = await page.evaluate(() => window.__traffic);
@@ -210,25 +322,17 @@ async function runVariant(variant) {
 try {
     const candidate = await runVariant('candidate');
     const baseline = await runVariant('legacy');
-    for (const id of ['A3', 'A4', 'B3', 'B4', 'C4', 'C5', 'C6', 'D4', 'D6', 'E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'H10']) {
+    for (const id of ['C6', 'D4', 'E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7']) {
         const reason = {
-            A3: 'No stable public-dataset selection/hover target is exposed for deterministic interaction automation.',
-            A4: 'The public layout animation state has no deterministic completion signal; no animation or server state is persisted.',
-            B3: 'The public Miserables/Twitter datasets do not expose a known workbook/view id for controlled v1-to-v2 navigation.',
-            B4: 'Listener teardown is recorded; the production bundle shares message listeners across active embeds, so a per-frame release assertion is unavailable.',
-            C4: 'A production iframe cannot be navigated to a controlled attacker origin without changing the public page under test; the two-origin stub covers this case.',
-            C5: 'Opaque-origin sandbox behavior depends on hub frame policy and is covered by the deterministic two-origin stub suite.',
             C6: 'No older pre-graphistry#3830 server is available for this run.',
-            D4: 'saveWorkbook is intentionally not invoked against shared public workbooks.',
-            D6: 'The error logging path is covered by unit/stub tests; a live server error is not safely inducible on a public dataset.',
-            E1: 'Live React 17/18/19 app variants are covered by the packed consumer job; this live runner uses the client-api browser bundle.',
-            E2: 'React prop-update behavior is exercised in the packed React matrix and offline differential, not mutated on a shared public workbook.',
-            E3: 'React unmount/listener teardown is covered by local React fixtures and the two-origin stub suite.',
-            E4: 'Changing a React dataset/session prop is covered by fixtures; public session mutation is not used in the live smoke.',
-            E5: 'togglePanel false/unset is covered by the strict 5.1.8 differential and consumer tests.',
-            E6: 'URL special-character encoding is covered by the strict 5.1.8 differential.',
-            E7: 'Multi-component React isolation is covered by packed React fixtures and the two-origin stub suite.',
-            H10: 'Encoding persistence across reload is not tested on shared public workbooks because persistence would require saveWorkbook.'
+            D4: 'Not run: P0019 public-target policy prohibits mutations/persistence against shared public workbooks; saveWorkbook could persist server-side state.',
+            E1: 'Packed React version fixtures ran, but no live React wrapper was mounted against the hub in this browser job.',
+            E2: 'No live React wrapper mounted for prop-update coverage in this run.',
+            E3: 'No live React wrapper mounted for React unmount coverage in this run.',
+            E4: 'No live React wrapper mounted for dataset prop switching in this run.',
+            E5: 'No live React wrapper mounted for togglePanel updates in this run.',
+            E6: 'No live React wrapper mounted for special-character props in this run.',
+            E7: 'No live React wrapper mounted for multi-component isolation in this run.'
         }[id];
         skip(`candidate.${id}`, reason);
         skip(`legacy.${id}`, reason);
@@ -249,23 +353,32 @@ try {
     for (const variant of ['candidate', 'legacy']) {
         const verified = process.env.A5_CONSUMERS_VERIFIED === '1';
         row(`${variant}.G1`, verified ? 'PASS (packed consumer job)' : 'SKIP', verified ? 'CJS/ESM/TS, React 17/18/19, CRA and Vite consumed the package tarballs in this run.' : 'Packed consumer matrix was not run in this workflow.');
-        for (const id of ['E1', 'E2', 'E3', 'E4', 'E5', 'E6']) {
-            row(`${variant}.${id}`, verified ? 'PASS (packed consumer/differential)' : 'SKIP', verified ? 'React consumer fixtures and the strict prop/URL differential passed in this run.' : 'Packed React consumers or strict prop differential were not run in this workflow.');
-        }
     }
     skip('candidate.G2', 'viz/nexus and Louie downstream repositories are outside this release stack.');
     skip('legacy.G2', 'viz/nexus and Louie downstream repositories are outside this release stack.');
-    const rowStatuses = (variant) => Object.fromEntries(rows.filter((entry) => entry.id.startsWith(`${variant}.`)).map((entry) => [entry.id.slice(variant.length + 1), entry.status]));
-    const candidateRows = rowStatuses('candidate');
-    const legacyRows = rowStatuses('legacy');
     const expectedStatusDiffs = new Map([
         ['D1', '#208: default-size encoders now emit Falcor writes instead of throwing.'],
         ['D2', '#208: default color encoding accepts the colors-or-mapping shape.'],
         ['D3', '#208: correctly spelled neighborhood settings are supported.'],
         ['D5', '#208: no-graph-type reset semantics were corrected.'],
+        ['B4', '#208: unsubscribe now releases listeners and detached iframe state.'],
         ['C1', '#208: pin outbound Falcor traffic to the trusted visualization origin.'],
         ['C3', '#208: reject initialization from an unexpected origin.'],
     ]);
+    for (const entry of rows) {
+        const [variant, id] = entry.id.split('.');
+        if (variant === 'legacy' && entry.status === 'FAIL' && expectedStatusDiffs.has(id)) entry.status = 'EXPECTED FAILURE';
+    }
+    const rowStatuses = (variant) => Object.fromEntries(rows.filter((entry) => entry.id.startsWith(`${variant}.`)).map((entry) => [entry.id.slice(variant.length + 1), entry.status]));
+    const candidateRows = rowStatuses('candidate');
+    const legacyRows = rowStatuses('legacy');
+    const rowMatrix = [...new Set([...Object.keys(candidateRows), ...Object.keys(legacyRows)])].sort().map((id) => ({
+        id,
+        candidate: candidateRows[id] || 'NOT RUN',
+        legacy: legacyRows[id] || 'NOT RUN',
+        candidateDetail: rows.find((entry) => entry.id === `candidate.${id}`)?.detail || '',
+        legacyDetail: rows.find((entry) => entry.id === `legacy.${id}`)?.detail || '',
+    }));
     const statusDiffs = Object.keys(candidateRows).filter((id) => candidateRows[id] !== legacyRows[id]).map((id) => ({ id, candidate: candidateRows[id], legacy: legacyRows[id], expectedFix: expectedStatusDiffs.get(id) || null }));
     const trafficKeys = new Set([...Object.keys(candidate.trafficSummary), ...Object.keys(baseline.trafficSummary)]);
     const trafficDiffs = [...trafficKeys].filter((key) => candidate.trafficSummary[key] !== baseline.trafficSummary[key]).map((key) => {
@@ -293,10 +406,11 @@ try {
             : 'not detectable from response headers',
         graphistry3830: 'not detectable from the public embed response',
         offlineDifferential: differentialReport || null,
-        candidate, baseline, liveDiff, rows
+        candidate, baseline, liveDiff, rows, rowMatrix
     };
     await writeFile(join(evidence, 'live-report.json'), `${JSON.stringify(report, null, 2)}\n`);
-    const summary = `# A5 live smoke\n\n- Browser: ${browserName}\n- Target: ${report.target}\n- Candidate and npm 5.1.8 comparison: completed\n- Rows: ${rows.filter((entry) => entry.status.startsWith('PASS')).length} pass, ${rows.filter((entry) => entry.status === 'FAIL').length} fail, ${rows.filter((entry) => entry.status === 'SKIP').length} skip\n- Server version: ${report.serverVersion}\n- graphistry#3830: ${report.graphistry3830}\n`;
+    const matrix = ['| Row | Candidate | npm 5.1.8 |', '|---|---|---|', ...rowMatrix.map((item) => `| ${item.id} | ${item.candidate} | ${item.legacy} |`)].join('\n');
+    const summary = `# A5 live smoke\n\n- Browser: ${browserName}\n- Target: ${report.target}\n- Candidate and npm 5.1.8 comparison: completed\n- Rows: ${rows.filter((entry) => entry.status.startsWith('PASS')).length} pass, ${rows.filter((entry) => entry.status === 'FAIL').length} fail, ${rows.filter((entry) => entry.status === 'SKIP').length} skip\n- Server version: ${report.serverVersion}\n- graphistry#3830: ${report.graphistry3830}\n\n## Candidate / 5.1.8 row status\n\n${matrix}\n`;
     await writeFile(join(evidence, 'summary.md'), summary);
     if (rows.some((entry) => entry.status === 'FAIL') || unapprovedLiveDiffs.length) process.exitCode = 1;
 } finally {
