@@ -96,6 +96,7 @@ jobs:
           BASELINE_VERSION: ${{ needs.candidate-pack.outputs.baseline_version }}
           CANDIDATE_VERSION: ${{ needs.candidate-pack.outputs.candidate_version }}
           A5_REPORT_PATH: ${{ runner.temp }}/a5-differential.json
+          A5_REQUIRE_STRICT_REPORT: '1'
         run: projects/compat-tests/run-packed-differential.sh "$RUNNER_TEMP/rc-packages"
       - name: Build CJS, ESM, TypeScript, React 17/18/19, CRA and Vite consumers
         env:
@@ -147,6 +148,7 @@ jobs:
           BASELINE_VERSION: ${{ needs.candidate-pack.outputs.baseline_version }}
           CANDIDATE_VERSION: ${{ needs.candidate-pack.outputs.candidate_version }}
           A5_DIFFERENTIAL_REPORT: ${{ runner.temp }}/a5-differential.json
+          A5_REQUIRE_DIFFERENTIAL_REPORT: '1'
           A5_EVIDENCE_DIR: ${{ runner.temp }}/a5-live-${{ matrix.browser }}
           A5_CLIENT_API_IIFE: ${{ github.workspace }}/projects/rc-tests/node_modules/@graphistry/client-api/dist/index.full.iife.js
         run: node projects/rc-tests/run-live.mjs
@@ -221,6 +223,10 @@ jobs:
             *) echo "Publishing requires master or a release branch; got $GITHUB_REF." >&2; exit 1 ;;
           esac
           echo "Source commit SHA for the package artifact: $GITHUB_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
       - uses: actions/download-artifact@v4
         with:
           name: rc-packages-${{ needs.candidate-pack.outputs.candidate_version }}
