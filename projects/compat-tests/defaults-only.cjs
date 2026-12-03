@@ -85,6 +85,13 @@ async function assertDefaultsOnly({ React, jsx, Graphistry, render, settle, wait
   };
   process.stdout.write('[defaults-only] ' + React.version + ' ' + JSON.stringify(initialSnapshot) + '\n');
 
+  for (const [play, expectedPlay] of [[2.5, '2500'], [0.4, '400']]) {
+    render(jsx(Graphistry, { dataset: 'Miserables', play }));
+    const playIframe = rootNode.querySelector('iframe');
+    assert.equal(new URL(playIframe.src, 'https://host.test').searchParams.get('play'), expectedPlay,
+      'fractional play seconds convert to rounded milliseconds');
+  }
+
   render(null);
   await settle();
   calls.length = 0;
