@@ -1,0 +1,20 @@
+name: Release candidate dispatch stub
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Optional ref to identify in this dispatch
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  stub:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm release dispatch wiring
+        run: echo "Release candidate workflow dispatch stub; ref=${{ inputs.ref || github.ref }}"

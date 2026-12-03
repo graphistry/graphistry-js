@@ -1,0 +1,22 @@
+name: Nightly live dispatch stub
+
+on:
+  schedule:
+    - cron: '0 11 * * *'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Optional ref to identify in this dispatch
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  stub:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm nightly dispatch wiring
+        run: echo "Nightly live workflow dispatch stub; ref=${{ inputs.ref || github.ref }}"
