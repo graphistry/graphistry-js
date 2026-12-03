@@ -68,7 +68,7 @@
   ],
   "keywords": [],
   "author": "Graphistry, Inc <https://graphistry.com>",
-  "license": "ISC",
+  "license": "Apache-2.0",
   "dependencies": {
     "@graphistry/client-api": "^5.1.8",
     "crypto-browserify": "3.12.0",
