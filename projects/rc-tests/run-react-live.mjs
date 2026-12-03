@@ -371,8 +371,8 @@ for (const version of selectedVersions) {
     const candidateOnly = comparable ? (candidateClick?.unapprovedSignatures || []).filter((signature) => !baselineSignatures.includes(signature)) : [];
     const status = !comparable ? 'SKIP' : candidateOnly.length ? 'FAIL' : 'PASS';
     rows.push({ id: 'E10.compare.' + version.name, variant: 'comparison', version: version.name, status, detail: !comparable
-        ? 'Same-click comparison unavailable: candidate=' + (candidateClick?.clickAttempted ? 'clicked' : candidateClick?.reason || 'missing') + '; 5.1.8=' + (baselineClick?.clickAttempted ? 'clicked' : baselineClick?.reason || 'missing') + '.'
-        : 'Same fixed canvas point (160,120) compared candidate and 5.1.8; unapproved candidate-only error signatures=' + candidateOnly.length + '; candidate errors=' + candidateClick.errors.length + '; baseline errors=' + baselineClick.errors.length + '.' });
+        ? 'Same-click comparison unavailable: candidate=' + (candidateClick?.clickAttempted ? 'clicked' : candidateClick?.reason || 'missing') + '; ' + baselineVersion + '=' + (baselineClick?.clickAttempted ? 'clicked' : baselineClick?.reason || 'missing') + '.'
+        : 'Same fixed canvas point (160,120) compared candidate and ' + baselineVersion + '; unapproved candidate-only error signatures=' + candidateOnly.length + '; candidate errors=' + candidateClick.errors.length + '; baseline errors=' + baselineClick.errors.length + '.' });
 }
 const candidate17Click = e10Reports.find((report) => report.variant === 'candidate' && report.version === 'react17');
 const candidate18Click = e10Reports.find((report) => report.variant === 'candidate' && report.version === 'react18-strict');
