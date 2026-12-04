@@ -39,6 +39,7 @@
   "overrides": {
     "nx": {
       "js-yaml": "4.3.2"
-    }
+    },
+    "@parcel/watcher": "^2.4.1"
   }
 }

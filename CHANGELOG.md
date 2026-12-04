@@ -33,6 +33,8 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 ### Infra
 
+* The Docker build image no longer installs Python, make, or g++; the root watcher lock uses packaged platform binaries.
+
 * CI verifies packed consumers, the supported React matrix, browser messaging, and supported Node.js runtimes.
 * Release automation builds package tarballs once and tests those artifacts before publication.
 
