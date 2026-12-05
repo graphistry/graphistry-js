@@ -77,12 +77,12 @@
     "@babel/core": "^7.17.10",
     "@babel/preset-env": "7.17.10",
     "clean-jsdoc-theme": "^4.2.6",
-    "esbuild": "0.14.39",
-    "eslint": "7.32.0",
+    "esbuild": "0.28.1",
+    "eslint": "10.16.0",
     "fast-check": "^3.23.2",
     "jsdoc": "^4.0.2",
     "jsdoc-babel": "~0.5.0",
-    "rimraf": "3.0.2"
+    "rimraf": "6.1.4"
   },
   "dependencies": {
     "@graphistry/falcor-json-graph": "^2.9.10",
