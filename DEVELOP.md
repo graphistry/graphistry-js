@@ -47,7 +47,7 @@ docker compose build
 ./docs-build/jsdocs  # jsdocs
 ```
 
-# Example dev setup for `client-api` / `react-client-api`
+# Example package build setup for `client-api` / `client-api-react`
 
 Terminal A
  - `cd projects/client-api`
@@ -61,9 +61,7 @@ Terminal B
  - `npm run build:rollup-watch`
 
 Terminal C
- - `cd projects/cra-test`
- - `npm link @graphistry/client-api-react`
- - `npm start`
+ - Use the packed Vite consumer smoke in `projects/compat-tests` to verify the built packages without manual links.
 
 # Docker
 
@@ -146,7 +144,7 @@ To regenerate:
 
 Use Node.js 22, 24 or 26 for supported development and production runtimes. Node.js 20 is end of life; CI keeps it as a non-blocking best-effort canary only. CI pins npm 11.6.2 and has three tiers:
 
-1. **Tier 1 — pull request CI**: clean install of every lockfile, package lint/build/unit tests on Node 22/26, property tests, packed artifact checks, the packed Node API runtime matrix on Node 22/24/26, a non-blocking Node 20 canary, the React 16.14/17/18 StrictMode/19 matrix, browser stub tests, and CJS/ESM/TypeScript/CRA/Vite consumer builds. The offline differential compares the candidate with the baseline (latest published, currently 5.1.8).
+1. **Tier 1 — pull request CI**: clean install of every lockfile, package lint/build/unit tests on Node 22/26, property tests, packed artifact checks, the packed Node API runtime matrix on Node 22/24/26, a non-blocking Node 20 canary, the React 16.14/17/18 StrictMode/19 matrix, browser stub tests, and CJS/ESM/TypeScript/Vite consumer builds. The offline differential compares the candidate with the baseline (latest published, currently 5.1.8).
 2. **Tier 2 — release candidate**: `release-candidate.yml` builds the four tarballs once, tests the same artifact against the published baseline, runs the React 17/18 StrictMode/19 and CRA live rows in Chromium, and runs the public-Hub browser harness in Chromium, Firefox, and WebKit. In that harness, E1–E7 are explicitly skipped because no React wrapper is mounted; H1–H9 report the packed offline differential result; H10 is live. Browser install or TLS errors FAIL in every environment. Publishing stays behind `npm-release` approval.
 3. **Tier 3 — post-merge/nightly**: `nightly-live.yml` runs the low-rate public-hub smoke against master; after an approved publish the release workflow installs the published candidate and checks Node CJS/ESM exports.
 

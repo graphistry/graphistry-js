@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "test:live": "node run-live.mjs",
-    "test:workflow-policy": "node test/workflow-policy.test.mjs && node --test test/differential-report.test.mjs",
+    "test:workflow-policy": "node test/workflow-policy.test.mjs && node --test test/differential-report.test.mjs test/retry-npm-install.test.mjs",
     "test:post-publish": "node post-publish-smoke.mjs"
   },
   "devDependencies": {

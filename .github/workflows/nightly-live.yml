@@ -13,8 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Pin npm
@@ -28,7 +28,7 @@ jobs:
           git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/master-src"
           cp tools/pack-public-packages.sh tools/version-public-packages.mjs "$RUNNER_TEMP/master-src/tools/"
           A5_INSTALL_MODE=install "$RUNNER_TEMP/master-src/tools/pack-public-packages.sh" "$RUNNER_TEMP/master-packages"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: nightly-master-packages
           path: ${{ runner.temp }}/master-packages/*.tgz
@@ -41,13 +41,13 @@ jobs:
     timeout-minutes: 30
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Pin npm
         run: npm install --global npm@11.6.2
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: nightly-master-packages
           path: ${{ runner.temp }}/master-packages
@@ -73,7 +73,7 @@ jobs:
           else
             echo "Live smoke did not produce a summary; inspect job logs." >> "$GITHUB_STEP_SUMMARY"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: nightly-live-evidence

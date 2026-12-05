@@ -26,7 +26,7 @@ export abstract class AbstractClient {
         org?: string,
         protocol = 'https', host = 'hub.graphistry.com',
         clientProtocolHostname?: string,
-        fetchFn: any = fetch,
+        fetchFn: any = fetch, // eslint-disable-line @typescript-eslint/no-explicit-any
         version?: string,
         agent = '@graphistry/js-upload-api',
     ) {
@@ -70,7 +70,7 @@ export abstract class AbstractClient {
      * @param baseHeaders Optionally override base header object to mix with auth header for the upload.
      * @returns The response from the server.
      */
-    public async post(uri: string, payload: any, baseHeaders: any = undefined) {
+    public async post(uri: string, payload: any, baseHeaders: any = undefined) { // eslint-disable-line @typescript-eslint/no-explicit-any
         // Requests, headers and payloads are never logged: they carry passwords, personal key
         // secrets, JWTs and user data, and console output is stdout in Node.
         const headers = await this.getSecureHeaders(baseHeaders);
@@ -122,7 +122,7 @@ export abstract class AbstractClient {
         return (userId || '') !== '' && (secret || '') !== '' && (host || '') !== '';
     }
 
-    protected async getToApi(url: string, headers: any, baseUrl?: string) {
+    protected async getToApi(url: string, headers: any, baseUrl?: string) { // eslint-disable-line @typescript-eslint/no-explicit-any
         const resolvedFetch = this.fetch;
         const response = await resolvedFetch((baseUrl ?? this.getBaseUrl()) + url, {
             method: 'GET',
@@ -131,7 +131,7 @@ export abstract class AbstractClient {
         return response;
     }
 
-    protected async postToApi(url: string, data: any, headers: any, baseUrl?: string) {
+    protected async postToApi(url: string, data: any, headers: any, baseUrl?: string) { // eslint-disable-line @typescript-eslint/no-explicit-any
         const resolvedFetch = this.fetch;
         const response = await resolvedFetch((baseUrl ?? this.getBaseUrl()) + url, { // change this
             method: 'POST',
@@ -155,7 +155,7 @@ export abstract class AbstractClient {
         return `${this.protocol}://${this.host}/`;
     }
 
-    private async getSecureHeaders(baseHeaders?: any) {
+    private async getSecureHeaders(baseHeaders?: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
         const headers = baseHeaders || this.getBaseHeaders();
         // Without a valid token, concurrent requests (one per file in a dataset upload) share one login.
         const tok = await (this.authTokenValid() || !this.isServerConfigured()

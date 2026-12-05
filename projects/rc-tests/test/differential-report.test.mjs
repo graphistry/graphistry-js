@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyLiveStatusPair, missingCandidateRowFailures, validateDifferentialReport } from '../differential-report.mjs';
+import { classifyLiveStatusPair, groupCandidateOnlyPasses, missingCandidateRowFailures, validateDifferentialReport } from '../differential-report.mjs';
 
 const versions = { baselineVersion: '1.2.3', candidateVersion: '2.3.4' };
 const valid = { ...versions, mode: 'strict', unapproved: [], missingExpected: [] };
@@ -13,6 +13,29 @@ test('reports candidate PASS / baseline SKIP as inconclusive, including G1', () 
     const fixes = new Map();
     assert.equal(classifyLiveStatusPair('G1', 'PASS (packed consumer job)', 'SKIP', fixes).classification, 'inconclusive-baseline');
     assert.equal(classifyLiveStatusPair('A2', 'PASS', 'SKIP', fixes).classification, 'inconclusive-baseline');
+});
+
+
+test('groups candidate-only passes by missing and skipped baseline rows', () => {
+    assert.deepEqual(groupCandidateOnlyPasses(
+        { A2: 'PASS', B1: 'PASS (candidate)', C1: 'PASS' },
+        { A2: 'SKIP', B1: 'EXPECTED FAILURE', C1: 'PASS' },
+    ), {
+        candidateOnlyPasses: [{ id: 'A2', candidate: 'PASS', baseline: 'SKIP' }],
+        missingBaselineRows: [],
+        skippedBaselineRows: ['A2'],
+    });
+    assert.deepEqual(groupCandidateOnlyPasses(
+        { A2: 'PASS', B1: 'PASS' },
+        { A2: 'NOT RUN' },
+    ), {
+        candidateOnlyPasses: [
+            { id: 'A2', candidate: 'PASS', baseline: 'NOT RUN' },
+            { id: 'B1', candidate: 'PASS', baseline: 'NOT RUN' },
+        ],
+        missingBaselineRows: ['A2', 'B1'],
+        skippedBaselineRows: [],
+    });
 });
 
 test('allows candidate PASS / baseline EXPECTED FAILURE only when the row is intended', () => {

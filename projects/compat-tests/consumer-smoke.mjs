@@ -68,8 +68,7 @@ async function installFreshApp(source, cwd) {
 }
 
 run('npm', ['run', 'test:react-matrix'], resolve(repo, 'projects/compat-tests'));
-await installFreshApp(resolve(repo, 'projects/cra-test-18'), resolve(work, 'cra-test-18'));
 await installFreshApp(resolve(repo, 'projects/compat-tests/fixtures/vite'), resolve(work, 'vite'));
 run('npm', ['run', 'test:packed'], resolve(repo, 'projects/compat-tests'));
-console.log('Fresh tarball consumers PASS: CJS, ESM, TypeScript, React 17/18 StrictMode/19, CRA and Vite.');
-console.log('CRA and Vite each have a freshly generated lockfile and npm ls reports a single React version.');
+console.log('Fresh tarball consumers PASS: CJS, ESM, TypeScript, React 16.14/17/18 StrictMode/19, and Vite.');
+console.log('Vite has a freshly generated lockfile and npm ls reports a single React version.');

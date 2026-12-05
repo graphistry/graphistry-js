@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright';
-import { classifyLiveStatusPair, missingCandidateRowFailures, validateDifferentialReport } from './differential-report.mjs';
+import { classifyLiveStatusPair, groupCandidateOnlyPasses, missingCandidateRowFailures, validateDifferentialReport } from './differential-report.mjs';
 import { hasCompletedReloadState } from './reload-evidence.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -543,6 +543,7 @@ async function runVariant(variant) {
         row(`candidate.${failure.id}`, failure.status, failure.detail);
     }
     const candidateRows = rowStatuses('candidate');
+    const candidateOnlyGroups = groupCandidateOnlyPasses(candidateRows, legacyRows);
     const rowMatrix = [...new Set([...Object.keys(candidateRows), ...Object.keys(legacyRows)])].sort().map((id) => ({
         id,
         candidate: candidateRows[id] || 'NOT RUN',
@@ -566,10 +567,8 @@ async function runVariant(variant) {
         difference.classification = classification.classification;
         difference.expectedFix = classification.expectedFix;
     }
-    const inconclusiveBaseline = statusDiffs.filter((item) => item.classification === 'inconclusive-baseline').map((item) => ({
-        id: item.id,
-        candidate: item.candidate,
-        baseline: item.legacy,
+    const inconclusiveBaseline = candidateOnlyGroups.candidateOnlyPasses.map((item) => ({
+        ...item,
         reason: rows.find((entry) => entry.id === `legacy.${item.id}`)?.detail || 'No baseline result was recorded.',
     }));
     const candidateSkips = rows.filter((entry) => entry.id.startsWith('candidate.') && entry.status === 'SKIP').map((entry) => ({
@@ -583,6 +582,9 @@ async function runVariant(variant) {
         statusDiffs,
         trafficDiffs,
         inconclusiveBaseline,
+        candidateOnlyPasses: candidateOnlyGroups.candidateOnlyPasses,
+        missingBaselineRows: candidateOnlyGroups.missingBaselineRows,
+        skippedBaselineRows: candidateOnlyGroups.skippedBaselineRows,
         candidateSkips,
         missingCandidateRows: missingCandidateFailures.map((failure) => failure.id),
         screenshotSha256: { candidate: candidate.screenshotSha256, legacy: baseline.screenshotSha256, byteEqual: candidate.screenshotSha256 && baseline.screenshotSha256 ? candidate.screenshotSha256 === baseline.screenshotSha256 : null },

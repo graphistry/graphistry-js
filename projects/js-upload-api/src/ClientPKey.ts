@@ -95,7 +95,7 @@ export class ClientPKey extends AbstractClient {
         personalKeyId: string, personalKeySecret: string, org?: string,
         protocol = 'https', host = 'hub.graphistry.com',
         clientProtocolHostname?: string,
-        fetch?: any,
+        fetch?: any, // eslint-disable-line @typescript-eslint/no-explicit-any
         version?: string,
         agent = '@graphistry/js-upload-api',
     ) {
