@@ -185,6 +185,8 @@ jobs:
           cd "$RUNNER_TEMP/a5-consumer"
           npm init -y
           npm install --no-audit --no-fund "$RUNNER_TEMP"/a5-packages/*.tgz
+      - name: Install compatibility test dependencies
+        run: npm --prefix projects/compat-tests ci
       - name: Run unit and differential checks against the packed artifact
         env:
           A5_PACK_DIR: ${{ runner.temp }}/a5-packages
