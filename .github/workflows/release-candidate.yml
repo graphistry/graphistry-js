@@ -211,6 +211,7 @@ jobs:
       name: npm-release
     permissions:
       contents: read
+      id-token: write
     steps:
       - name: Guard publish trigger and identify source artifact
         shell: bash
@@ -227,8 +228,7 @@ jobs:
           echo "Source commit SHA for the package artifact: $GITHUB_SHA"
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          registry-url: https://registry.npmjs.org
+          node-version: 24
       - uses: actions/download-artifact@v4
         with:
           name: rc-packages-${{ needs.candidate-pack.outputs.candidate_version }}
@@ -239,15 +239,15 @@ jobs:
           set -euo pipefail
           echo "SHA-256 of package tarballs to publish:"
           sha256sum "$RUNNER_TEMP"/rc-packages/*.tgz
-      - name: Publish the exact tested tarballs in dependency order
+      - name: Publish the exact tested tarballs in dependency order (OIDC Trusted Publishing)
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           CANDIDATE_VERSION: ${{ needs.candidate-pack.outputs.candidate_version }}
         shell: bash
         run: |
           set -euo pipefail
+          echo "Publishing with npm $(npm --version) via OIDC Trusted Publishing"
           for package in js-upload-api client-api client-api-react node-api; do
-            npm publish "$RUNNER_TEMP/rc-packages/graphistry-$package-$CANDIDATE_VERSION.tgz" --access public
+            npm publish "$RUNNER_TEMP/rc-packages/graphistry-$package-$CANDIDATE_VERSION.tgz" --access public --provenance --registry https://registry.npmjs.org
           done
 
   post-publish-smoke:

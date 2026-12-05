@@ -169,8 +169,8 @@ The release-candidate workflow builds the four public packages once, stores the 
 Before enabling publishing, set up its protections in this order:
 
 1. Create the GitHub Environment `npm-release`, require authorized reviewers, and restrict deployment branches to `master` and `release/*`.
-2. Add an environment-scoped `NPM_TOKEN` using an npm automation token scoped to the four public packages.
-3. After verifying the environment rules and secret, set repository variable `NPM_RELEASE_ENABLED` to the exact string `true`.
+2. Configure npm OIDC Trusted Publishing on npmjs.com for each of the four public packages (`@graphistry/js-upload-api`, `@graphistry/client-api`, `@graphistry/client-api-react`, `@graphistry/node-api`): owner `graphistry`, repository `graphistry-js`, workflow `release-candidate.yml`, environment `npm-release`. No static `NPM_TOKEN` secret is needed.
+3. After verifying the environment rules and npm Trusted Publishers, set repository variable `NPM_RELEASE_ENABLED` to the exact string `true`.
 
 Dispatch defaults `enable_publish` to false; keep it false for validation runs. Publishing also requires `workflow_dispatch` from `master` or `release/*`; pull-request, push, and schedule runs cannot publish. The job performs a runtime event/ref guard and records the source commit and package tarball SHA-256 values before publishing. GitHub environment approval remains required.
 

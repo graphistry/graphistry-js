@@ -21,6 +21,8 @@ const requiredGate = (condition) => {
 };
 
 assert.equal(publish.environment.name, 'npm-release');
+assert.equal(publish.permissions?.contents, 'read', 'publish must keep contents read-only');
+assert.equal(publish.permissions?.['id-token'], 'write', 'publish must request id-token: write for npm OIDC Trusted Publishing');
 requiredGate(normalize(publish.if));
 requiredGate(normalize(smoke.if));
 assert.match(normalize(smoke.if), /needs\.publish\.result == 'success'/);
@@ -30,8 +32,15 @@ assert.match(firstRunStep.name, /Guard publish trigger/);
 assert.match(firstRunStep.run, /GITHUB_EVENT_NAME/);
 assert.match(firstRunStep.run, /GITHUB_REF/);
 assert.match(firstRunStep.run, /GITHUB_SHA/);
-const registrySetup = publish.steps.find((step) => step.uses === 'actions/setup-node@v4' && step.with?.['registry-url']);
-assert.equal(registrySetup?.with['registry-url'], 'https://registry.npmjs.org', 'publish must configure npm registry-scoped token auth');
+const nodeSetup = publish.steps.find((step) => step.uses === 'actions/setup-node@v4');
+assert.equal(nodeSetup?.with?.['node-version'], 24, 'publish must use Node 24+ (npm >= 11.5.1) for OIDC Trusted Publishing');
+assert.equal(nodeSetup?.with?.['registry-url'], undefined, 'publish must not configure static token registry-url auth alongside OIDC');
+
+const publishStep = publish.steps.find((step) => String(step.run || '').includes('npm publish'));
+assert.ok(publishStep, 'publish job must run npm publish');
+assert.equal(publishStep.env?.NODE_AUTH_TOKEN, undefined, 'publish must not pass NODE_AUTH_TOKEN when using OIDC Trusted Publishing');
+assert.doesNotMatch(JSON.stringify(publish), /NPM_TOKEN/, 'publish must not reference static NPM_TOKEN secret');
+assert.match(publishStep.run, /--access public --provenance --registry https:\/\/registry\.npmjs\.org/);
 
 const digestStep = publish.steps.find((step) => step.name === 'Identify exact package artifact digests');
 assert.ok(digestStep, 'publish job must identify the exact tarballs');
