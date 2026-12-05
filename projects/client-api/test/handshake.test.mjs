@@ -1,0 +1,616 @@
+// Embed protocol tests for @graphistry/client-api: a fake browser window and fake viz frames that
+// speak the real protocol (ready -> init from the frame's own window and origin, ack, Falcor
+// operations, subscriptions). Run with `npm run test:unit` (bundles with esbuild, then runs in
+// plain Node with assert; no test framework, so it runs on the Node version of the CI image).
+import assert from 'assert';
+
+// The fake window must exist before client-api is evaluated (it reads window at subscribe time).
+const listeners = new Map();
+const fakeWindow = new EventTarget();
+const addEventListener = fakeWindow.addEventListener.bind(fakeWindow);
+const removeEventListener = fakeWindow.removeEventListener.bind(fakeWindow);
+fakeWindow.addEventListener = (type, handler, ...rest) => {
+    if (type === 'message') listeners.set(handler, (listeners.get(handler) || 0) + 1);
+    return addEventListener(type, handler, ...rest);
+};
+fakeWindow.removeEventListener = (type, handler, ...rest) => {
+    if (type === 'message' && listeners.has(handler)) {
+        const count = listeners.get(handler) - 1;
+        if (count) listeners.set(handler, count); else listeners.delete(handler);
+    }
+    return removeEventListener(type, handler, ...rest);
+};
+globalThis.window = fakeWindow;
+// client-api traces every step at debug/info level; keep the test output readable
+console.debug = () => {};
+console.info = () => {};
+const messageListeners = () => Array.from(listeners.values()).reduce((a, b) => a + b, 0);
+
+const { graphistryJS, labelUpdates, selectionUpdates, updateSetting } = await import('../src/index.js');
+
+const tests = [];
+const test = (name, fn) => tests.push({ name, fn });
+const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+async function waitFor(predicate, label, timeoutMs = 2000) {
+    const deadline = Date.now() + timeoutMs;
+    while (!predicate()) {
+        if (Date.now() > deadline) throw new Error(`timeout waiting for ${label}`);
+        await tick(5);
+    }
+}
+const withTimeout = (promise, ms, label) => Promise.race([
+    promise,
+    new Promise((resolve, reject) => setTimeout(() => reject(new Error(`timeout waiting for ${label}`)), ms))
+]);
+
+const messageEvent = (data, source, origin) => {
+    const event = new Event('message');
+    Object.defineProperties(event, { data: { value: data }, source: { value: source }, origin: { value: origin } });
+    return event;
+};
+
+// A viz page in an iframe: posts to the parent from its own window and origin, and receives the
+// parent's posts only when their targetOrigin matches, like a browser.
+class FakeFrame {
+    constructor({ origin = 'https://viz.test', workbook, view }) {
+        this.origin = origin;
+        this.workbook = workbook;
+        this.view = view;
+        this.title = 'first cache';
+        this.received = [];
+        this.dropped = [];
+        // subscription counts per path; the page starts with none, like the viz page
+        this.subscriptions = {};
+        // when set, the next get is answered with this Falcor error
+        this.failNextGet = null;
+        this.window = { postMessage: (data, targetOrigin) => this.receive(data, targetOrigin) };
+    }
+    // the page in the iframe reloads: its subscriptions start empty and it says hello again
+    reloadPage(iframe) {
+        this.subscriptions = {};
+        iframe.load();
+        this.init();
+    }
+    cache() {
+        const { workbook: w, view: v } = this;
+        return {
+            workbooks: { open: { $type: 'ref', value: ['workbooksById', w] } },
+            workbooksById: { [w]: {
+                id: w,
+                title: this.title,
+                views: { current: { $type: 'ref', value: ['workbooksById', w, 'viewsById', v] } },
+                viewsById: { [v]: { id: v } }
+            } }
+        };
+    }
+    toParent(data, origin = this.origin) {
+        // a browser delivers a copy of each posted message (structured clone)
+        const copy = JSON.parse(JSON.stringify(data));
+        setTimeout(() => fakeWindow.dispatchEvent(messageEvent(copy, this.window, origin)), 0);
+    }
+    init() {
+        this.toParent({ type: 'init', agent: 'graphistryjs', cache: this.cache(), subscriptionAPIVersion: 1 });
+    }
+    // label updates reach the parent only while it is subscribed, like the viz page
+    labels(labels) {
+        if (!(this.subscriptions['.labels'] > 0)) return;
+        this.toParent({ type: 'graphistry-sub-update', agent: 'graphistryjs', path: '.labels', data: { labels, simulating: false } });
+    }
+    receive(data, targetOrigin) {
+        this.received.push({ data, targetOrigin });
+        if (targetOrigin !== '*' && targetOrigin !== this.origin) {
+            this.dropped.push(data);
+            return;
+        }
+        if (data.type === 'ready') {
+            this.init();
+        } else if (data.type === 'graphistry-subscribe' || data.type === 'graphistry-unsubscribe') {
+            const count = this.subscriptions[data.path] || 0;
+            this.subscriptions[data.path] = data.type === 'graphistry-subscribe' ? count + 1 : Math.max(0, count - 1);
+        } else if (data.type === 'falcor-operation' && data.method === 'get' && this.failNextGet) {
+            const error = this.failNextGet;
+            this.failNextGet = null;
+            this.toParent({ type: `falcor-operation-${data.id}`, kind: 'E', error });
+        } else if (data.type === 'falcor-operation') {
+            const reply = (message) => this.toParent({ type: `falcor-operation-${data.id}`, ...message });
+            if (data.method === 'call' && JSON.stringify(data.callPath).includes('"save"')) {
+                // the viz save route saves and completes without a value (schema/workbooks.js)
+            } else if (data.method === 'call') {
+                // other calls answer with the workbook id
+                const w = this.workbook;
+                reply({ kind: 'N', value: { jsonGraph: { workbooksById: { [w]: { id: w } } }, paths: [['workbooksById', w, 'id']] } });
+            } else if (data.method === 'get') {
+                // a get answers from the page's own workbook and view
+                reply({ kind: 'N', value: { jsonGraph: this.cache(), paths: data.pathSets || [] } });
+            } else {
+                const jsonGraph = (data.jsonGraphEnvelope && data.jsonGraphEnvelope.jsonGraph) || {};
+                reply({ kind: 'N', value: { jsonGraph, paths: (data.jsonGraphEnvelope && data.jsonGraphEnvelope.paths) || [] } });
+            }
+            reply({ kind: 'C' });
+        }
+    }
+    operations() { return this.received.filter(({ data }) => data.type === 'falcor-operation'); }
+    typesReceived() { return this.received.map(({ data }) => data.type); }
+}
+
+class FakeIframe extends EventTarget {
+    constructor(frame) { super(); this.contentWindow = frame.window; }
+    load() { this.dispatchEvent(new Event('load')); }
+}
+
+const viewPath = (g) => g.view.getPath().join('.');
+
+// Subscribe to graphistryJS(iframe), collecting every emitted state.
+function connect(iframe, options) {
+    const states = [];
+    const sub = graphistryJS(iframe, options).subscribe({ next: (g) => states.push(g), error: (e) => states.push(e) });
+    return { states, sub, latest: () => states[states.length - 1] };
+}
+
+test('a graph accepts init only from its own iframe', async () => {
+    const frameA = new FakeFrame({ workbook: 'wA', view: 'vA' });
+    const frameB = new FakeFrame({ workbook: 'wB', view: 'vB' });
+    const a = connect(new FakeIframe(frameA));
+    await waitFor(() => a.states.length >= 1, 'graph A state');
+    assert.strictEqual(viewPath(a.latest()), 'workbooksById.wA.viewsById.vA');
+
+    // a second graph loads on the page: its init reaches every listener on the window
+    const b = connect(new FakeIframe(frameB));
+    await waitFor(() => b.states.length >= 1, 'graph B state');
+    frameB.init();
+    await tick(30);
+    assert.ok(a.states.every((g) => viewPath(g) === 'workbooksById.wA.viewsById.vA'),
+        `graph A adopted another frame's init: ${a.states.map(viewPath).join(', ')}`);
+    // frame A sent one init per ready it received; graph A must acknowledge only those
+    const countA = (type) => frameA.typesReceived().filter((t) => t === type).length;
+    assert.strictEqual(countA('graphistry-init-ack'), countA('ready'), 'graph A acknowledged another frame\'s init');
+    a.sub.unsubscribe();
+    b.sub.unsubscribe();
+});
+
+test('after init, messages to the frame are sent to its origin, not to any origin', async () => {
+    const frame = new FakeFrame({ origin: 'https://viz.test', workbook: 'w1', view: 'v1' });
+    const iframe = new FakeIframe(frame);
+    const a = connect(iframe);
+    await waitFor(() => a.states.length >= 1, 'state');
+    const done = new Promise((resolve, reject) =>
+        a.latest().updateSettingCB('background', 'red', (err, val) => (err ? reject(err) : resolve(val))));
+    await withTimeout(done, 1000, 'updateSettingCB callback');
+    const afterReady = frame.received.filter(({ data }) => data.type !== 'ready');
+    assert.ok(afterReady.length > 0);
+    assert.deepStrictEqual(afterReady.filter(({ targetOrigin }) => targetOrigin !== 'https://viz.test')
+        .map(({ data }) => data.type), []);
+    a.sub.unsubscribe();
+});
+
+test('selection messages from a different origin on the same WindowProxy are ignored', async () => {
+    const frame = new FakeFrame({ origin: 'https://viz.test', workbook: 'w1', view: 'v1' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    const seen = [];
+    const sub = selectionUpdates(a.latest()).subscribe((selection) => seen.push(selection.point.join(',')));
+    await tick(10);
+    frame.toParent({ type: 'graphistry-sub-update', agent: 'graphistryjs', path: '.selection.labels', data: { point: [9], edge: [] } }, 'https://attacker.test');
+    frame.toParent({ type: 'graphistry-sub-update', agent: 'graphistryjs', path: '.selection.labels', data: { point: [1], edge: [] } });
+    await tick(30);
+    assert.deepStrictEqual(seen, ['1']);
+    sub.unsubscribe();
+    a.sub.unsubscribe();
+});
+
+test('expectedOrigin rejects a wrong-origin init and accepts the configured origin', async () => {
+    const frame = new FakeFrame({ origin: 'https://viz.test', workbook: 'w1', view: 'v1' });
+    frame.init = function () {
+        this.toParent({ type: 'init', agent: 'graphistryjs', cache: this.cache(), subscriptionAPIVersion: 1 }, 'https://attacker.test');
+        setTimeout(() => this.toParent({ type: 'init', agent: 'graphistryjs', cache: this.cache(), subscriptionAPIVersion: 1 }), 10);
+    };
+    const a = connect(new FakeIframe(frame), { expectedOrigin: 'https://viz.test' });
+    await waitFor(() => a.states.length >= 1, 'state from configured origin');
+    assert.strictEqual(viewPath(a.latest()), 'workbooksById.w1.viewsById.v1');
+    assert.throws(() => graphistryJS(new FakeIframe(frame), { expectedOrigin: '*' }), /expectedOrigin/);
+    a.sub.unsubscribe();
+});
+
+test('the learned origin remains pinned across same-WindowProxy navigation and reload init', async () => {
+    const frame = new FakeFrame({ origin: 'https://viz.test', workbook: 'w1', view: 'v1' });
+    const iframe = new FakeIframe(frame);
+    const a = connect(iframe);
+    await waitFor(() => a.states.length >= 1, 'initial state');
+    const count = a.states.length;
+    frame.toParent({ type: 'init', agent: 'graphistryjs', cache: new FakeFrame({ workbook: 'attacker', view: 'evil' }).cache(), subscriptionAPIVersion: 1 }, 'https://attacker.test');
+    await tick(5);
+    assert.equal(a.states.length, count, 'a foreign-origin init did not replace the trusted state');
+    iframe.load();
+    await waitFor(() => a.states.length > count, 'trusted reload init');
+    assert.equal(viewPath(a.latest()), 'workbooksById.w1.viewsById.v1');
+    a.sub.unsubscribe();
+});
+
+test('label updates from another frame are ignored', async () => {
+    const frameA = new FakeFrame({ workbook: 'wA', view: 'vA' });
+    const frameB = new FakeFrame({ workbook: 'wB', view: 'vB' });
+    const a = connect(new FakeIframe(frameA));
+    await waitFor(() => a.states.length >= 1, 'state');
+    const seen = [];
+    const sub = labelUpdates(a.latest()).subscribe((label$) => label$.subscribe((label) => seen.push(label.id)));
+    await tick(10);
+    // frame B posts its update to the shared window whether or not graph A subscribed to it
+    frameB.toParent({ type: 'graphistry-sub-update', agent: 'graphistryjs', path: '.labels', data: { labels: [{ id: 'from-B' }], simulating: false } });
+    frameA.labels([{ id: 'from-A' }]);
+    await tick(30);
+    assert.deepStrictEqual(seen, ['from-A']);
+    sub.unsubscribe();
+    a.sub.unsubscribe();
+});
+
+test('selection updates from another frame are ignored', async () => {
+    const frameA = new FakeFrame({ workbook: 'wA', view: 'vA' });
+    const frameB = new FakeFrame({ workbook: 'wB', view: 'vB' });
+    const a = connect(new FakeIframe(frameA));
+    await waitFor(() => a.states.length >= 1, 'state');
+    const seen = [];
+    const sub = selectionUpdates(a.latest()).subscribe((selection) => seen.push(selection.point.join(',')));
+    await tick(10);
+    const selection = (point) => ({ type: 'graphistry-sub-update', agent: 'graphistryjs', path: '.selection.labels', data: { point, edge: [] } });
+    frameB.toParent(selection([7]));
+    frameA.toParent(selection([1, 2]));
+    await tick(30);
+    assert.deepStrictEqual(seen, ['1,2']);
+    sub.unsubscribe();
+    a.sub.unsubscribe();
+});
+
+test('an init from the frame window with another agent is refused', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    frame.init = function () {
+        this.toParent({ type: 'init', agent: 'someone-else', cache: this.cache(), subscriptionAPIVersion: 1 });
+    };
+    const a = connect(new FakeIframe(frame));
+    await tick(50);
+    assert.strictEqual(a.states.length, 0);
+    a.sub.unsubscribe();
+});
+
+test('a repeated init from the same page keeps one state and one data source', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const iframe = new FakeIframe(frame);
+    const before = messageListeners();
+    const a = connect(iframe);
+    await waitFor(() => a.states.length >= 1, 'state');
+    // the page also says hello again without a page reload
+    frame.init();
+    await tick(30);
+    assert.strictEqual(a.states.length, 1, `emitted ${a.states.length} states for one page`);
+    a.sub.unsubscribe();
+    await tick(10);
+    assert.strictEqual(messageListeners(), before, 'window message listeners left behind after unsubscribe');
+});
+
+test('partial inits of the same workbook (as the page streams its first read) give one state', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const iframe = new FakeIframe(frame);
+    const a = connect(iframe);
+    await waitFor(() => a.states.length >= 1, 'state');
+    // the viz page posts one init per partial result of its first read, as jsonGraph envelopes
+    const { workbooks, workbooksById } = frame.cache();
+    const envelope = (jsonGraph) => ({ type: 'init', agent: 'graphistryjs', subscriptionAPIVersion: 1, cache: { jsonGraph, paths: [] } });
+    frame.toParent(envelope({ workbooks, workbooksById: { w1: { id: 'w1' } } }));
+    frame.toParent(envelope({ workbooksById: { w1: { views: workbooksById.w1.views, viewsById: workbooksById.w1.viewsById } } }));
+    frame.toParent(envelope({ workbooks, workbooksById }));
+    await tick(40);
+    assert.strictEqual(a.states.length, 1, `emitted ${a.states.length} states for one workbook`);
+    a.sub.unsubscribe();
+});
+
+test('a reload into a new session replaces the state and releases the old data source', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const iframe = new FakeIframe(frame);
+    const a = connect(iframe);
+    await waitFor(() => a.states.length >= 1, 'state');
+    const listenersWithOneSource = messageListeners();
+    frame.workbook = 'w2';
+    frame.view = 'v2';
+    iframe.load();
+    await waitFor(() => a.states.length >= 2, 'second state');
+    assert.strictEqual(viewPath(a.latest()), 'workbooksById.w2.viewsById.v2');
+    assert.strictEqual(messageListeners(), listenersWithOneSource, 'the replaced data source still listens');
+    a.sub.unsubscribe();
+});
+
+test('a same-workbook reload with a changed current view emits new state and disposes the old data source', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const iframe = new FakeIframe(frame);
+    const a = connect(iframe);
+    await waitFor(() => a.states.length >= 1, 'initial state');
+    const oldState = a.latest();
+    const oldEmitter = oldState.models.model._source.emitter;
+    let disposeCount = 0;
+    const dispose = oldEmitter.dispose;
+    oldEmitter.dispose = function () { disposeCount++; return dispose.call(this); };
+
+    frame.view = 'v2';
+    iframe.load();
+    await waitFor(() => a.states.length >= 2, 'same-workbook changed-view state');
+
+    assert.strictEqual(viewPath(a.latest()), 'workbooksById.w1.viewsById.v2');
+    assert.strictEqual(disposeCount, 1, 'the replaced data source was not disposed exactly once');
+    a.sub.unsubscribe();
+});
+
+test('a same-workbook and view reload replaces the model when cached data changes', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const iframe = new FakeIframe(frame);
+    const a = connect(iframe);
+    await waitFor(() => a.states.length >= 1, 'initial state');
+    const oldState = a.latest();
+    const oldEmitter = oldState.models.model._source.emitter;
+    let disposeCount = 0;
+    const dispose = oldEmitter.dispose;
+    oldEmitter.dispose = function () { disposeCount++; return dispose.call(this); };
+
+    frame.title = 'updated cache';
+    iframe.load();
+    await waitFor(() => a.states.length >= 2, 'same-identity cache reload state');
+
+    assert.strictEqual(viewPath(a.latest()), 'workbooksById.w1.viewsById.v1');
+    assert.notStrictEqual(a.latest().models.model, oldState.models.model, 'reload reused the stale model');
+    assert.equal(disposeCount, 1, 'old data source was not disposed exactly once');
+    a.sub.unsubscribe();
+});
+
+test('a same-workbook, view, and cache reload still replaces the page state', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const iframe = new FakeIframe(frame);
+    const a = connect(iframe);
+    await waitFor(() => a.states.length >= 1, 'initial state');
+    const oldState = a.latest();
+    const oldEmitter = oldState.models.model._source.emitter;
+    let disposeCount = 0;
+    const dispose = oldEmitter.dispose;
+    oldEmitter.dispose = function () { disposeCount++; return dispose.call(this); };
+
+    frame.reloadPage(iframe);
+    await waitFor(() => a.states.length >= 2, 'same-identity page reload state');
+
+    assert.strictEqual(viewPath(a.latest()), 'workbooksById.w1.viewsById.v1');
+    assert.notStrictEqual(a.latest().models.model, oldState.models.model, 'same-cache reload reused the stale model');
+    assert.equal(disposeCount, 1, 'old data source was not disposed exactly once');
+    a.sub.unsubscribe();
+});
+
+test('a full init refines a partial view baseline before a later view change', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const iframe = new FakeIframe(frame);
+    const fullCache = frame.cache.bind(frame);
+    let initCount = 0;
+    frame.init = function () {
+        const cache = initCount++ === 0
+            ? { workbooks: { open: { $type: 'ref', value: ['workbooksById', 'w1'] } },
+                workbooksById: { w1: { id: 'w1' } } }
+            : fullCache();
+        this.toParent({ type: 'init', agent: 'graphistryjs', cache, subscriptionAPIVersion: 1 });
+    };
+    const a = connect(iframe);
+    await waitFor(() => a.states.length >= 1, 'state from partial init');
+    const oldState = a.latest();
+    const oldEmitter = oldState.models.model._source.emitter;
+    let disposeCount = 0;
+    const dispose = oldEmitter.dispose;
+    oldEmitter.dispose = function () { disposeCount++; return dispose.call(this); };
+
+    frame.init(); // full init completes the partial envelope with view v1; no duplicate state
+    await tick(30);
+    assert.equal(a.states.length, 1, 'the full init for the same view must refine the baseline without re-emitting');
+
+    frame.view = 'v2';
+    iframe.load(); // ready triggers the reload init for view v2
+    await waitFor(() => a.states.length >= 2, 'state after changed-view reload');
+    assert.equal(viewPath(a.latest()), 'workbooksById.w1.viewsById.v2');
+    assert.equal(disposeCount, 1, 'the datasource from the partial init state must be disposed');
+    a.sub.unsubscribe();
+});
+
+test('a command runs once and reports success to its callback', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const iframe = new FakeIframe(frame);
+    const a = connect(iframe);
+    await waitFor(() => a.states.length >= 1, 'state');
+    const results = [];
+    a.latest().updateSettingCB('background', 'red', (err, val) => results.push(err || 'ok'));
+    await waitFor(() => results.length >= 1, 'callback');
+    assert.deepStrictEqual(results, ['ok']);
+    // a later state (reload into a new session) must not run the earlier command again
+    frame.workbook = 'w2';
+    iframe.load();
+    await waitFor(() => a.states.length >= 2, 'second state');
+    await tick(30);
+    const sets = frame.operations().filter(({ data }) => data.method === 'set');
+    assert.strictEqual(sets.length, 1, `the command ran ${sets.length} times`);
+    a.sub.unsubscribe();
+});
+
+test('the pipeable operators still drive the frame', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const flow = graphistryJS(new FakeIframe(frame));
+    const results = [];
+    const sub = flow.pipe(updateSetting('pointSize', 2)).subscribe((g) => results.push(g));
+    await waitFor(() => results.length >= 1, 'operator result');
+    assert.strictEqual(frame.operations().filter(({ data }) => data.method === 'set').length, 1);
+    sub.unsubscribe();
+});
+
+// Run g.<name>CB(...args) and resolve with its result, or reject with its error or a timeout.
+async function runCommand(g, name, ...args) {
+    return withTimeout(new Promise((resolve, reject) => {
+        try {
+            g[`${name}CB`](...args, (err, val) => (err ? reject(err) : resolve(val)));
+        } catch (e) {
+            reject(e);
+        }
+    }), 1000, `${name} callback`);
+}
+const lastSet = (frame) => {
+    const sets = frame.operations().filter(({ data }) => data.method === 'set');
+    return sets.length ? JSON.stringify(sets[sets.length - 1].data.jsonGraphEnvelope) : '';
+};
+
+test('encodeDefaultPointSize sets the default point size encoding', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    await runCommand(a.latest(), 'encodeDefaultPointSize', 'degree');
+    assert.ok(lastSet(frame).includes('"encodings","defaults","point","size"'), lastSet(frame));
+    assert.ok(lastSet(frame).includes('"attribute":"degree"'), lastSet(frame));
+    a.sub.unsubscribe();
+});
+
+test('encodeDefaultPointColor passes the variation and the mapping like encodePointColor', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    await runCommand(a.latest(), 'encodeDefaultPointColor', ['type', 'categorical', { a: '#f00' }]);
+    const sent = lastSet(frame);
+    assert.ok(sent.includes('"variation":"categorical"'), sent);
+    assert.ok(sent.includes('"mapping":{"a":"#f00"}'), sent);
+    await runCommand(a.latest(), 'encodeDefaultEdgeColor', ['weight', 'continuous', ['#000', '#fff']]);
+    assert.ok(lastSet(frame).includes('"colors":["#000","#fff"]'), lastSet(frame));
+    a.sub.unsubscribe();
+});
+
+test('the neighborhoodHighlight settings are accepted, and the old misspelled names still work', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    await runCommand(a.latest(), 'updateSetting', 'neighborhoodHighlight', 'incoming');
+    assert.ok(lastSet(frame).includes('"neighborhoodHighlight"'), lastSet(frame));
+    await runCommand(a.latest(), 'updateSetting', 'neighborhoodHighlightHops', 2);
+    assert.ok(lastSet(frame).includes('"neighborhoodHighlightHops"'), lastSet(frame));
+    await runCommand(a.latest(), 'updateSetting', 'neighbhorhoodHighlight', 'both');
+    assert.ok(lastSet(frame).includes('"neighborhoodHighlight"'), lastSet(frame));
+    a.sub.unsubscribe();
+});
+
+test('saveWorkbook reports success when the visualization completes the save without a value', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    await runCommand(a.latest(), 'saveWorkbook');
+    assert.ok(frame.operations().some(({ data }) => data.method === 'call' && JSON.stringify(data.callPath).includes('save')));
+    a.sub.unsubscribe();
+});
+
+test('a command whose call returns a value passes it to the callback', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    // the tick call answers with the workbook id (makeCaller result on the state)
+    const g = await runCommand(a.latest(), 'tickClustering', 1);
+    assert.ok(g && g.result !== undefined, 'no call result on the returned state');
+    a.sub.unsubscribe();
+});
+
+test('label updates keep arriving after the page in the iframe reloads', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const iframe = new FakeIframe(frame);
+    const a = connect(iframe);
+    await waitFor(() => a.states.length >= 1, 'state');
+    const seen = [];
+    const sub = labelUpdates(a.latest()).subscribe((label$) => label$.subscribe((label) => seen.push(label.id)));
+    await tick(10);
+    frame.labels([{ id: 'before' }]);
+    await tick(20);
+    // same session: the new page starts without subscriptions
+    frame.reloadPage(iframe);
+    await tick(40);
+    frame.labels([{ id: 'after' }]);
+    await tick(30);
+    assert.deepStrictEqual(seen, ['before', 'after']);
+    sub.unsubscribe();
+    await tick(10);
+    assert.strictEqual(frame.subscriptions['.labels'], 0, 'unsubscribe did not reach the reloaded page');
+    a.sub.unsubscribe();
+});
+
+test('Falcor requests leave no handlers behind in the transport', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    for (let i = 0; i < 5; i++) {
+        await runCommand(a.latest(), 'updateSetting', 'pointSize', i + 1);
+    }
+    const { listeners } = a.latest().models.model._source.emitter;
+    assert.deepStrictEqual(Object.keys(listeners), [], 'response handlers left in the transport');
+    a.sub.unsubscribe();
+});
+
+test('a message with a non-string type from the frame origin does not throw', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    const thrown = [];
+    const onError = (e) => thrown.push(e);
+    process.on('uncaughtException', onError);
+    try {
+        // another script in a page of the same origin posts a message of its own
+        fakeWindow.dispatchEvent(messageEvent({ type: 42 }, { postMessage() {} }, frame.origin));
+        frame.toParent({ type: 42 });
+        await tick(30);
+        assert.deepStrictEqual(thrown.map(String), []);
+        await runCommand(a.latest(), 'updateSetting', 'pointSize', 2);
+    } finally {
+        process.removeListener('uncaughtException', onError);
+    }
+    a.sub.unsubscribe();
+});
+
+test('a failed first read is retried and its error detail is logged', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    // the page sends no cache, so the first read goes to the frame, which fails it once
+    frame.init = function () { this.toParent({ type: 'init', agent: 'graphistryjs', cache: {}, subscriptionAPIVersion: 1 }); };
+    frame.failNextGet = { message: 'first read failed: boom' };
+    const logged = [];
+    const error = console.error;
+    console.error = (...args) => logged.push(args.map((x) => (x && x.stack) || JSON.stringify(x) || String(x)).join(' '));
+    try {
+        const a = connect(new FakeIframe(frame));
+        await waitFor(() => a.states.length >= 1, 'state after retry', 3000);
+        assert.ok(logged.some((line) => line.includes('boom')), `error detail not logged: ${logged.join(' | ')}`);
+        a.sub.unsubscribe();
+    } finally {
+        console.error = error;
+    }
+});
+
+test('resetIcons and resetColor without a graph type reset points and edges; resetSize resets points', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    // the encodings written by the last set, as { graphType: { encodingType: value } }
+    const sentEncodings = () => JSON.parse(lastSet(frame)).jsonGraph.workbooksById.w1.viewsById.v1.encodings;
+    const resets = () => Object.entries(sentEncodings()).flatMap(([graphType, byType]) =>
+        Object.entries(byType).map(([encodingType, { value }]) => `${graphType}.${encodingType}:${value.reset}`)).sort();
+    for (const [name, encodingType] of [['resetIcons', 'icon'], ['resetColor', 'color']]) {
+        await runCommand(a.latest(), name);
+        assert.deepStrictEqual(resets(), [`edge.${encodingType}:true`, `point.${encodingType}:true`], name);
+    }
+    await runCommand(a.latest(), 'resetSize');
+    assert.deepStrictEqual(resets(), ['point.size:true']);
+    await runCommand(a.latest(), 'resetIcons', 'edge');
+    assert.deepStrictEqual(resets(), ['edge.icon:true']);
+    a.sub.unsubscribe();
+});
+
+let failed = 0;
+for (const { name, fn } of tests) {
+    try {
+        await fn();
+        console.log(`ok - ${name}`);
+    } catch (e) {
+        failed++;
+        console.log(`not ok - ${name}\n  ${(e && e.stack) || e}`);
+    }
+}
+console.log(`# pass ${tests.length - failed}\n# fail ${failed}`);
+process.exitCode = failed ? 1 : 0;
+// rxjs timers from retry or delay operators must not keep the process alive
+setTimeout(() => process.exit(process.exitCode), 50).unref();

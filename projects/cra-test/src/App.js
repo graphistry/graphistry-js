@@ -5,12 +5,6 @@ import SidebarSelection from './SidebarSelection';
 
 console.debug('app', { Graphistry, React });
 
-const LOCAL_DEV = {
-  graphistryHost: "http://0.0.0.0:3000",
-  play: 0,
-  session: "cycle"
-}
-
 // If this is inline it causes graphistry to refresh.
 const IFRAME_STYLE = { height: '100%', width: '100%', border: 0 };
 const SELECTION_API_OPTIONS = { pageSize: 10, withColumns: true };

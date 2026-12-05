@@ -68,45 +68,79 @@ export abstract class AbstractClient {
      * @param uri The URI to upload to.
      * @param payload The payload to upload. 
      * @param baseHeaders Optionally override base header object to mix with auth header for the upload.
-     * @returns The response from the server. 
+     * @returns The response from the server.
      */
     public async post(uri: string, payload: any, baseHeaders: any = undefined) {
-        console.debug('post', {uri, payload});
+        // Requests, headers and payloads are never logged: they carry passwords, personal key
+        // secrets, JWTs and user data, and console output is stdout in Node.
         const headers = await this.getSecureHeaders(baseHeaders);
-        console.debug('post', {headers});
-        const response = await (await this.postToApi(uri, payload, headers)).json();
-        console.debug('post response', {uri, payload, response});
-        return response;
+        const sentAuthorization = headers.Authorization;
+        let response = await this.postToApi(uri, payload, headers);
+        // An expired or revoked token: log in again once with the stored credentials and retry. Only
+        // a request that sent the current token starts the login; concurrent ones reuse it.
+        if (response.status === 401 && this.isServerConfigured()) {
+            if (sentAuthorization === `Bearer ${this._token}`) {
+                this._token = undefined;
+                this._getAuthTokenPromise = undefined;
+                this.startLogin();
+            }
+            response = await this.postToApi(uri, payload, await this.getSecureHeaders(baseHeaders));
+        }
+        return await this.readJson(response, uri);
+    }
+
+    /**
+     * @internal
+     * Start a login and share it with concurrent requests. A failed login is cleared instead of
+     * cached, so the next request logs in again, and it never surfaces as an unhandled rejection.
+     */
+    protected startLogin(): Promise<string> {
+        const pending = this.getAuthToken();
+        this._getAuthTokenPromise = pending;
+        pending.catch(() => {
+            if (this._getAuthTokenPromise === pending) {
+                this._getAuthTokenPromise = undefined;
+            }
+        });
+        return pending;
+    }
+
+    /**
+     * @internal
+     * Parse a JSON response body. A non-JSON body (a proxy error page, an HTML login page) becomes
+     * an error naming the HTTP status instead of a JSON SyntaxError.
+     */
+    protected async readJson(response: any, uri: string) {  // eslint-disable-line @typescript-eslint/no-explicit-any
+        try {
+            return await response.json();
+        } catch (e) {
+            throw new Error(`Unexpected non-JSON response from ${uri} (HTTP ${response && response.status})`);
+        }
     }
 
     public static isConfigurationValid(userId: string, secret: string, host: string) {
-        console.debug('isConfigurationValid', {userId, secret, host: host});
         return (userId || '') !== '' && (secret || '') !== '' && (host || '') !== '';
     }
 
     protected async getToApi(url: string, headers: any, baseUrl?: string) {
         const resolvedFetch = this.fetch;
-        console.debug('getToApi', {url, headers});
         const response = await resolvedFetch((baseUrl ?? this.getBaseUrl()) + url, {
             method: 'GET',
             headers,
         });
-        console.debug('getToApi', {url, headers});
         return response;
     }
 
     protected async postToApi(url: string, data: any, headers: any, baseUrl?: string) {
         const resolvedFetch = this.fetch;
-        console.debug('postToApi', {url, data, headers});
         const response = await resolvedFetch((baseUrl ?? this.getBaseUrl()) + url, { // change this
             method: 'POST',
             headers,
-            body: 
-                //TypedArray
-                ArrayBuffer.isView(data) && !(data instanceof DataView) ? data
+            body:
+                // binary data (ArrayBuffer, typed array, DataView) is sent as is; anything else as JSON
+                data instanceof ArrayBuffer || ArrayBuffer.isView(data) ? data
                 : JSON.stringify(data),
         })
-        console.debug('postToApi', {url, data, headers, response});
         return response;
     }
 
@@ -123,10 +157,11 @@ export abstract class AbstractClient {
 
     private async getSecureHeaders(baseHeaders?: any) {
         const headers = baseHeaders || this.getBaseHeaders();
-        const tok = await this.getAuthToken();
-        console.debug('getSecureHeaders', {headers, tok});
+        // Without a valid token, concurrent requests (one per file in a dataset upload) share one login.
+        const tok = await (this.authTokenValid() || !this.isServerConfigured()
+            ? this.getAuthToken()
+            : (this._getAuthTokenPromise || this.startLogin()));
         headers.Authorization = `Bearer ${tok}`;
-        console.debug('getSecureHeaders', {headers});
         return headers;
     }
 

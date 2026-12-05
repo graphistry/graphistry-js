@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, useImperativeHandle, forwardRef } from 'react';
 import PropTypes from 'prop-types';
 import shallowEqual from 'shallowequal';
-import { v4 as uuidv4 } from 'uuid';
 
 
 import { graphistryJS, updateSetting, encodeAxis } from '@graphistry/client-api';
@@ -9,6 +8,7 @@ import * as gAPI from '@graphistry/client-api';
 import { ajax, catchError, first, forkJoin, map, of, switchMap, tap } from '@graphistry/client-api';  // avoid explicit rxjs dep
 import { bg } from './bg';
 import { bindings, panelNames, calls } from './bindings.js';
+import { graphURL, panelToggle, createGraphName, cancelReplacedClientSubscriptions } from './embed.js';
 import { Client as ClientBase, ClientPKey as ClientPKeyBase, selectionUpdates, subscribeLabels, playUpdates } from '@graphistry/client-api';
 
 export const Client = ClientBase;
@@ -174,14 +174,13 @@ const ETLUploader = (props) => {
         setLoadingMessage('Uploading graph');
 
         const type = 'edgelist';
-        const name = uuidv4();
-        console.debug('clientapi react uuid4', { name });
+        const name = createGraphName();
         const payload = { type, name, graph: edges, labels: nodes, bindings };
+        // The URL carries the API key and the payload carries the user's graph: neither is logged.
         const url = `${graphistryHost || ''}/etl${''
-            }?key=${apiKey
+            }?key=${encodeURIComponent(apiKey)
             }&apiversion=1${''
             }&agent=${encodeURIComponent(`'client-api-react'`)}`
-        console.debug('uploading', url, payload);
         const sub = ajax({
             url,
             method: 'POST',
@@ -191,7 +190,6 @@ const ETLUploader = (props) => {
             .pipe(
                 tap(({ response }) => {
                     if (response && response.success) {
-                        console.debug('upload response', response);
                         setLoading(!props.showSplashScreen)
                         return response;
                     } else {
@@ -215,7 +213,6 @@ const ETLUploader = (props) => {
             });
 
         return () => {
-            console.debug('unsubscribing upload', { url, payload, sub });
             sub.unsubscribe();
         }
 
@@ -270,22 +267,10 @@ function propsToCommands({ g, props, prevState, axesMap, tolerateLoadErrors }) {
         commands['axes'] = of(g).pipe(encodeAxis(props.axes));
     }
 
-    const enabledPanels = [];
-    const disabledPanels = [];
-    if (prevState.togglePanel !== props.togglePanel) {
-        if (props.togglePanel !== undefined && props.togglePanel !== false && props.togglePanel !== 'false') {
-            if (panelNames.indexOf(props.togglePanel) !== -1) {
-                enabledPanels.push(props.togglePanel);
-            } else {
-                console.warn('Unknown togglePanel', { togglePane: props.togglePanel });
-            }
-        } else {
-            disabledPanels.push(props.togglePanel);
-        }
-    }
-    if (enabledPanels.length || disabledPanels.length) {
-        const isEnabling = !!enabledPanels.length;
-        const panelName = isEnabling ? enabledPanels[0] : disabledPanels[0];
+    // false or unset closes the panel that was open (it used to throw on the false value)
+    const toggle = panelToggle(prevState.togglePanel, props.togglePanel, panelNames);
+    if (toggle) {
+        const { panelName, isEnabling } = toggle;
         const propName = panelNameToPropName(panelName);
         commands[propName] =
             of(g).pipe(
@@ -297,7 +282,7 @@ function propsToCommands({ g, props, prevState, axesMap, tolerateLoadErrors }) {
                     payload: { g, panelName, propName, props, tolerateLoadErrors }
                 }));
     }
-    console.debug('togglePanel', { togglePanel: props.togglePanel, enabledPanels, disabledPanels, commands });
+    console.debug('togglePanel', { togglePanel: props.togglePanel, toggle, commands });
 
 
     /*
@@ -308,7 +293,7 @@ function propsToCommands({ g, props, prevState, axesMap, tolerateLoadErrors }) {
     return commands;
 }
 
-function handleUpdates({ g, isFirstRun, axesMap, props }) {
+function handleUpdates({ g, gRef, isFirstRun, axesMap, props, inFlight }) {
     const prevState = {};
     const currState = {};
     bindings.forEach(({ name }) => {
@@ -326,13 +311,25 @@ function handleUpdates({ g, isFirstRun, axesMap, props }) {
     currState.togglePanel = currTogglePanel;
     prevState.togglePanel = usePrevious(currTogglePanel);
 
+    // Prop updates in flight run to completion across ordinary prop renders: a quick second prop
+    // change must not drop the first. They are cancelled only on client detach or unmount.
+    useEffect(() => () => {
+        cancelReplacedClientSubscriptions(inFlight.current, null);
+    }, []);
+
+    // Cancel commands owned by a client as soon as a new client state replaces it, before the old
+    // emitter is torn down. Passing null also cancels every command on iframe detach.
+    useEffect(() => {
+        cancelReplacedClientSubscriptions(inFlight.current, g);
+    }, [g]);
+
     useEffect(() => {
         console.debug('update any settings', !isFirstRun && g && g.g, { isFirstRun, readyG: g && g.g, props, prevState, currState });
 
         if (isFirstRun) {
             console.log('firstRun; skip updates')
             return;
-        } else if (!g) {
+        } else if (!g || gRef.current !== g) {
             console.log('no g; skip updates')
             return;
         }
@@ -346,9 +343,8 @@ function handleUpdates({ g, isFirstRun, axesMap, props }) {
                     error(e) { console.error('iframe prop change error', e, commands); },
                     complete() { console.debug('iframe prop change done', commands); }
                 });
-            return () => {
-                sub.unsubscribe();
-            }
+            inFlight.current.set(sub, g);
+            sub.add(() => inFlight.current.delete(sub));
         } else {
             console.debug('no changes to settings', prevState, currState, commands);
         }
@@ -361,13 +357,20 @@ function handleUpdates({ g, isFirstRun, axesMap, props }) {
 
 
 function generateIframeRef({
-    setLoading, setLoadingMessage, setG, setGSub, setGObs, setGErr, setFirstRun,
-    url, props,
+    setLoading, setLoadingMessage, setG, gRef, setGSub, setGObs, setGErr, setFirstRun,
+    url, props, inFlight,
     axesMap,
     tolerateLoadErrors
 }) {
 
     console.debug('@generateIframeRef', { url, props, axesMap, tolerateLoadErrors });
+
+    // The client-api subscription of the attached iframe. It is released when React detaches the
+    // ref: React 19 runs the cleanup returned below, earlier versions call the ref with null. Not in
+    // an effect cleanup: StrictMode runs those on its simulated unmount without calling the ref again.
+    const subRef = useRef(null);
+    const propsRef = useRef(props);
+    propsRef.current = props;
 
     return useCallback(iframe => {
         if (iframe && url) {
@@ -383,20 +386,25 @@ function generateIframeRef({
                         (g) => of(g).pipe(
                             tap((g) => {
                                 console.debug('new graphistryJS2', g);
+                                gRef.current = g;
+                                // client-api emits again only for a new page state (a reload into another
+                                // session) and releases the previous one, so g follows every emission
+                                setG(g);
                                 if (!loaded) {
                                     console.debug('iframe loader taking over', g)
                                     loaded = true;
-                                    setG(g);
                                     setLoading(false);
                                     setLoadingMessage('');
                                     setFirstRun(true);
-                                } else {
-                                    console.debug('iframe init not ready yet', g)
                                 }
                             }),
                             switchMap((g) => {
                                 console.debug('new graphistryJS3', g);
-                                const commands = propsToCommands({ g, props, prevState: {}, axesMap, tolerateLoadErrors });
+                                const currentProps = propsRef.current;
+                                const commands = propsToCommands({
+                                    g, props: currentProps, prevState: {}, axesMap,
+                                    tolerateLoadErrors: currentProps.tolerateLoadErrors
+                                });
                                 if (Object.keys(commands).length) {
                                     console.debug('created all iframe init settings commands', commands);
                                     return forkJoin(commands)
@@ -416,9 +424,10 @@ function generateIframeRef({
                     tap((g) => {
                         console.debug('new iframe all init updates handled, if any', g);
                         setFirstRun(false);
-                        if (props.onClientAPIConnected) {
-                            console.debug('has onClientAPIConnected(), calling', props.onClientAPIConnected);
-                            props.onClientAPIConnected(g);
+                        const onClientAPIConnected = propsRef.current.onClientAPIConnected;
+                        if (onClientAPIConnected) {
+                            console.debug('has onClientAPIConnected(), calling', onClientAPIConnected);
+                            onClientAPIConnected(g);
                         }
                     }),
                 );
@@ -430,25 +439,52 @@ function generateIframeRef({
                 },
                 complete() { console.debug('iframe init sub complete'); }
             });
+            subRef.current = sub;
             setGSub(sub);
             setGObs(obs);
-            return () => {
-                // Not called in practice; maybe only if <Graphistry> itself is unmounted?
+            const cleanup = () => {
+                // React 19 ref cleanup: the iframe was detached (unmount or a new URL)
                 console.debug('iframe unmounted!', iframe);
+                gRef.current = null;
+                setG(null);
+                cancelReplacedClientSubscriptions(inFlight.current, null);
                 sub.unsubscribe();
+                if (subRef.current === sub) {
+                    subRef.current = null;
+                }
                 setGSub(null); // cause the useEffect to unsubscribe
                 setGObs(null);
             }
+            // React 19 consumes callback-ref cleanup returns. React 17/18 detach by invoking the
+            // callback with null and warn if it receives a function return.
+            return Number.parseInt(React.version, 10) >= 19 ? cleanup : undefined;
         } else {
+            // before React 19 a detached ref is called with null instead of running the cleanup
             console.debug('no iframe', typeof (iframe), { iframe, url });
-            return () => { };
+            gRef.current = null;
+            setG(null);
+            cancelReplacedClientSubscriptions(inFlight.current, null);
+            if (subRef.current) {
+                subRef.current.unsubscribe();
+                subRef.current = null;
+            }
+            setGSub(null);
+            setGObs(null);
+            return undefined;
         }
     }, [ url ]);
 }
 
 // iframe refreshes on key arg changes: via <iframe key={f(url)}
 // graphistryjs connects on mount, unsubscribes on new graphistry or unmount
-const Graphistry = forwardRef((props, ref) => {
+const Graphistry = forwardRef((rawProps, ref) => {
+    // React 19's JSX runtime no longer applies function defaultProps. Resolve
+    // them inside the component so omitted and explicitly undefined props keep
+    // the same behavior across supported React versions.
+    const props = { ...defaultProps, ...rawProps };
+    Object.keys(defaultProps).forEach((key) => {
+        if (rawProps[key] === undefined) props[key] = defaultProps[key];
+    });
     const {
         containerStyle, containerClassName, containerProps,
         iframeStyle, iframeClassName, iframeProps,
@@ -470,15 +506,17 @@ const Graphistry = forwardRef((props, ref) => {
     const [loadingMessage, setLoadingMessage] = useState(props.loadingMessage || '');
 
     const [g, setG] = useState(null);
+    const gRef = useRef(null);
     const [gObs, setGObs] = useState(null);
     const [gSub, setGSub] = useState(null);
     const [gErr, setGErr] = useState(undefined);
     const prevSub = usePrevious(gSub);
 
     const [axesMap] = useState(new WeakMap());
+    const inFlight = useRef(new Map());
 
     const [isFirstRun, setFirstRun] = useState(true);
-    handleUpdates({ g, isFirstRun, axesMap, props });
+    handleUpdates({ g, gRef, isFirstRun, axesMap, props, inFlight });
 
     //props changes override latest etl
     const prevDataset = usePrevious(props.dataset);
@@ -507,19 +545,20 @@ const Graphistry = forwardRef((props, ref) => {
         const exportedCalls = {};
         Object.values(calls).forEach((jsCommand) => {
             exportedCalls[jsCommand] = (...args) => {
-                if (!g) {
+                const currentG = gRef.current;
+                if (!currentG) {
                     console.error(`g not ready for ${jsCommand}`);
                     return;
                 }
                 console.log('calling', jsCommand, args);
-                return g[jsCommand](...args);
+                return currentG[jsCommand](...args);
             }
         });
 
         console.log('Updating forward ref', {g, calls, exportedCalls});
 
         return {
-            g,
+            g: gRef.current,
             ...exportedCalls
         };
     }, [g]);
@@ -567,31 +606,15 @@ const Graphistry = forwardRef((props, ref) => {
         }
     }, [g, onPlayComplete])
 
-    const playNormalized = typeof play === 'boolean' ? play : (play | 0) * 1000;
-    const optionalParams = (type ? `&type=${type}` : ``) +
-        (controls ? `&controls=${controls}` : ``) +
-        (session ? `&session=${session}` : ``) +
-        (workbook ? `&workbook=${workbook}` : ``);
-
-    let extraParams = '';
-    if (props.queryParamExtra) {
-        for (const [key, value] of Object.entries(props.queryParamExtra)) {
-            extraParams += `&${encodeURIComponent(key)}=${encodeURIComponent(value)}`;
-        }
-    }
-
-    const url = `${graphistryHost || ''}/graph/graph.html${''
-        }?play=${playNormalized
-        }&info=${showInfo
-        }&menu=${showMenu
-        }&splashAfter=${showSplashScreen
-        }&dataset=${encodeURIComponent(dataset)
-        }${optionalParams}${extraParams}`;
+    const url = graphURL({
+        graphistryHost, play, showInfo, showMenu, showSplashScreen, dataset,
+        type, controls, session, workbook, queryParamExtra: props.queryParamExtra
+    });
 
     //Initial frame load and settings
     const iframeRef = generateIframeRef({
-        setLoading, setLoadingMessage, setG, setGSub, setGObs, setGErr, setFirstRun,
-        url, props,
+        setLoading, setLoadingMessage, setG, gRef, setGSub, setGObs, setGErr, setFirstRun,
+        url, props, inFlight,
         axesMap,
         tolerateLoadErrors
     });

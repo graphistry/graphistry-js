@@ -182,9 +182,11 @@ export class File {
      */
     constructor(type: FileType, data: any = undefined, fileFormat = 'json', name = 'my file', createOpts = {}, uploadUrlOpts = '') {
         if (typeof(data) == 'string') {
+            // an existing file id: already created, uploaded and validated on the server
             this._fileID = data;
             this._fileCreated = true;
             this._fileUploaded = true;
+            this._fileValidated = true;
         } else {
             this._data = data;
         }
@@ -219,7 +221,7 @@ export class File {
         }
 
         await this.uploadData(client, force);
-        if (!this._fileCreated) {
+        if (!this._fileUploaded) {
             throw new Error('Unexpected file upload response, check file._fileUploadResponse');
         }
         if (!this._fileValidated) {
@@ -244,10 +246,8 @@ export class File {
      */
     public async createFile(client : ClientType, force = false): Promise<any | boolean> {
         if (!force && this._fileCreated) {
-            console.debug('File already created, skipping');
             return this._fileCreated;
         }
-        console.debug('Creating file');
 
         const fileJsonResults = await client.post(
             'api/v2/files/',
@@ -256,7 +256,6 @@ export class File {
                 ...(client.org ? { org_name: client.org } : {}),
                 ...this.createOpts
             });
-        console.debug('File creation response:', fileJsonResults);
         this._fileCreateResponse = fileJsonResults;
         this._fileID = fileJsonResults.file_id;
         this._fileCreated = !!fileJsonResults.file_id;
@@ -317,7 +316,8 @@ export class File {
             throw new Error('No data to fill metadata; call setData() first or provide to File constructor');
         }
 
-        if (data instanceof Uint8Array) {
+        // binary data is sent as bytes, so there is nothing to add metadata to
+        if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
             return;
         }
 

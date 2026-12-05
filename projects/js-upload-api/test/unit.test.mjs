@@ -1,0 +1,316 @@
+// Unit tests for @graphistry/js-upload-api with a mocked fetch, run against the built package:
+//   npm run build && npm run test:unit
+// Plain Node and assert (no test framework), so it runs on the Node version of the CI image.
+import assert from 'assert';
+import { Client, ClientPKey, Dataset, EdgeFile, NodeFile } from '../dist/index.js';
+
+const PASSWORD = 'password-SECRET-1';
+const PKEY_SECRET = 'pkey-SECRET-2';
+const TOKEN = 'jwt-SECRET-3';
+const ROW_VALUE = 'row-SECRET-4';
+
+const tests = [];
+const test = (name, fn) => tests.push({ name, fn });
+
+// fetch double: answers the upload API routes and records each request
+function mockFetch(overrides = {}) {
+    const requests = [];
+    const routes = {
+        'api/v2/auth/token/generate': () => [200, { token: TOKEN }],
+        'api/v2/auth/pkey/jwt/': () => [200, { token: TOKEN }],
+        'api/v2/files/': () => [200, { file_id: `file-${requests.length}` }],
+        'api/v2/upload/files/': () => [200, { is_uploaded: true, is_valid: true }],
+        'api/v2/upload/datasets/': () => [200, { data: { dataset_id: 'dataset-1' } }],
+        ...overrides
+    };
+    const fetch = async (url, init = {}) => {
+        const path = url.replace(/^https?:\/\/[^/]+\//, '');
+        requests.push({ path, init });
+        const route = Object.keys(routes).sort((a, b) => b.length - a.length).find((prefix) => path.startsWith(prefix));
+        assert.ok(route, `unexpected request ${path}`);
+        const [status, body] = routes[route](path, init, requests);
+        return { status, ok: status >= 200 && status < 300, json: async () => body };
+    };
+    return { fetch, requests };
+}
+
+// Records every console call made while fn runs, as one string per call.
+async function captureConsole(fn) {
+    const calls = [];
+    const levels = ['log', 'debug', 'trace', 'info', 'warn', 'error'];
+    const saved = levels.map((level) => console[level]);
+    const describe = (arg) => {
+        try { return typeof arg === 'string' ? arg : JSON.stringify(arg); } catch (e) { return String(arg); }
+    };
+    levels.forEach((level) => { console[level] = (...args) => calls.push(args.map(describe).join(' ')); });
+    try {
+        await fn();
+    } finally {
+        levels.forEach((level, i) => { console[level] = saved[i]; });
+    }
+    return calls;
+}
+
+const assertNoSecretsLogged = (calls) => {
+    for (const secret of [PASSWORD, PKEY_SECRET, TOKEN, ROW_VALUE]) {
+        const leaked = calls.filter((line) => line.includes(secret));
+        assert.deepStrictEqual(leaked, [], `console output contains ${secret}`);
+    }
+};
+
+const uploadDataset = async (client) => {
+    const edges = new EdgeFile({ s: ['a'], d: ['b'], v: [ROW_VALUE] });
+    const nodes = new NodeFile({ n: ['a', 'b'], v: [ROW_VALUE, ROW_VALUE] });
+    const dataset = new Dataset({ node_encodings: { bindings: { node: 'n' } }, edge_encodings: { bindings: { source: 's', destination: 'd' } } }, edges, nodes);
+    await dataset.upload(client);
+    return dataset;
+};
+
+test('a password login and a dataset upload log no password, token or row data', async () => {
+    const { fetch } = mockFetch();
+    const calls = await captureConsole(async () => {
+        const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, fetch);
+        const dataset = await uploadDataset(client);
+        assert.strictEqual(dataset.datasetID, 'dataset-1');
+    });
+    assertNoSecretsLogged(calls);
+});
+
+test('a personal key login and a dataset upload log no secret, token or row data', async () => {
+    const { fetch } = mockFetch();
+    const calls = await captureConsole(async () => {
+        const client = new ClientPKey('pkey-id', PKEY_SECRET, '', 'https', 'graphistry.test', undefined, fetch);
+        const dataset = await uploadDataset(client);
+        assert.strictEqual(dataset.datasetID, 'dataset-1');
+    });
+    assertNoSecretsLogged(calls);
+});
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
+const authRequests = (requests) => requests.filter(({ path }) => path.startsWith('api/v2/auth/'));
+const htmlPage = () => [502, undefined];
+const htmlFetchBody = (mock) => async (url, init) => {
+    const response = await mock(url, init);
+    // a proxy error page: the body is not JSON
+    return response.status === 502 ? { ...response, json: async () => { throw new SyntaxError('Unexpected token <'); } } : response;
+};
+
+test('a failed first login is not an unhandled rejection and the next request logs in again', async () => {
+    let logins = 0;
+    const { fetch, requests } = mockFetch({
+        'api/v2/auth/token/generate': () => (++logins === 1 ? htmlPage() : [200, { token: TOKEN }])
+    });
+    const unhandled = [];
+    const onUnhandled = (reason) => unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+        const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, htmlFetchBody(fetch));
+        await tick();
+        assert.deepStrictEqual(unhandled, [], 'the constructor login failure escaped as an unhandled rejection');
+        const dataset = await uploadDataset(client);
+        assert.strictEqual(dataset.datasetID, 'dataset-1');
+        assert.strictEqual(authRequests(requests).length, 2, 'the failed login was cached instead of retried');
+    } finally {
+        process.removeListener('unhandledRejection', onUnhandled);
+    }
+});
+
+test('an expired token is refreshed once with the stored credentials and the request retried', async () => {
+    let logins = 0;
+    const { fetch, requests } = mockFetch({
+        'api/v2/auth/token/generate': () => [200, { token: `${TOKEN}-${++logins}` }],
+        'api/v2/files/': (path, init) => (init.headers.Authorization === `Bearer ${TOKEN}-1`
+            ? [401, { detail: 'token expired' }] : [200, { file_id: 'file-x' }])
+    });
+    const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, fetch);
+    const dataset = await uploadDataset(client);
+    assert.strictEqual(dataset.datasetID, 'dataset-1');
+    assert.strictEqual(authRequests(requests).length, 2);
+});
+
+test('a delayed stale 401 does not clear a refreshed token with shared headers', async () => {
+    let logins = 0;
+    let fileRequests = 0;
+    let client;
+    const sentTokens = [];
+    const fetch = async (url, init = {}) => {
+        const path = url.replace(/^https?:\/\/[^/]+\//, '');
+        if (path.startsWith('api/v2/auth/token/generate')) {
+            const token = `${TOKEN}-${++logins}`;
+            return { status: 200, json: async () => ({ token }) };
+        }
+        assert.ok(path.startsWith('api/v2/files/'), `unexpected request ${path}`);
+        const sentAuthorization = init.headers.Authorization;
+        sentTokens.push(sentAuthorization);
+        fileRequests++;
+        if (sentAuthorization === `Bearer ${TOKEN}-1` && fileRequests <= 2) {
+            if (fileRequests === 2) {
+                const deadline = Date.now() + 2000;
+                while (client._token !== `${TOKEN}-2`) {
+                    if (Date.now() > deadline) throw new Error('timed out waiting for the first token refresh');
+                    await tick();
+                }
+            }
+            return { status: 401, json: async () => ({ detail: 'token expired' }) };
+        }
+        return { status: 200, json: async () => ({ file_id: `file-${fileRequests}` }) };
+    };
+    client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, fetch);
+    const sharedHeaders = { 'X-Request-Group': 'shared' };
+
+    await Promise.all([
+        client.post('api/v2/files/', {}, sharedHeaders),
+        client.post('api/v2/files/', {}, sharedHeaders)
+    ]);
+
+    assert.equal(logins, 2, 'a delayed stale 401 triggered a redundant login');
+    assert.equal(fileRequests, 4, 'each request should retry exactly once');
+    assert.deepEqual(sentTokens.slice(0, 2), [`Bearer ${TOKEN}-1`, `Bearer ${TOKEN}-1`]);
+    assert.deepEqual(sentTokens.slice(2), [`Bearer ${TOKEN}-2`, `Bearer ${TOKEN}-2`]);
+});
+
+for (const [name, ClientType, credential, tokenPath] of [
+    ['password', Client, PASSWORD, 'api/v2/auth/token/generate'],
+    ['personal key', ClientPKey, PKEY_SECRET, 'api/v2/auth/pkey/jwt/']
+]) {
+    test(`concurrent expired-token requests share one ${name} refresh`, async () => {
+        let logins = 0;
+        let expiredRequests = 0;
+        const { fetch, requests } = mockFetch({
+            [tokenPath]: () => [200, { token: `${TOKEN}-${++logins}` }],
+            'api/v2/files/': (path, init) => {
+                if (init.headers.Authorization === `Bearer ${TOKEN}-1` && expiredRequests < 2) {
+                    expiredRequests++;
+                    return [401, { detail: 'token expired' }];
+                }
+                return [200, { file_id: `file-${requests.length}` }];
+            }
+        });
+        const client = new ClientType(name === 'password' ? 'user' : 'pkey-id', credential, '', 'https', 'graphistry.test', undefined, fetch);
+        await Promise.all([
+            new EdgeFile({ s: ['a'], d: ['b'] }).upload(client),
+            new EdgeFile({ s: ['c'], d: ['d'] }).upload(client)
+        ]);
+        assert.strictEqual(authRequests(requests).length, 2, 'both stale requests initiated a refresh');
+        assert.strictEqual(expiredRequests, 2);
+        assert.strictEqual(requests.filter(({ path }) => path.startsWith('api/v2/files/')).length, 4,
+            'each request was retried exactly once');
+    });
+}
+
+test('a non-JSON response is reported with its HTTP status', async () => {
+    const { fetch } = mockFetch({ 'api/v2/files/': htmlPage });
+    const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, htmlFetchBody(fetch));
+    await assert.rejects(uploadDataset(client), /non-JSON response from api\/v2\/files\/ \(HTTP 502\)/);
+});
+
+test('a rejected login is an Error with a readable message', async () => {
+    const { fetch } = mockFetch({ 'api/v2/auth/token/generate': () => [400, { non_field_errors: ['bad credentials'] }] });
+    const client = new Client('user', 'wrong', '', 'https', 'graphistry.test', undefined, fetch);
+    await assert.rejects(uploadDataset(client), (e) => {
+        assert.strictEqual(e.message, 'Auth token failure');
+        assert.deepStrictEqual(e.response, { non_field_errors: ['bad credentials'] });
+        return true;
+    });
+});
+
+test('a dataset upload fails when a file does not validate', async () => {
+    const { fetch, requests } = mockFetch({ 'api/v2/upload/files/': () => [200, { is_uploaded: true, is_valid: false }] });
+    const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, fetch);
+    await assert.rejects(uploadDataset(client), /File upload failed/);
+    assert.ok(!requests.some(({ path }) => path.startsWith('api/v2/upload/datasets/')), 'a dataset was created from invalid files');
+});
+
+test('a file given by id is not uploaded again', async () => {
+    const { fetch, requests } = mockFetch();
+    const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, fetch);
+    const dataset = new Dataset({}, new EdgeFile('existing-file-id'));
+    await dataset.upload(client);
+    assert.strictEqual(dataset.datasetID, 'dataset-1');
+    assert.ok(!requests.some(({ path }) => path.startsWith('api/v2/upload/files/')));
+});
+
+test('binary file data is sent as bytes, whatever its binary type', async () => {
+    const { fetch, requests } = mockFetch();
+    const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, fetch);
+    const bytes = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]);
+    const samples = {
+        ArrayBuffer: bytes.buffer.slice(0),
+        DataView: new DataView(bytes.buffer.slice(0)),
+        Int32Array: new Int32Array(bytes.buffer.slice(0))
+    };
+    for (const [kind, data] of Object.entries(samples)) {
+        await new EdgeFile(data, 'arrow').upload(client);
+        const { body } = requests.filter(({ path }) => path.startsWith('api/v2/upload/files/')).pop().init;
+        assert.notStrictEqual(typeof body, 'string', `${kind} was sent as ${JSON.stringify(body)}`);
+        assert.strictEqual(body.byteLength, 8, kind);
+        assert.strictEqual(data.agent_name, undefined, `${kind} got metadata written onto it`);
+    }
+});
+
+test('typed-array views with a non-zero offset upload only their view bytes', async () => {
+    const { fetch, requests } = mockFetch();
+    const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, fetch);
+    const backing = new Uint8Array([90, 91, 1, 2, 3, 4, 92, 93]);
+    const samples = [
+        ['Uint8Array', backing.subarray(2, 6)],
+        ['DataView', new DataView(backing.buffer, 2, 4)]
+    ];
+    for (const [kind, data] of samples) {
+        await new EdgeFile(data, 'arrow').upload(client);
+        const { body } = requests.filter(({ path }) => path.startsWith('api/v2/upload/files/')).pop().init;
+        assert.strictEqual(body.byteLength, 4, kind);
+        assert.deepStrictEqual(Array.from(new Uint8Array(body.buffer, body.byteOffset, body.byteLength)), [1, 2, 3, 4], kind);
+    }
+});
+
+test('File.upload fails when the server did not store the data', async () => {
+    const { fetch } = mockFetch({ 'api/v2/upload/files/': () => [200, { is_uploaded: false, is_valid: true }] });
+    const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, fetch);
+    await assert.rejects(new EdgeFile({ s: ['a'], d: ['b'] }).upload(client), /upload response/);
+});
+
+test('File.upload on a file given by id resolves without uploading', async () => {
+    const { fetch, requests } = mockFetch();
+    const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, fetch);
+    const file = await new EdgeFile('existing-file-id').upload(client);
+    assert.strictEqual(file.fileID, 'existing-file-id');
+    assert.ok(!requests.some(({ path }) => path.startsWith('api/v2/files/') || path.startsWith('api/v2/upload/files/')));
+});
+
+test('datasetURL encodes the URL options', async () => {
+    const { fetch } = mockFetch();
+    const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, fetch);
+    const dataset = new Dataset({}, new EdgeFile('existing-file-id'), [], { bg: '#fff', title: 'a&b c', play: 0 });
+    await dataset.upload(client);
+    const url = new URL(dataset.datasetURL);
+    assert.strictEqual(url.searchParams.get('dataset'), 'dataset-1');
+    assert.strictEqual(url.searchParams.get('bg'), '#fff');
+    assert.strictEqual(url.searchParams.get('title'), 'a&b c');
+    assert.strictEqual(url.searchParams.get('play'), '0');
+    assert.strictEqual(url.hash, '');
+});
+
+test('checkStale is false for the same settings and true when one changes', async () => {
+    const { fetch } = mockFetch();
+    const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, fetch);
+    assert.strictEqual(client.checkStale('user', PASSWORD, 'https', 'graphistry.test'), false);
+    assert.strictEqual(client.checkStale('user', PASSWORD, 'https', 'graphistry.test', 'https://graphistry.test'), false);
+    assert.strictEqual(client.checkStale('user', 'other', 'https', 'graphistry.test'), true);
+    assert.strictEqual(client.checkStale('user', PASSWORD, 'https', 'graphistry.test', 'https://public.example'), true);
+    const pkey = new ClientPKey('pkey-id', PKEY_SECRET, '', 'https', 'graphistry.test', undefined, fetch);
+    assert.strictEqual(pkey.checkStale('pkey-id', PKEY_SECRET, 'https', 'graphistry.test'), false);
+});
+
+let failed = 0;
+for (const { name, fn } of tests) {
+    try {
+        await fn();
+        console.log(`ok - ${name}`);
+    } catch (e) {
+        failed++;
+        console.log(`not ok - ${name}\n  ${(e && e.stack) || e}`);
+    }
+}
+console.log(`# pass ${tests.length - failed}\n# fail ${failed}`);
+process.exitCode = failed ? 1 : 0;

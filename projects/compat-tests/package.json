@@ -1,0 +1,15 @@
+{
+  "name": "@graphistry/private-compat-tests",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "test:react-matrix": "node test/react-version-check.test.mjs && node build-react-fixtures.mjs",
+    "test:react-fixture": "node build-react-fixtures.mjs",
+    "test:packed": "node test/react-version-check.test.mjs && node packed-smoke.mjs",
+    "test:differential": "node offline-differential.mjs",
+    "test:licenses": "node license-metadata.mjs"
+  },
+  "devDependencies": {
+    "semver": "7.8.6"
+  }
+}

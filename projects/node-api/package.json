@@ -14,7 +14,8 @@
     ".": {
       "import": "./dist/index.js",
       "require": "./dist/cjs/index.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
@@ -29,7 +30,7 @@
     "build:package:esm": "mkdir -p dist && jq '.type=\"module\"' package.template.json > dist/package.json",
     "build:tsc": "npm run build:tsc:esm && npm run build:tsc:cjs",
     "build:tsc:esm": "npx tsc",
-    "build:tsc:cjs": "npx tsc -p tsconfig.cjs.json",
+    "build:tsc:cjs": "npx tsc -p tsconfig.cjs.json && node scripts/postbuild-cjs.mjs",
     "watch": "npx tsc --watch",
     "docs:build": "npx typedoc --sort static-first --sort visibility --sort alphabetical --includeVersion --hideGenerator --name '@graphistry/node-api' --sourcefile-url-prefix 'https://github.com/graphistry/graphistry-js/blob/master/projects/node-api/src/' --out docs --cleanOutputDir false src/index.ts",
     "docs:watch": "npx typedoc --sort static-first --sort visibility --sort alphabetical --includeVersion --hideGenerator --name '@graphistry/node-api' --sourcefile-url-prefix 'https://github.com/graphistry/graphistry-js/blob/master/projects/node-api/src/' --out docs --cleanOutputDir false src/index.ts --watch",
@@ -76,5 +77,8 @@
   "dependencies": {
     "@graphistry/js-upload-api": "^5.1.8",
     "node-fetch-commonjs": "^3.2.4"
+  },
+  "overrides": {
+    "uuid": "11.1.1"
   }
 }

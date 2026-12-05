@@ -1,0 +1,15 @@
+{
+  "name": "graphistry-vite-consumer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@graphistry/client-api-react": "*",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "vite": "6.4.1"
+  }
+}

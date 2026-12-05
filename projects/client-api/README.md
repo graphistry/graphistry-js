@@ -13,6 +13,8 @@ The `rxjs` version is an unpinned peer dependency:
 
 ## Docs
 
+`selectionUpdates` requires the server feature flag `flag_unsafe_jsapi_export_row`; without it, the server rejects the subscription and no updates arrive.
+
 1. To use this interactions API, call GraphistryJS with an IFrame containing a graphistry vizualization
 1. See [client-api](projects/client-api/README.md) ([interactive storybook docs](https://graphistry.github.io/graphistry-js/?path=/story/graphistry-vanilla-js))
 1. Refer to the Graphistry class for a list of the methods currently supported. More on the way!
@@ -32,6 +34,20 @@ const g = G.graphistryJS(elt);
 ```javascript
 import { graphistryJS } from '@graphistry/client-api';
 const g = graphistryJS(elt);
+```
+
+Pass `expectedOrigin` to require the exact visualization origin. When omitted, the origin from the
+first accepted iframe `init` is learned and pinned across reloads and later inits; a redirect on the
+initial load is therefore trusted at its final origin, while a later navigation to another origin is
+rejected. Recreate the connection when intentionally changing the iframe host. Sandboxed frames
+with the opaque origin `null` use `'*'` for outbound `postMessage` targeting while validating
+incoming events against `null`.
+
+During same-origin navigation, a message queued by the previous document may be attributed to the
+new document. A follow-up protocol change will add per-load correlation.
+
+```javascript
+const g = graphistryJS(elt, { expectedOrigin: 'https://hub.graphistry.com' });
 ```
 
 ```javascript

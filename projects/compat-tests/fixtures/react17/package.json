@@ -1,0 +1,16 @@
+{
+  "name": "@graphistry/compat-react17",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "test": "REACT_FIXTURE=react17 node test.cjs"
+  },
+  "dependencies": {
+    "jsdom": "26.1.0",
+    "prop-types": "15.8.1",
+    "react": "17.0.2",
+    "react-dom": "17.0.2",
+    "shallowequal": "1.1.0",
+    "uuid": "11.1.1"
+  }
+}

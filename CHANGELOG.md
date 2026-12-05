@@ -3,7 +3,46 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
-## Dev
+## Unreleased
+
+### Changed
+
+* `client-api` now binds each embed to its own iframe and validates message source and origin. Callers can pin the visualization origin with `expectedOrigin`.
+* During same-origin navigation, a message queued by the previous document may be attributed to the new document; a follow-up protocol change will add per-load correlation.
+* `client-api` and `client-api-react` keep commands, callbacks, and subscriptions attached to the current visualization across iframe reloads, and release resources when components or subscribers are removed.
+* `client-api-react` resolves documented defaults with React 19 while retaining support for React 16.8/16.14, 17, 18, and 19. Iframe query values are encoded before navigation.
+* Upload clients refresh expired authentication, share concurrent refreshes, handle binary data without modifying the input, and report failed uploads.
+
+### Fixed
+
+* Corrected default size and color encoders, neighborhood setting names, reset behavior, and workbook save completion in `client-api`.
+* Fixed selection cache updates and restored selection, label, and play subscriptions after iframe reloads.
+* Fixed React prop updates, panel closing, in-flight update handling, and unmount cleanup across supported React versions.
+* Fixed CommonJS package version reporting and the minified full-bundle build output.
+* Fixed upload URL encoding, stale-setting checks, and error reporting for failed authentication and uploads.
+
+### Security
+
+* Removed logging of sensitive request, credential, token, URL, and upload-payload data from upload clients.
+* Removed the unused `crypto-browserify` dependency and updated the wrapper UUID dependency. The datasource still includes UUID 9, which has a moderate advisory.
+
+### Added
+
+* `node-api` exports the `ClientType` union for password and personal-key clients.
+* Added protocol, upload, and React lifecycle coverage for the corrected behavior.
+
+### Infra
+
+* The Docker build image no longer installs Python, make, or g++; the root watcher lock uses packaged platform binaries.
+
+* CI verifies packed consumers, the supported React matrix, browser messaging, and supported Node.js runtimes.
+* Release automation builds package tarballs once and tests those artifacts before publication.
+
+## 5.1.8 - 2025-07-16
+
+### Fixed
+
+* Fix DEVELOP.md documentation.
 
 ## 5.1.8 - 2025-07-16
 

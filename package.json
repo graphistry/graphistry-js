@@ -1,6 +1,11 @@
 {
   "name": "graphistry-js",
   "version": "1.0.0",
+  "private": true,
+  "packageManager": "npm@11.6.2",
+  "engines": {
+    "node": ">=22"
+  },
   "description": "Libraries for embedding, controlling, and reacting to Graphistry visualizations",
   "main": "",
   "scripts": {
@@ -30,5 +35,11 @@
   "devDependencies": {
     "eslint": "7.32.0",
     "lerna": "^6.5.1"
+  },
+  "overrides": {
+    "nx": {
+      "js-yaml": "4.3.2"
+    },
+    "@parcel/watcher": "^2.4.1"
   }
 }

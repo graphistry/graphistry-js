@@ -1,26 +1,27 @@
-/*
-import { dirname, join } from 'path';
-import { readFileSync } from 'fs';
 import { createRequire } from 'module';
 
-const require = createRequire(import.meta.url);
+// Resolve the package manifest from this emitted module, not the consumer's
+// working directory. ESM and CJS builds put this file at different depths.
+const version = (() => {
+    try {
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-ignore -- the CJS post-build step rewrites import.meta.url to __filename.
+        const nodeRequire = createRequire(import.meta.url);
+        for (const manifestPath of ['../package.json', '../../package.json']) {
+            try {
+                const manifest = nodeRequire(manifestPath) as { name?: string; version?: string };
+                if (manifest.name === '@graphistry/node-api' && manifest.version) {
+                    return manifest.version;
+                }
+            } catch {
+                // Try the next package-relative location for the other build format.
+            }
+        }
+    } catch {
+        // Preserve importability if package metadata is unavailable.
+    }
+    return 'unknown';
+})();
 
-export const version = JSON.parse(
-    <string> <unknown> readFileSync(join(dirname(require.resolve("@graphistry/node-api")), "package.json"))
-).version;
-*/
-
-let resolvedVersion;
-try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    resolvedVersion = require(`@graphistry/node-api/package.json`).version ?? 'unknown';
-} catch (e) {
-    resolvedVersion = 'unknown';
-}
-
-/**
- * The version of @graphistry/node-api.
- * 
- * If the version is not available, it will be `unknown`.
- */
-export const version = resolvedVersion;
+/** The version of @graphistry/node-api installed by this consumer. */
+export { version };

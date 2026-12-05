@@ -1,0 +1,13 @@
+const assert = require('node:assert/strict');
+const client = require('@graphistry/client-api');
+const react = require('@graphistry/client-api-react');
+const upload = require('@graphistry/js-upload-api');
+const node = require('@graphistry/node-api');
+assert.equal(typeof client.graphistryJS, 'function');
+assert.equal(typeof react.Graphistry, 'object');
+assert.equal(typeof upload.Client, 'function');
+assert.equal(typeof node.Client, 'function');
+const version = require('@graphistry/node-api/package.json').version;
+assert.match(version, /^\d+\.\d+\.\d+$/);
+assert.equal(new node.Client('user', 'password').version, version);
+console.log('packed CJS imports PASS');

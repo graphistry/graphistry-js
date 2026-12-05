@@ -90,3 +90,6 @@ export class ClientPKey extends ClientPKeyBase {
             '@graphistry/node-api');
     }
 }
+
+/** A node-api client using password or personal key authentication. */
+export type ClientType = Client | ClientPKey;

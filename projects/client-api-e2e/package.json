@@ -1,0 +1,13 @@
+{
+  "name": "@graphistry/client-api-e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:e2e:browser": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.1",
+    "playwright-core": "1.65.1"
+  }
+}

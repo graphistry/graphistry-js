@@ -74,5 +74,5 @@ projects/client-api-react/www/
 projects/node-api/dist/
 projects/node-api/docs/
 
-# Agent task plans are local coordination artifacts
-/plans/
+# Planner and worker evidence is local only
+plans/

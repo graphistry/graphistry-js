@@ -1,0 +1,266 @@
+name: Release candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Candidate semver to build, test, and optionally publish.
+        type: string
+        required: true
+      baseline_version:
+        description: Published baseline override (defaults to latest published).
+        type: string
+        required: false
+      enable_publish:
+        description: Enable the protected npm publish job after release approval.
+        type: boolean
+        required: false
+        default: false
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  candidate-pack:
+    if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/') || contains(github.event.pull_request.labels.*.name, 'release') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      candidate_version: ${{ steps.versions.outputs.candidate_version }}
+      baseline_version: ${{ steps.versions.outputs.baseline_version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pin npm
+        run: npm install --global npm@11.6.2
+      - name: Resolve candidate and baseline versions
+        id: versions
+        shell: bash
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+          REQUESTED_BASELINE: ${{ inputs.baseline_version }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            candidate="$REQUESTED_VERSION"
+          elif [[ "$GITHUB_HEAD_REF" =~ ^release/([0-9]+\.[0-9]+\.[0-9]+)([-/].*)?$ ]]; then
+            candidate="${BASH_REMATCH[1]}"
+          else
+            candidate="$(node -p 'require("./lerna.json").version || ""')"
+          fi
+          [[ -n "$candidate" ]] || { echo "Candidate version is missing." >&2; exit 2; }
+          baseline="$REQUESTED_BASELINE"
+          if [[ -z "$baseline" ]]; then baseline="$(npm view @graphistry/client-api version)"; fi
+          [[ -n "$baseline" ]] || { echo "Published baseline version is missing." >&2; exit 2; }
+          echo "candidate_version=$candidate" >> "$GITHUB_OUTPUT"
+          echo "baseline_version=$baseline" >> "$GITHUB_OUTPUT"
+          echo "Resolved candidate=$candidate baseline=$baseline"
+      - name: Build and pack candidate without a tag
+        env:
+          A5_VERSION: ${{ steps.versions.outputs.candidate_version }}
+        run: tools/pack-public-packages.sh "$RUNNER_TEMP/rc-packages"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rc-packages-${{ steps.versions.outputs.candidate_version }}
+          path: ${{ runner.temp }}/rc-packages/*.tgz
+          if-no-files-found: error
+          retention-days: 14
+
+  candidate-consumers:
+    needs: candidate-pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      npm_config_fetch_retries: 5
+      npm_config_fetch_retry_mintimeout: 20000
+      npm_config_fetch_retry_maxtimeout: 120000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: projects/compat-tests/fixtures/react17/package-lock.json
+      - name: Pin npm
+        run: npm install --global npm@11.6.2
+      - uses: actions/download-artifact@v4
+        with:
+          name: rc-packages-${{ needs.candidate-pack.outputs.candidate_version }}
+          path: ${{ runner.temp }}/rc-packages
+      - name: Install compatibility test dependencies
+        run: npm --prefix projects/compat-tests ci
+      - name: Compare packed candidate with the published baseline
+        env:
+          BASELINE_VERSION: ${{ needs.candidate-pack.outputs.baseline_version }}
+          CANDIDATE_VERSION: ${{ needs.candidate-pack.outputs.candidate_version }}
+          A5_REPORT_PATH: ${{ runner.temp }}/a5-differential.json
+          A5_REQUIRE_STRICT_REPORT: '1'
+        run: projects/compat-tests/run-packed-differential.sh "$RUNNER_TEMP/rc-packages"
+      - name: Build CJS, ESM, TypeScript, React 17/18/19, CRA and Vite consumers
+        env:
+          A5_PACK_DIR: ${{ runner.temp }}/rc-packages
+        run: node projects/compat-tests/consumer-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a5-differential-report
+          path: ${{ runner.temp }}/a5-differential.json
+          if-no-files-found: error
+          retention-days: 14
+
+  candidate-live:
+    needs: [candidate-pack, candidate-consumers]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pin npm
+        run: npm install --global npm@11.6.2
+      - uses: actions/download-artifact@v4
+        with:
+          name: rc-packages-${{ needs.candidate-pack.outputs.candidate_version }}
+          path: ${{ runner.temp }}/rc-packages
+      - uses: actions/download-artifact@v4
+        with:
+          name: a5-differential-report
+          path: ${{ runner.temp }}
+      - name: Install Playwright runner and candidate tarballs
+        run: |
+          set -euo pipefail
+          cd projects/rc-tests
+          npm ci
+          npm install --no-save --package-lock=false --no-audit --no-fund "$RUNNER_TEMP"/rc-packages/*.tgz
+      - name: Install ${{ matrix.browser }}
+        run: projects/rc-tests/node_modules/.bin/playwright install --with-deps "${{ matrix.browser }}"
+      - name: Run live A-E/H suite against candidate and published baseline
+        env:
+          A5_BROWSER: ${{ matrix.browser }}
+          A5_CONSUMERS_VERIFIED: '1'
+          BASELINE_VERSION: ${{ needs.candidate-pack.outputs.baseline_version }}
+          CANDIDATE_VERSION: ${{ needs.candidate-pack.outputs.candidate_version }}
+          A5_DIFFERENTIAL_REPORT: ${{ runner.temp }}/a5-differential.json
+          A5_REQUIRE_DIFFERENTIAL_REPORT: '1'
+          A5_EVIDENCE_DIR: ${{ runner.temp }}/a5-live-${{ matrix.browser }}
+          A5_CLIENT_API_IIFE: ${{ github.workspace }}/projects/rc-tests/node_modules/@graphistry/client-api/dist/index.full.iife.js
+        run: node projects/rc-tests/run-live.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a5-live-${{ matrix.browser }}
+          path: ${{ runner.temp }}/a5-live-${{ matrix.browser }}
+          if-no-files-found: ignore
+          retention-days: 14
+
+  candidate-react-live:
+    needs: [candidate-pack, candidate-consumers]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      npm_config_fetch_retries: 5
+      npm_config_fetch_retry_mintimeout: 20000
+      npm_config_fetch_retry_maxtimeout: 120000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: projects/rc-tests/package-lock.json
+      - name: Pin npm
+        run: npm install --global npm@11.6.2
+      - uses: actions/download-artifact@v4
+        with:
+          name: rc-packages-${{ needs.candidate-pack.outputs.candidate_version }}
+          path: ${{ runner.temp }}/rc-packages
+      - name: Install React live runner
+        run: npm --prefix projects/rc-tests ci
+      - name: Install Chromium
+        run: projects/rc-tests/node_modules/.bin/playwright install --with-deps chromium
+      - name: Run live React 17/18 StrictMode/19 and CRA rows
+        env:
+          BASELINE_VERSION: ${{ needs.candidate-pack.outputs.baseline_version }}
+          CANDIDATE_VERSION: ${{ needs.candidate-pack.outputs.candidate_version }}
+          A5_PACK_DIR: ${{ runner.temp }}/rc-packages
+          A5_REACT_EVIDENCE_DIR: ${{ runner.temp }}/a5-react-live
+        run: node projects/rc-tests/run-react-live.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a5-react-live
+          path: ${{ runner.temp }}/a5-react-live
+          if-no-files-found: ignore
+          retention-days: 14
+
+  publish:
+    needs: [candidate-pack, candidate-consumers, candidate-live, candidate-react-live]
+    if: >-
+      ${{ vars.NPM_RELEASE_ENABLED == 'true' && github.event_name == 'workflow_dispatch' && inputs.enable_publish == true && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/release/')) }}
+    runs-on: ubuntu-latest
+    environment:
+      name: npm-release
+    permissions:
+      contents: read
+    steps:
+      - name: Guard publish trigger and identify source artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]]; then
+            echo "Publishing requires workflow_dispatch." >&2
+            exit 1
+          fi
+          case "$GITHUB_REF" in
+            refs/heads/master|refs/heads/release/*) ;;
+            *) echo "Publishing requires master or a release branch; got $GITHUB_REF." >&2; exit 1 ;;
+          esac
+          echo "Source commit SHA for the package artifact: $GITHUB_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@v4
+        with:
+          name: rc-packages-${{ needs.candidate-pack.outputs.candidate_version }}
+          path: ${{ runner.temp }}/rc-packages
+      - name: Identify exact package artifact digests
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "SHA-256 of package tarballs to publish:"
+          sha256sum "$RUNNER_TEMP"/rc-packages/*.tgz
+      - name: Publish the exact tested tarballs in dependency order
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          CANDIDATE_VERSION: ${{ needs.candidate-pack.outputs.candidate_version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for package in js-upload-api client-api client-api-react node-api; do
+            npm publish "$RUNNER_TEMP/rc-packages/graphistry-$package-$CANDIDATE_VERSION.tgz" --access public
+          done
+
+  post-publish-smoke:
+    needs: [candidate-pack, publish]
+    if: >-
+      ${{ needs.publish.result == 'success' && vars.NPM_RELEASE_ENABLED == 'true' && github.event_name == 'workflow_dispatch' && inputs.enable_publish == true && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/release/')) }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install published packages and smoke CJS/ESM exports
+        env:
+          CANDIDATE_VERSION: ${{ needs.candidate-pack.outputs.candidate_version }}
+        run: node projects/rc-tests/post-publish-smoke.mjs "$CANDIDATE_VERSION"

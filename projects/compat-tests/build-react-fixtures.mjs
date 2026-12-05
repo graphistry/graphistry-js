@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { readdirSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { assertExpectedReactVersion } from './react-version-check.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const packDir = process.env.A5_PACK_DIR;
+if (!packDir) throw new Error('A5_PACK_DIR must point to the build-once package artifact.');
+const packedFileNames = readdirSync(packDir);
+const names = ['client-api', 'client-api-react', 'js-upload-api', 'node-api'];
+const tarballs = Object.fromEntries(names.map((name) => {
+    const pattern = new RegExp(`^graphistry-${name}-[0-9].*\\.tgz$`);
+    const file = packedFileNames.find((candidate) => pattern.test(candidate));
+    assert.ok(file, `A5_PACK_DIR is missing graphistry-${name}-<version>.tgz`);
+    return [`@graphistry/${name}`, resolve(packDir, file)];
+}));
+const work = await mkdtemp(resolve(tmpdir(), 'graphistry-react-tarball-matrix-'));
+
+function run(command, args, cwd, options = {}) {
+    const result = spawnSync(command, args, { cwd, stdio: options.capture ? 'pipe' : 'inherit', encoding: 'utf8' });
+    if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} failed (${result.status}): ${result.stderr || ''}`);
+    return result.stdout || '';
+}
+
+function verifySingleReact(cwd, expectedVersionSpec) {
+    const tree = JSON.parse(run('npm', ['ls', 'react', '--all', '--json'], cwd, { capture: true }));
+    const versions = new Set();
+    const instances = [];
+    function visit(dependencies, chain = []) {
+        for (const [name, dependency] of Object.entries(dependencies || {})) {
+            if (name === 'react' && dependency.version) {
+                versions.add(dependency.version);
+                instances.push({ path: [...chain, name].join(' > '), version: dependency.version, deduped: dependency.deduped === true });
+            }
+            visit(dependency.dependencies, [...chain, name]);
+        }
+    }
+    visit(tree.dependencies);
+    assert.ok(instances.length > 0, 'npm ls react did not report a React package');
+    const actualVersion = assertExpectedReactVersion(versions, expectedVersionSpec, cwd);
+    writeFileSync(resolve(cwd, 'npm-ls-react.json'), `${JSON.stringify({ versions: [...versions], instances }, null, 2)}\n`);
+    console.log(`npm ls react: ${cwd} -> ${actualVersion} (expected ${expectedVersionSpec})`);
+}
+
+const allFixtures = ['react16-14', 'react17', 'react18-strict', 'react19'];
+const selectedFixture = process.env.A5_REACT_FIXTURE;
+const fixtures = selectedFixture ? [selectedFixture] : allFixtures;
+assert.ok(fixtures.every((fixture) => allFixtures.includes(fixture)),
+    `A5_REACT_FIXTURE must be one of: ${allFixtures.join(', ')}`);
+
+for (const fixture of fixtures) {
+    const source = resolve(here, 'fixtures', fixture);
+    const cwd = resolve(work, fixture);
+    await mkdir(cwd, { recursive: true });
+    const manifest = JSON.parse(await readFile(resolve(source, 'package.json'), 'utf8'));
+    const expectedReactVersion = manifest.dependencies?.react;
+    assert.ok(expectedReactVersion, `${fixture} must declare its expected React version`);
+    manifest.dependencies = { ...(manifest.dependencies || {}), ...Object.fromEntries(Object.entries(tarballs).map(([name, file]) => [name, `file:${file}`])) };
+    await writeFile(resolve(cwd, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+    await copyFile(resolve(source, 'package-lock.json'), resolve(cwd, 'package-lock.json'));
+    const testSource = await readFile(resolve(source, 'test.cjs'), 'utf8');
+    // The source fixture's relative path points into the monorepo. In the fresh
+    // tarball app, read the installed consumer package's manifest instead.
+    await writeFile(resolve(cwd, 'test.cjs'), testSource
+        .replace("require('../../../client-api-react/package.json')", "require('@graphistry/client-api-react/package.json')")
+        .replace("require('../../defaults-only.cjs')", "require('./defaults-only.cjs')"));
+    await copyFile(resolve(here, 'defaults-only.cjs'), resolve(cwd, 'defaults-only.cjs'));
+    await writeFile(resolve(cwd, 'Graphistry.cjs'), "module.exports = require('@graphistry/client-api-react');\n");
+    run('npm', ['install', '--no-audit', '--no-fund', '--legacy-peer-deps'], cwd);
+    verifySingleReact(cwd, expectedReactVersion);
+    run('npm', ['test'], cwd);
+}
+console.log(`Fresh tarball installs PASS: ${fixtures.join(', ')}; npm ls reports exactly one React version per app.`);

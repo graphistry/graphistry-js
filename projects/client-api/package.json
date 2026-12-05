@@ -2,7 +2,7 @@
   "name": "@graphistry/client-api",
   "version": "5.1.8",
   "description": "Client-side API for interacting with a Graphistry embedded visualization.",
-  "jsnext:main": "dist/index.js",
+  "jsnext:main": "dist/index.full.esm.min.js",
   "config": {
     "port": 8000,
     "entry": {
@@ -52,6 +52,8 @@
     "lock:fix": "npm i --package-lock-only",
     "prebuild:docs": "rimraf docs",
     "lint": "eslint src",
+    "test:unit": "esbuild test/handshake.test.mjs --bundle --platform=node --format=esm --external:@graphistry/falcor-socket-datasource --outfile=build/handshake.test.mjs && node build/handshake.test.mjs",
+    "test:unit:property": "esbuild test/property.test.mjs --bundle --platform=node --format=esm --outfile=build/property.test.mjs && node build/property.test.mjs",
     "clean": "npm run clean:install && npm run clean:build && npm run clean:docs",
     "clean:install": "rimraf node_modules",
     "clean:build": "rimraf dist es libs",
@@ -77,6 +79,7 @@
     "clean-jsdoc-theme": "^4.2.6",
     "esbuild": "0.14.39",
     "eslint": "7.32.0",
+    "fast-check": "^3.23.2",
     "jsdoc": "^4.0.2",
     "jsdoc-babel": "~0.5.0",
     "rimraf": "3.0.2"
@@ -91,5 +94,10 @@
   "peerDependencies": {
     "rxjs": ">=7.2.0"
   },
-  "gitHead": "949ca04aa87b399e0185c64d7a6810780a841deb"
+  "gitHead": "949ca04aa87b399e0185c64d7a6810780a841deb",
+  "overrides": {
+    "@graphistry/falcor-socket-datasource": {
+      "uuid": "11.1.1"
+    }
+  }
 }

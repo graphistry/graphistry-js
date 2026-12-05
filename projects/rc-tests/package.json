@@ -1,0 +1,15 @@
+{
+  "name": "@graphistry/a5-rc-tests",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:live": "node run-live.mjs",
+    "test:workflow-policy": "node test/workflow-policy.test.mjs && node --test test/differential-report.test.mjs",
+    "test:post-publish": "node post-publish-smoke.mjs"
+  },
+  "devDependencies": {
+    "js-yaml": "4.3.2",
+    "playwright": "1.65.1"
+  }
+}

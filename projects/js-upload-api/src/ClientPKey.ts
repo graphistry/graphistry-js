@@ -105,7 +105,7 @@ export class ClientPKey extends AbstractClient {
         this._personalKeySecret = personalKeySecret;
 
         if (this.isServerConfigured()) {
-            this._getAuthTokenPromise = this.getAuthToken();
+            this.startLogin();
         }
     }
 
@@ -130,8 +130,8 @@ export class ClientPKey extends AbstractClient {
         if (this.host !== host) {
             return true;
         }
-        // clientProtocolHostname changed
-        if (this.clientProtocolHostname !== clientProtocolHostname) {
+        // clientProtocolHostname changed (unset means the constructor default, protocol://host)
+        if (this.clientProtocolHostname !== (clientProtocolHostname || `${protocol}://${host}`)) {
             return true;
         }
         return false;
@@ -187,14 +187,13 @@ export class ClientPKey extends AbstractClient {
                 }
             );
         }
-        response = await response.json();
+        response = await this.readJson(response, AUTH_API_ENDPOINT);
 
         const tok : string = response.token;
         this._token = tok;
 
         if (!this.authTokenValid()) {
-            console.error('auth token failure', {response, personalKeyId: this.personalKeyId, host: this.host});
-            throw new Error({'error': 'Auth token failure', ...(response||{})});
+            throw Object.assign(new Error('Auth token failure'), { response });
         }
 
         return tok;
@@ -239,7 +238,7 @@ export class ClientPKey extends AbstractClient {
                 `${protocol}://${host}/`
             );
         }
-        response = await response.json();
+        response = await this.readJson(response, AUTH_API_ENDPOINT);
 
         return response.token;
     }
