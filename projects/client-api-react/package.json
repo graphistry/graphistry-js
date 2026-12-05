@@ -50,13 +50,14 @@
     "build:cjs:js:full": "esbuild --bundle src/index.js  --sourcemap --target=es6 --loader:.js=jsx --format=cjs  --outfile=dist/index.full.cjs.js",
     "build:esm:js:full": "esbuild --bundle src/index.js  --sourcemap --target=es6 --loader:.js=jsx --format=esm  --outfile=dist/index.full.esm.js",
     "build:iife:js:full": "esbuild --bundle src/index.js --sourcemap --target=es6 --loader:.js=jsx --format=iife --outfile=dist/index.full.iife.js --global-name=Graphistry",
-    "build:full:min:js": "npm run build:cjs:js:full && npm run build:esm:js:full && npm run build:iife:js:full",
+    "build:full:min:js": "npm run build:cjs:min:js:full && npm run build:esm:min:js:full && npm run build:iife:min:js:full",
     "build:cjs:min:js:full": "esbuild --bundle src/index.js  --minify --sourcemap --target=es6 --loader:.js=jsx --format=cjs  --outfile=dist/index.full.cjs.min.js",
     "build:esm:min:js:full": "esbuild --bundle src/index.js  --minify --sourcemap --target=es6 --loader:.js=jsx --format=esm  --outfile=dist/index.full.esm.min.js",
     "build:iife:min:js:full": "esbuild --bundle src/index.js --minify --sourcemap --target=es6 --loader:.js=jsx --format=iife --outfile=dist/index.full.iife.min.js --global-name=Graphistry",
     "build:docs": "rimraf docs && jsdoc -c jsdoc-conf.json -R ./README.md -d docs",
     "prebuild:docs": "rimraf docs",
     "lint": "eslint src",
+    "test:unit": "esbuild test/embed.test.mjs --bundle --platform=node --format=esm --outfile=build/embed.test.mjs && node build/embed.test.mjs",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build --disable-telemetry -o docs-build -s ./assets"
   },
@@ -67,13 +68,12 @@
   ],
   "keywords": [],
   "author": "Graphistry, Inc <https://graphistry.com>",
-  "license": "ISC",
+  "license": "Apache-2.0",
   "dependencies": {
     "@graphistry/client-api": "^5.1.8",
-    "crypto-browserify": "3.12.0",
     "prop-types": ">=15.6.0",
     "shallowequal": "1.1.0",
-    "uuid": "9.0.0"
+    "uuid": "11.1.1"
   },
   "peerDependencies": {
     "react": ">=16.8.6",
@@ -136,7 +136,13 @@
     "rollup-plugin-delete": "^2.0.0",
     "rollup-plugin-peer-deps-external": "^2.2.4",
     "rollup-plugin-terser": "^7.0.2",
-    "storybook": "^7.6.12"
+    "storybook": "^7.6.12",
+    "rxjs": "7.8.0"
   },
-  "gitHead": "949ca04aa87b399e0185c64d7a6810780a841deb"
+  "gitHead": "949ca04aa87b399e0185c64d7a6810780a841deb",
+  "overrides": {
+    "@graphistry/falcor-socket-datasource": {
+      "uuid": "11.1.1"
+    }
+  }
 }

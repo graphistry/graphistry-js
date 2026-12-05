@@ -220,10 +220,10 @@ export class Dataset {
         if (!this._usedClientProtocolHostname) {
             throw new Error('No client protocol hostname yet');
         }
-        const xtra = Object.keys(this.urlOpts).length 
-            ? `&${Object.keys(this.urlOpts).map(k => `${k}=${this.urlOpts[k]}`).join('&')}`
+        const xtra = Object.keys(this.urlOpts).length
+            ? `&${Object.keys(this.urlOpts).map(k => `${encodeURIComponent(k)}=${encodeURIComponent(String(this.urlOpts[k]))}`).join('&')}`
             : '';
-        return `${this._usedClientProtocolHostname}/graph/graph.html?dataset=${this._datasetID}${xtra}`;
+        return `${this._usedClientProtocolHostname}/graph/graph.html?dataset=${encodeURIComponent(this._datasetID)}${xtra}`;
     }
     
     ////////////////////////////////////////////////////////////////////////////////
@@ -267,8 +267,6 @@ export class Dataset {
         this.nodeFiles = nodeFiles instanceof NodeFile ? [nodeFiles] : nodeFiles;
         this.urlOpts = urlOpts;
 
-        console.debug('Dataset constructor', this, { bindings, edgeFiles, nodeFiles, urlOpts });
-
         for (const edgeFile of this.edgeFiles) {
             if (!edgeFile.fileFormat) {
                 throw new Error('Edge file must have a fileType');
@@ -306,20 +304,19 @@ export class Dataset {
         if (!client.authTokenValid() && !client.isServerConfigured()) {
             throw new Error('Client is not configured, set token or creds');
         }
-        console.debug('Uploading dataset', {nodeFiles: this.nodeFiles, edgeFiles: this.edgeFiles});
 
         //create+upload files as needed
         await Promise.all(
             this.nodeFiles.concat(this.edgeFiles).map(async (file) => {
-                console.debug('Uploading file', file);
                 const response = await file.createFile(client);
-                console.debug(`Uploaded ${file.fileFormat} file`);
                 if (!response) {
                     throw new Error('File creation failed 1');
                 }
-                const ok = await file.uploadData(client);
-                if (!ok) {
-                    throw new Error('File upload failed 2');
+                // uploadData returns the server's response object even when the upload or the
+                // validation failed (true only when the file was already uploaded), so check the flags.
+                const results = await file.uploadData(client);
+                if (!file.fileUploaded || (results !== true && !file.fileValidated)) {
+                    throw new Error('File upload failed 2, check file.fileUploadResponse');
                 }
                 return file;
             }));
@@ -345,7 +342,7 @@ export class Dataset {
         this.fillMetadata(bindings, client);
         const dataJsonResults = await client.post('api/v2/upload/datasets/', bindings);
         this._createDatasetResponse = dataJsonResults;
-        const datasetID = dataJsonResults.data.dataset_id;
+        const datasetID = dataJsonResults && dataJsonResults.data && dataJsonResults.data.dataset_id;
         this._datasetID = datasetID;
         this._usedClientProtocolHostname = client.clientProtocolHostname;
         if (!datasetID) {
@@ -377,7 +374,6 @@ export class Dataset {
      * 
     **/
     public addFile(file: File): void {
-        console.debug('Adding file', file);
         if (file.type === FileType.Node) {
             this.nodeFiles.push(file);
         } else if (file.type === FileType.Edge) {

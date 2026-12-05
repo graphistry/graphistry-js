@@ -1,0 +1,66 @@
+// Embed URL, panel toggle and ID helpers for <Graphistry>, kept free of React so they can be unit tested.
+import { v4 as uuidv4 } from 'uuid';
+
+/**
+ * URL of the graph page loaded in the iframe. Every query value is URL encoded, so a value cannot
+ * add or override other query parameters.
+ */
+export function graphURL({
+    graphistryHost, play, showInfo, showMenu, showSplashScreen, dataset,
+    type, controls, session, workbook, queryParamExtra
+}) {
+    const playNumber = Number(play);
+    const playNormalized = typeof play === 'boolean'
+        ? play
+        : Number.isFinite(playNumber) ? Math.round(playNumber * 1000) : 0;
+    const params = [
+        ['play', playNormalized],
+        ['info', showInfo],
+        ['menu', showMenu],
+        ['splashAfter', showSplashScreen],
+        ['dataset', dataset],
+        ...(type ? [['type', type]] : []),
+        ...(controls ? [['controls', controls]] : []),
+        ...(session ? [['session', session]] : []),
+        ...(workbook ? [['workbook', workbook]] : []),
+        ...Object.entries(queryParamExtra || {})
+    ];
+    const query = params.map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join('&');
+    return `${graphistryHost || ''}/graph/graph.html?${query}`;
+}
+
+/**
+ * Panel command for a togglePanel prop change: open the named panel or, when the prop becomes
+ * false or unset, close the panel that was open. null when there is nothing to do.
+ */
+export function panelToggle(prevTogglePanel, togglePanel, panelNames) {
+    if (prevTogglePanel === togglePanel) {
+        return null;
+    }
+    const isSet = (value) => value !== undefined && value !== false && value !== 'false';
+    if (isSet(togglePanel)) {
+        if (panelNames.indexOf(togglePanel) === -1) {
+            console.warn('Unknown togglePanel', { togglePane: togglePanel });
+            return null;
+        }
+        return { panelName: togglePanel, isEnabling: true };
+    }
+    return panelNames.indexOf(prevTogglePanel) !== -1
+        ? { panelName: prevTogglePanel, isEnabling: false }
+        : null;
+}
+
+/** Generate the v4 ID used for client-side graph upload names. */
+export function createGraphName() {
+    return uuidv4();
+}
+
+
+/** Cancel pending prop commands that belong to a replaced client. */
+export function cancelReplacedClientSubscriptions(inFlight, currentClient) {
+    for (const [subscription, owner] of inFlight) {
+        if (owner !== currentClient) {
+            subscription.unsubscribe();
+        }
+    }
+}

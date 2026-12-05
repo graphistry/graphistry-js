@@ -1,5 +1,10 @@
-FROM node:16.13.0-slim as base
+ARG NODE_IMAGE=node:22-bookworm-slim
+FROM ${NODE_IMAGE} as base
 WORKDIR /opt/graphistry-js
+
+# Keep the npm CLI identical in the image, CI, and generated lockfiles.
+RUN npm install --global npm@11.6.2 \
+    && test "$(npm --version)" = "11.6.2"
 
 RUN --mount=target=/var/lib/apt/lists,type=cache,sharing=locked \
     --mount=target=/var/cache/apt,type=cache,sharing=locked \
@@ -12,7 +17,7 @@ COPY lerna.json package.json package-lock.json ./
 RUN --mount=type=cache,target=/usr/src/app/.npm \
     npm set cache /usr/src/app/.npm \
     && echo "=== Installing build tools ===" \
-    && npm install
+    && npm ci --omit=dev
 COPY \
     projects/client-api/package.json \
     projects/client-api/package-lock.json \
@@ -34,8 +39,15 @@ COPY \
 
 
 RUN --mount=type=cache,target=/usr/src/app/.npm\
-    echo "=== Installing and linking project dependencies ===" \
-    && npm run bootstrap \
+    echo "=== Installing public package dependencies ===" \
+    && npm --prefix projects/js-upload-api ci \
+    && npm --prefix projects/client-api ci \
+    && npm --prefix projects/client-api-react ci \
+    && npm --prefix projects/node-api ci \
+    && ( cd projects/js-upload-api && npm link ) \
+    && ( cd projects/client-api && npm link '@graphistry/js-upload-api' ) \
+    && ( cd projects/client-api-react && npm link '@graphistry/client-api' ) \
+    && ( cd projects/node-api && npm link '@graphistry/js-upload-api' ) \
     && ( cd projects/client-api && npm rebuild esbuild ) \
     && ( cd projects/client-api-react && npm rebuild esbuild ) \
     && ( cd projects/js-upload-api && npm rebuild esbuild ) \
@@ -53,7 +65,6 @@ COPY \
 RUN \
     echo "=== Building shared dep @graphistry/js-upload-api ===" \
     && cd /opt/graphistry-js/projects/js-upload-api \
-    && npm i --no-fund \
     && npm run build
 
 # #############################################################################
@@ -62,7 +73,7 @@ FROM base as base_js
 WORKDIR /opt/graphistry-js
 COPY projects/client-api /opt/graphistry-js/projects/client-api
 RUN echo "=== Building client-api ===" \
-    && ./node_modules/lerna/dist/cli.js run build --scope="@graphistry/client-api"
+    && npm --prefix projects/client-api run build
 
 # #############################################################################
 
@@ -70,8 +81,8 @@ FROM base_js as base_react
 WORKDIR /opt/graphistry-js
 COPY projects/client-api-react /opt/graphistry-js/projects/client-api-react
 RUN echo "=== Building client-api-react ===" \
-    && ./node_modules/lerna/dist/cli.js run lint --scope="@graphistry/client-api-react" \
-    && ./node_modules/lerna/dist/cli.js run build --scope="@graphistry/client-api-react"
+    && npm --prefix projects/client-api-react run lint \
+    && npm --prefix projects/client-api-react run build
 
 # #############################################################################
 
@@ -85,14 +96,9 @@ COPY \
     projects/node-api/tsconfig.json \
     projects/node-api/tsconfig.cjs.json \
     /opt/graphistry-js/projects/node-api/
+COPY projects/node-api/scripts/postbuild-cjs.mjs /opt/graphistry-js/projects/node-api/scripts/postbuild-cjs.mjs
 RUN echo "=== Building node-api ===" \
-    && ( cd projects/node-api) \
-    && ( npm install) \
-    && ( cd projects/js-upload-api && npm link) \
-    && ( cd projects/node-api && npm link '@graphistry/js-upload-api') \
-    && ./node_modules/lerna/dist/cli.js run build --scope="@graphistry/node-api" \
-    && echo "--- Removing symbolic link before next docker layer ---" \
-    && ( cd projects/node-api && npm unlink '@graphistry/js-upload-api')
+    && npm --prefix projects/node-api run build
 
 # #############################################################################
 
@@ -103,6 +109,9 @@ COPY \
     projects/js-upload-api/.eslintignore \
     projects/js-upload-api/.eslintrc.cjs \
     /opt/graphistry-js/projects/js-upload-api/
+COPY \
+    projects/js-upload-api/test \
+    /opt/graphistry-js/projects/js-upload-api/test
 
 COPY --from=base_js \
     /opt/graphistry-js/projects/client-api \

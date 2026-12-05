@@ -1,0 +1,161 @@
+{
+  "baseline": "5.1.8",
+  "hubErrorSignatures": [
+    {
+      "signature": "error|https://hub.graphistry.com/graph/static/viz/index-<bundle>.js|Unavailable subscription path requested { data: { type: 'graphistry-subscribe', agent: 'graphistryjs', path: '.selection.labels', options: { pageSize: 1000, withColumns: false } }, allowedPaths: '.labels', flag_unsafe_jsapi_export_row: false } @LocalDataSink {filename: undefined, type: console.error, origin: https://hub.graphistry.com, userAgent: <browser>, params: Object}",
+      "reason": "server flag flag_unsafe_jsapi_export_row off on public hub; selection API gated since 2023-03; same request in baseline"
+    }
+  ],
+  "entries": [
+    {
+      "id": "api.encodeDefaultColor.1",
+      "reason": "#208: default color encodings accept [attribute, variation, colorsOrMapping] and preserve colors/mappings.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "api.encodeDefaultPointColor.2",
+      "reason": "#208: default color encodings accept [attribute, variation, colorsOrMapping] and preserve colors/mappings.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "api.encodeDefaultPointColor.3",
+      "reason": "#208: default color encodings accept [attribute, variation, colorsOrMapping] and preserve colors/mappings.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "api.encodeDefaultEdgeColor.2",
+      "reason": "#208: default color encodings accept [attribute, variation, colorsOrMapping] and preserve colors/mappings.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "api.encodeDefaultEdgeColor.3",
+      "reason": "#208: default color encodings accept [attribute, variation, colorsOrMapping] and preserve colors/mappings.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "api.encodeDefaultSize.1",
+      "reason": "#208: encodeDefaultSize and its point/edge helpers now emit Falcor writes instead of throwing.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "api.encodeDefaultSize.2",
+      "reason": "#208: encodeDefaultSize and its point/edge helpers now emit Falcor writes instead of throwing.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "api.encodeDefaultPointSize.1",
+      "reason": "#208: encodeDefaultSize and its point/edge helpers now emit Falcor writes instead of throwing.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "api.encodeDefaultPointSize.2",
+      "reason": "#208: encodeDefaultSize and its point/edge helpers now emit Falcor writes instead of throwing.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "api.encodeDefaultEdgeSize.1",
+      "reason": "#208: encodeDefaultSize and its point/edge helpers now emit Falcor writes instead of throwing.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "api.encodeDefaultEdgeSize.2",
+      "reason": "#208: encodeDefaultSize and its point/edge helpers now emit Falcor writes instead of throwing.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "api.resetColor.1",
+      "reason": "#208: resetColor without a graph type resets both points and edges.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "api.resetIcons.1",
+      "reason": "#208: resetIcons without a graph type resets both points and edges.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "api.resetSize.1",
+      "reason": "#208: resetSize without a graph type resets point size as specified by #208.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "api.updateSetting.3",
+      "reason": "#208: updateSetting supports correctly spelled neighborhoodHighlight.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "api.updateSetting.4",
+      "reason": "#208: updateSetting supports correctly spelled neighborhoodHighlightHops.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "react.binding.neighborhoodHighlight",
+      "reason": "#208: React binding follows the newly supported neighborhoodHighlight setting.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "react.binding.neighborhoodHighlightHops",
+      "reason": "#208: React binding follows the newly supported neighborhoodHighlightHops setting.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "react.togglePanel.filters-to-undefined",
+      "reason": "#208: false or unset togglePanel values close the currently open panel without throwing.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "react.togglePanel.filters-to-false",
+      "reason": "#208: false or unset togglePanel values close the currently open panel without throwing.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "react.togglePanel.undefined-to-false",
+      "reason": "#208: false or unset togglePanel values close the currently open panel without throwing.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "react.togglePanel.exclusions-to-undefined",
+      "reason": "#208: false or unset togglePanel values close the currently open panel without throwing.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "react.togglePanel.exclusions-to-false",
+      "reason": "#208: false or unset togglePanel values close the currently open panel without throwing.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "react.togglePanel.scene-to-undefined",
+      "reason": "#208: false or unset togglePanel values close the currently open panel without throwing.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "react.togglePanel.scene-to-false",
+      "reason": "#208: false or unset togglePanel values close the currently open panel without throwing.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "react.togglePanel.labels-to-undefined",
+      "reason": "#208: false or unset togglePanel values close the currently open panel without throwing.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "react.togglePanel.labels-to-false",
+      "reason": "#208: false or unset togglePanel values close the currently open panel without throwing.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "react.togglePanel.layout-to-undefined",
+      "reason": "#208: false or unset togglePanel values close the currently open panel without throwing.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "react.togglePanel.layout-to-false",
+      "reason": "#208: false or unset togglePanel values close the currently open panel without throwing.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "react.graphURL.special",
+      "reason": "#208: graphURL encodes special characters in every iframe URL value.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    }
+  ]
+}

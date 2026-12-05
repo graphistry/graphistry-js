@@ -9,7 +9,8 @@ networks:
 x-build-kwargs:
   &build_kwargs
   args:
-      - APP_BUILD_TAG=${APP_BUILD_TAG:-latest}
+    NODE_IMAGE: ${NODE_IMAGE:-node:22-bookworm-slim}
+    APP_BUILD_TAG: ${APP_BUILD_TAG:-latest}
   context: .
 
 x-production-options:

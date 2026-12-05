@@ -9,6 +9,7 @@
 ![GitHub](https://img.shields.io/github/license/graphistry/graphistry-js)
 
 ![CI main](https://github.com/graphistry/graphistry-js/workflows/CI/badge.svg) ![Security audit](https://github.com/graphistry/graphistry-js/workflows/Audit/badge.svg) ![CI docs](https://github.com/graphistry/graphistry-js/workflows/Storybook/badge.svg)
+See [DEVELOP.md](DEVELOP.md) for local testing and the protected release workflow.
 
 [<img src="https://img.shields.io/badge/slack-Graphistry%20chat-yellow.svg?logo=slack">](https://join.slack.com/t/graphistry-community/shared_invite/zt-53ik36w2-fpP0Ibjbk7IJuVFIRSnr6g)
 ![Twitter Follow](https://img.shields.io/twitter/follow/graphistry)
@@ -146,3 +147,9 @@ To support server-acceleration and fast interactions, Graphistry decouples uploa
     - The client JavaScript APIs will updated to the new JWT method alongside recent CORS and SSO updates; contact staff if you desire assistance
 - Sessions are based on unguessable web keys: sharing a secret ID means sharing read access
 - Datasets are immutable and thus their integrity is safe for sharing, while session state (e.g., filters) are writable: share a copy when in doubt
+
+## Node.js support
+
+The published Node package is supported on Node.js 22, 24 and 26 (the maintained LTS lines).
+Node.js 20 has reached end of life and runs only as a non-blocking best-effort CI canary; it is
+not a supported runtime. Repository builds use npm 11.6.2.

@@ -9,13 +9,18 @@ on:
   push:
     paths: [
       "projects/js-upload-api/**",
+      "projects/**",
       "projects/client-api/.eslintrc",
       "projects/client-api/index.js",
       "projects/client-api/package.json",
       "projects/client-api/package-lock.json",
       "projects/client-api/src/**",
+      "projects/client-api/test/**",
+      "projects/client-api-e2e/**",
+      "projects/compat-tests/**",
       "projects/client-api-react/assets/**",
       "projects/client-api-react/src/**",
+      "projects/client-api-react/test/**",
       "projects/client-api-react/.babelrc",
       "projects/client-api-react/.eslintrc",
       "projects/client-api-react/index.js",
@@ -26,7 +31,8 @@ on:
       "package.json",
       "package-lock.json",
       "docker-compose.yml",
-      "Dockerfile"
+      "Dockerfile",
+      ".github/workflows/ci.yml"
     ]
   pull_request:
     types: [opened, synchronize] # Workflow triggering events
@@ -39,26 +45,93 @@ on:
     - cron: '0 1 1-31/2 * *'
 
 
+permissions:
+  contents: read
+
 jobs:
   ci:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [22, 26]
     env:
       COMPOSE_DOCKER_CLI_BUILD: 1
       DOCKER_BUILDKIT: 1
+      NODE_IMAGE: node:${{ matrix.node-version }}-bookworm-slim
+      NODE_OPTIONS: --openssl-legacy-provider
 
     steps:
     - name: "Checkout"
-      uses: actions/checkout@v2
+      uses: actions/checkout@v4
       with:
         fetch-depth: 0
 
+    - name: "Set up Node.js ${{ matrix.node-version }}"
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ matrix.node-version }}
+        cache: npm
+
+    - name: "Pin npm"
+      run: npm install --global npm@11.6.2
+
+    - name: "Reject hard-coded release versions"
+      run: tools/check-version-agnostic.sh
+
+    - name: "Clean install every lockfile"
+      shell: bash
+      run: |
+        set -euo pipefail
+        while IFS= read -r lock; do
+          dir="${lock%/package-lock.json}"
+          echo "npm ci: $dir"
+          if [[ "$dir" == "." ]]; then
+            npm ci --omit=dev
+          else
+            (cd "$dir" && npm ci)
+          fi
+        done < <(find . -name package-lock.json -not -path '*/node_modules/*' -print | sort)
+        git diff --exit-code -- '**/package-lock.json'
+
+    - name: "Check release publish workflow policy"
+      if: matrix.node-version == 22
+      run: npm --prefix projects/rc-tests run test:workflow-policy
+
+    - name: "Link local public packages"
+      run: |
+        (cd projects/js-upload-api && npm link)
+        (cd projects/client-api && npm link @graphistry/js-upload-api)
+        (cd projects/client-api-react && npm link @graphistry/client-api)
+        (cd projects/cra-test && npm link @graphistry/client-api-react)
+        (cd projects/cra-test-18 && npm link @graphistry/client-api-react)
+
+    # Compose v2 (`docker compose`): the v1 `docker-compose` binary is no longer on GitHub runners
     - name: "Build and lint"
       run: |
-        docker-compose build
+        docker compose build --build-arg NODE_IMAGE="$NODE_IMAGE"
+        npm --prefix projects/js-upload-api run lint
+        npm --prefix projects/client-api run lint
+        npm --prefix projects/client-api-react run lint
+        npm --prefix projects/node-api run lint
+        npm --prefix projects/js-upload-api run build
+        npm --prefix projects/client-api run build
+        npm --prefix projects/client-api-react run build
+        npm --prefix projects/node-api run build
 
-    - name: "Lint"
+    - name: "Build private CRA examples"
+      if: matrix.node-version == 22
       run: |
-        docker-compose run --rm --entrypoint=/usr/local/bin/node graphistry-js ./node_modules/lerna/dist/cli.js run lint
+        npm --prefix projects/cra-test run build
+        npm --prefix projects/cra-test-18 run build
+
+    - name: "Unit tests"
+      run: |
+        npm --prefix projects/js-upload-api run test:unit
+        npm --prefix projects/client-api run test:unit
+        (cd projects/client-api && FC_RUNS=1000 npm run test:unit:property)
+        npm --prefix projects/client-api-react run test:unit
+        npm --prefix projects/node-api run test
 
     #- name: Storybook 🔧
     #  run: ./tools/storybook.sh
@@ -69,3 +142,169 @@ jobs:
     - name: "Ensure binaries"
       run: |
         ./tools/extract-dist.sh
+
+  build-pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pin npm
+        run: npm install --global npm@11.6.2
+      - name: Build and pack four public packages once
+        run: tools/pack-public-packages.sh "$RUNNER_TEMP/a5-packages"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a5-package-tarballs
+          path: ${{ runner.temp }}/a5-packages/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  artifact-unit-differential:
+    needs: build-pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: a5-package-tarballs
+          path: ${{ runner.temp }}/a5-packages
+      - name: Install the exact build artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/a5-consumer"
+          cd "$RUNNER_TEMP/a5-consumer"
+          npm init -y
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/a5-packages/*.tgz
+      - name: Install compatibility test dependencies
+        run: npm --prefix projects/compat-tests ci
+      - name: Run unit and differential checks against the packed artifact
+        env:
+          A5_PACK_DIR: ${{ runner.temp }}/a5-packages
+        run: |
+          npm --prefix projects/compat-tests run test:packed
+      - name: Compare the latest published baseline with the packed candidate
+        run: projects/compat-tests/run-packed-differential.sh "$RUNNER_TEMP/a5-packages"
+
+  stub-browser:
+    needs: build-pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: a5-package-tarballs
+          path: ${{ runner.temp }}/a5-packages
+      - name: Install Playwright dependencies and candidate tarballs
+        run: |
+          cd projects/client-api-e2e
+          npm ci
+          npm install --no-save --package-lock=false --no-audit --no-fund "$RUNNER_TEMP"/a5-packages/*.tgz
+      - name: Install Chromium
+        run: npx --yes playwright@1.65.1 install --with-deps chromium
+      - name: Run two-origin stub tests against the packed API
+        env:
+          A5_CLIENT_API_IIFE: ${{ github.workspace }}/projects/client-api-e2e/node_modules/@graphistry/client-api/dist/index.full.iife.js
+        run: npm --prefix projects/client-api-e2e run test:e2e:browser
+
+  consumer-apps:
+    needs: build-pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: a5-package-tarballs
+          path: ${{ runner.temp }}/a5-packages
+      - name: Install compatibility test dependencies
+        run: npm --prefix projects/compat-tests ci
+      - name: Run packed CJS, ESM, TypeScript, React 17/18/19, CRA and Vite consumers
+        env:
+          A5_PACK_DIR: ${{ runner.temp }}/a5-packages
+        run: node projects/compat-tests/consumer-smoke.mjs
+
+  react-compat-matrix:
+    name: React ${{ matrix.fixture }}
+    needs: build-pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: [react16-14, react17, react18-strict, react19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: a5-package-tarballs
+          path: ${{ runner.temp }}/a5-packages
+      - name: Install compatibility test dependencies
+        run: npm --prefix projects/compat-tests ci
+      - name: Install the packed candidate in the selected React fixture
+        env:
+          A5_PACK_DIR: ${{ runner.temp }}/a5-packages
+          A5_REACT_FIXTURE: ${{ matrix.fixture }}
+        run: npm --prefix projects/compat-tests run test:react-matrix
+
+  node-runtime:
+    name: Packed Node.js ${{ matrix.node-version }} runtime
+    needs: build-pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [22, 24, 26]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: a5-package-tarballs
+          path: ${{ runner.temp }}/a5-packages
+      - name: Smoke-test the packed Node and upload APIs
+        env:
+          A5_PACK_DIR: ${{ runner.temp }}/a5-packages
+        run: node projects/compat-tests/node-runtime-smoke.mjs
+
+  node-20-canary:
+    name: Node 20 canary (EOL, best-effort)
+    needs: build-pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/download-artifact@v4
+        with:
+          name: a5-package-tarballs
+          path: ${{ runner.temp }}/a5-packages
+      - name: Best-effort packed Node 20 smoke test
+        env:
+          A5_PACK_DIR: ${{ runner.temp }}/a5-packages
+        run: node projects/compat-tests/node-runtime-smoke.mjs
