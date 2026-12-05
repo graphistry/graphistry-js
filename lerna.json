@@ -3,9 +3,6 @@
   "packages": [
     "projects/client-api",
     "projects/client-api-react",
-    "projects/cra-test",
-    "projects/cra-test-18",
-    "projects/cra-template",
     "projects/js-upload-api",
     "projects/node-api",
     "projects/node-api-test",

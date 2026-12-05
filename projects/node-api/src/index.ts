@@ -8,8 +8,6 @@ export {
     Privacy, Mode, ModeAction, ModeActionRaw
 } from '@graphistry/js-upload-api';
 
-const CLIENT_SUBSCRIPTION_API_VERSION = 1;
-
 //FIXME not generating jsdoc
 /**
  * Class wrapping @graphistry/js-upload-api::Client for client->server File and Dataset uploads.

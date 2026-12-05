@@ -31,8 +31,8 @@ jobs:
       candidate_version: ${{ steps.versions.outputs.candidate_version }}
       baseline_version: ${{ steps.versions.outputs.baseline_version }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Pin npm
@@ -63,7 +63,7 @@ jobs:
         env:
           A5_VERSION: ${{ steps.versions.outputs.candidate_version }}
         run: tools/pack-public-packages.sh "$RUNNER_TEMP/rc-packages"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: rc-packages-${{ steps.versions.outputs.candidate_version }}
           path: ${{ runner.temp }}/rc-packages/*.tgz
@@ -79,15 +79,15 @@ jobs:
       npm_config_fetch_retry_mintimeout: 20000
       npm_config_fetch_retry_maxtimeout: 120000
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: projects/compat-tests/fixtures/react17/package-lock.json
       - name: Pin npm
         run: npm install --global npm@11.6.2
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: rc-packages-${{ needs.candidate-pack.outputs.candidate_version }}
           path: ${{ runner.temp }}/rc-packages
@@ -104,7 +104,7 @@ jobs:
         env:
           A5_PACK_DIR: ${{ runner.temp }}/rc-packages
         run: node projects/compat-tests/consumer-smoke.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: a5-differential-report
           path: ${{ runner.temp }}/a5-differential.json
@@ -121,17 +121,17 @@ jobs:
       matrix:
         browser: [chromium, firefox, webkit]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Pin npm
         run: npm install --global npm@11.6.2
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: rc-packages-${{ needs.candidate-pack.outputs.candidate_version }}
           path: ${{ runner.temp }}/rc-packages
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: a5-differential-report
           path: ${{ runner.temp }}
@@ -154,7 +154,7 @@ jobs:
           A5_EVIDENCE_DIR: ${{ runner.temp }}/a5-live-${{ matrix.browser }}
           A5_CLIENT_API_IIFE: ${{ github.workspace }}/projects/rc-tests/node_modules/@graphistry/client-api/dist/index.full.iife.js
         run: node projects/rc-tests/run-live.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: a5-live-${{ matrix.browser }}
@@ -171,15 +171,15 @@ jobs:
       npm_config_fetch_retry_mintimeout: 20000
       npm_config_fetch_retry_maxtimeout: 120000
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: projects/rc-tests/package-lock.json
       - name: Pin npm
         run: npm install --global npm@11.6.2
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: rc-packages-${{ needs.candidate-pack.outputs.candidate_version }}
           path: ${{ runner.temp }}/rc-packages
@@ -194,7 +194,7 @@ jobs:
           A5_PACK_DIR: ${{ runner.temp }}/rc-packages
           A5_REACT_EVIDENCE_DIR: ${{ runner.temp }}/a5-react-live
         run: node projects/rc-tests/run-react-live.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: a5-react-live
@@ -226,10 +226,10 @@ jobs:
             *) echo "Publishing requires master or a release branch; got $GITHUB_REF." >&2; exit 1 ;;
           esac
           echo "Source commit SHA for the package artifact: $GITHUB_SHA"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: rc-packages-${{ needs.candidate-pack.outputs.candidate_version }}
           path: ${{ runner.temp }}/rc-packages
@@ -256,8 +256,8 @@ jobs:
       ${{ needs.publish.result == 'success' && vars.NPM_RELEASE_ENABLED == 'true' && github.event_name == 'workflow_dispatch' && inputs.enable_publish == true && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/release/')) }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Install published packages and smoke CJS/ESM exports

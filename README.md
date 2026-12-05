@@ -25,7 +25,6 @@ See [DEVELOP.md](DEVELOP.md) for local testing and the protected release workflo
    - [Storybook](https://graphistry.github.io/graphistry-js/?path=/story/graphistry-react-style--predefined-dataset)
  - [@graphistry/node-api](projects/node-api) - Node bindings to upload into Graphistry ecosystem
  - [@graphistry/js-upload-api](projects/js-upload-api) - Pure JS library for graph upload
- - [@graphistry/cra-test](projects/cra-test) - Example react app using these libraries
 
 Dev guide for contributors: [DEVELOP.md](./DEVELOP.md)
 
@@ -81,7 +80,7 @@ import { Graphistry } from '@graphistry/client-api-react';` // + variants for di
 <Graphistry dataset="myDatasetID" />
 ```
 
-See [@graphistry/client-api-react project](projects/client-api-react/README.md), [interactive storybook docs](https://graphistry.github.io/graphistry-js/), and [Create React App project sample](projects/cra-test/README.md)
+See [@graphistry/client-api-react project](projects/client-api-react/README.md), [interactive storybook docs](https://graphistry.github.io/graphistry-js/)
 
 <br><br>
 

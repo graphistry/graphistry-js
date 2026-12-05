@@ -21,10 +21,8 @@ consumers, then checks runtime imports, TypeScript declarations, `module`, and `
 the CJS and ESM entrypoints also execute with `process.cwd()` set to `os.tmpdir()` and assert that
 the node-api client reports the version from its installed package.
 
-The private Create React App example builds still use the legacy webpack 4 OpenSSL behavior.
-The Node 22 and Node 26 CI matrix sets `NODE_OPTIONS=--openssl-legacy-provider` for those example
-builds. Published package builds and the React 17/18 StrictMode/19 compatibility fixtures do not
-depend on that legacy provider.
+The packed consumer smoke builds a fresh Vite app and runs the React 16.14/17/18 StrictMode/19 fixtures.
+
 
 ```sh
 npm run test:packed

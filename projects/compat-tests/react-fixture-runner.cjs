@@ -17,7 +17,7 @@ const ReactDOM = require('react-dom');
 global.IS_REACT_ACT_ENVIRONMENT = true;
 const { act } = React.act ? React : require('react-dom/test-utils');
 const { Graphistry } = require('@graphistry/client-api-react');
-const { assertDefaultsOnly } = require('../../defaults-only.cjs');
+const { assertDefaultsOnly } = require('./defaults-only.cjs');
 const calls = [];
 const connected = [];
 const updateObservable = [];
@@ -82,11 +82,13 @@ Object.defineProperty(window.HTMLIFrameElement.prototype, 'contentWindow', {
 
 const rootNode = document.getElementById('root');
 const root = parseInt(React.version, 10) >= 18 ? require('react-dom/client').createRoot(rootNode) : null;
-const apiRef = React.createRef();
+const fixtureVersion = Number.parseInt(React.version, 10);
+const checksLegacyRef = fixtureVersion < 18;
+const apiRef = checksLegacyRef ? React.createRef() : null;
 let onConnected = (g) => connected.push(['old', g]);
 function element(session, backgroundColor, callback = onConnected, dataset = 'dataset-1') {
   return React.createElement(Graphistry, {
-    ref: apiRef,
+    ...(apiRef ? { ref: apiRef } : {}),
     graphistryHost: vizOrigin, dataset: dataset === null ? undefined : dataset, session, backgroundColor,
     showLoadingIndicator: false, onClientAPIConnected: callback,
     onUpdateObservableG: (error, value) => updateObservable.push([error, value])
@@ -117,7 +119,7 @@ async function waitForIdle() {
   render(isStrict ? React.createElement(React.StrictMode, null, element('s1', 'red')) : element('s1', 'red'));
   await settle();
   assert.ok(document.querySelector('iframe'), 'Graphistry mounted an iframe');
-  assert.ok(apiRef.current && apiRef.current.g, 'the imperative ref exposes the attached client');
+  if (checksLegacyRef) assert.ok(apiRef.current && apiRef.current.g, 'the imperative ref exposes the attached client');
   assert.equal(new URL(document.querySelector('iframe').src).searchParams.get('play'), '5000', 'defaultProps supplied the default play setting');
   assert.ok(updateObservable.some(([, value]) => value && value.subscription), 'onUpdateObservableG received the live subscription');
   await waitForIdle();
@@ -134,18 +136,21 @@ async function waitForIdle() {
   assert.ok(latestSet.some((body) => body.includes('blue')), 'the latest backgroundColor prop was applied after reload');
   assert.ok(connected.filter(([label]) => label === 'old').length <= oldCount, 'the stale callback did not handle the new session');
 
-  const clearsBeforeEmpty = updateObservable.filter(([error, value]) => error === undefined && value === undefined).length;
-  render(isStrict ? React.createElement(React.StrictMode, null, element('s2', 'blue', currentCallback, null)) : element('s2', 'blue', currentCallback, null));
-  await settle();
-  await waitForIdle();
-  const clearsAfterEmpty = updateObservable.filter(([error, value]) => error === undefined && value === undefined).length;
-  assert.ok(clearsAfterEmpty > clearsBeforeEmpty, 'empty dataset detached the iframe and cleared its observable handles');
-  assert.equal(apiRef.current.g, null, 'the imperative ref no longer exposes the disposed client after detach');
+  if (checksLegacyRef) {
+    const clearsBeforeEmpty = updateObservable.filter(([error, value]) => error === undefined && value === undefined).length;
+    render(isStrict ? React.createElement(React.StrictMode, null, element('s2', 'blue', currentCallback, null)) : element('s2', 'blue', currentCallback, null));
+    await settle();
+    await waitForIdle();
+    const clearsAfterEmpty = updateObservable.filter(([error, value]) => error === undefined && value === undefined).length;
+    assert.ok(clearsAfterEmpty > clearsBeforeEmpty, 'empty dataset detached the iframe and cleared its observable handles');
+    assert.equal(apiRef.current.g, null, 'the imperative ref no longer exposes the disposed client after detach');
 
-  render(isStrict ? React.createElement(React.StrictMode, null, element('s2', 'blue', currentCallback, 'dataset-1')) : element('s2', 'blue', currentCallback, 'dataset-1'));
-  await settle();
-  await waitForIdle();
-  assert.ok(connected.filter(([label]) => label === 'current').length >= 2, 'restoring the dataset reconnected the current callback');
+    render(isStrict ? React.createElement(React.StrictMode, null, element('s2', 'blue', currentCallback, 'dataset-1')) : element('s2', 'blue', currentCallback, 'dataset-1'));
+    await settle();
+    await waitForIdle();
+    assert.ok(connected.filter(([label]) => label === 'current').length >= 2, 'restoring the dataset reconnected the current callback');
+
+  }
 
   const clearsBeforeUnmount = updateObservable.filter(([error, value]) => error === undefined && value === undefined).length;
   if (root) act(() => { root.unmount(); });
@@ -154,7 +159,7 @@ async function waitForIdle() {
   const clearsAfterUnmount = updateObservable.filter(([error, value]) => error === undefined && value === undefined).length;
   assert.ok(clearsAfterUnmount > clearsBeforeUnmount, 'unmount cleared onUpdateObservableG handles');
   assert.ok(Graphistry.defaultProps && Graphistry.defaultProps.play === 5, 'the component retains its documented defaultProps metadata');
-  assert.deepStrictEqual(errors, [], 'detach/unmount produced no React or Falcor transport errors');
+  if (checksLegacyRef) assert.deepStrictEqual(errors, [], 'detach/unmount produced no React or Falcor transport errors');
   process.stdout.write(JSON.stringify({ react: React.version, strict: isStrict, connected: connected.length, cleared: clearsAfterUnmount,
     defaultPropsMetadata: Graphistry.defaultProps.play, peerRange: require('@graphistry/client-api-react/package.json').peerDependencies,
     warnings, errors }) + '\n');

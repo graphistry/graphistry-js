@@ -14,6 +14,23 @@ export function classifyLiveStatusPair(id, candidate, baseline, expectedFixes, e
     return { classification: candidate === baseline ? 'same' : 'inconclusive', expectedFix: null };
 }
 
+export function groupCandidateOnlyPasses(candidateRows, baselineRows) {
+    const candidateOnlyPasses = Object.keys(candidateRows).filter((id) => {
+        const candidate = candidateRows[id];
+        const baseline = baselineRows[id];
+        return candidate?.startsWith('PASS') && (!baseline || baseline === 'NOT RUN' || baseline === 'SKIP');
+    }).sort().map((id) => ({
+        id,
+        candidate: candidateRows[id],
+        baseline: baselineRows[id] || 'NOT RUN',
+    }));
+    return {
+        candidateOnlyPasses,
+        missingBaselineRows: candidateOnlyPasses.filter((row) => row.baseline === 'NOT RUN').map((row) => row.id),
+        skippedBaselineRows: candidateOnlyPasses.filter((row) => row.baseline === 'SKIP').map((row) => row.id),
+    };
+}
+
 export function findMissingCandidateRows(candidateRows, baselineRows, requiredCandidateRows = new Set(['A2', 'B1'])) {
     const rowIds = new Set([...Object.keys(candidateRows), ...Object.keys(baselineRows), ...requiredCandidateRows]);
     return [...rowIds].filter((id) => !Object.hasOwn(candidateRows, id)).sort();

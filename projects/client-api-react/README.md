@@ -31,7 +31,7 @@ The `onSelectionUpdate` callback (backed by `selectionUpdates`) requires the ser
 ### Additional React examples
 
 * API: [Interactive storybook](https://graphistry.github.io/graphistry-js/)
-* Project structure: [Create React App sample project](../cra-test/README.md)
+* Compatibility examples: [private packed-consumer and React fixtures](../compat-tests/README.md)
 
 ### Versions
 
