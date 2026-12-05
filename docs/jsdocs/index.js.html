@@ -1,11 +1,12 @@
 <!DOCTYPE html><html lang="en" style="font-size:16px"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Source: index.js</title><!--[if lt IE 9]>
       <script src="//html5shiv.googlecode.com/svn/trunk/html5.js"></script>
-    <![endif]--><script src="scripts/third-party/hljs.js" defer="defer"></script><script src="scripts/third-party/hljs-line-num.js" defer="defer"></script><script src="scripts/third-party/popper.js" defer="defer"></script><script src="scripts/third-party/tippy.js" defer="defer"></script><script src="scripts/third-party/tocbot.min.js"></script><script>var baseURL="/",locationPathname="",baseURL=(locationPathname=document.location.pathname).substr(0,locationPathname.lastIndexOf("/")+1)</script><link rel="stylesheet" href="styles/clean-jsdoc-theme.min.css"><svg aria-hidden="true" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" style="display:none"><defs><symbol id="copy-icon" viewbox="0 0 488.3 488.3"><g><path d="M314.25,85.4h-227c-21.3,0-38.6,17.3-38.6,38.6v325.7c0,21.3,17.3,38.6,38.6,38.6h227c21.3,0,38.6-17.3,38.6-38.6V124    C352.75,102.7,335.45,85.4,314.25,85.4z M325.75,449.6c0,6.4-5.2,11.6-11.6,11.6h-227c-6.4,0-11.6-5.2-11.6-11.6V124    c0-6.4,5.2-11.6,11.6-11.6h227c6.4,0,11.6,5.2,11.6,11.6V449.6z"/><path d="M401.05,0h-227c-21.3,0-38.6,17.3-38.6,38.6c0,7.5,6,13.5,13.5,13.5s13.5-6,13.5-13.5c0-6.4,5.2-11.6,11.6-11.6h227    c6.4,0,11.6,5.2,11.6,11.6v325.7c0,6.4-5.2,11.6-11.6,11.6c-7.5,0-13.5,6-13.5,13.5s6,13.5,13.5,13.5c21.3,0,38.6-17.3,38.6-38.6    V38.6C439.65,17.3,422.35,0,401.05,0z"/></g></symbol><symbol id="search-icon" viewBox="0 0 512 512"><g><g><path d="M225.474,0C101.151,0,0,101.151,0,225.474c0,124.33,101.151,225.474,225.474,225.474    c124.33,0,225.474-101.144,225.474-225.474C450.948,101.151,349.804,0,225.474,0z M225.474,409.323    c-101.373,0-183.848-82.475-183.848-183.848S124.101,41.626,225.474,41.626s183.848,82.475,183.848,183.848    S326.847,409.323,225.474,409.323z"/></g></g><g><g><path d="M505.902,476.472L386.574,357.144c-8.131-8.131-21.299-8.131-29.43,0c-8.131,8.124-8.131,21.306,0,29.43l119.328,119.328    c4.065,4.065,9.387,6.098,14.715,6.098c5.321,0,10.649-2.033,14.715-6.098C514.033,497.778,514.033,484.596,505.902,476.472z"/></g></g></symbol><symbol id="font-size-icon" viewBox="0 0 24 24"><path fill="none" d="M0 0h24v24H0z"/><path d="M11.246 15H4.754l-2 5H.6L7 4h2l6.4 16h-2.154l-2-5zm-.8-2L8 6.885 5.554 13h4.892zM21 12.535V12h2v8h-2v-.535a4 4 0 1 1 0-6.93zM19 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/></symbol><symbol id="add-icon" viewBox="0 0 24 24"><path fill="none" d="M0 0h24v24H0z"/><path d="M11 11V5h2v6h6v2h-6v6h-2v-6H5v-2z"/></symbol><symbol id="minus-icon" viewBox="0 0 24 24"><path fill="none" d="M0 0h24v24H0z"/><path d="M5 11h14v2H5z"/></symbol><symbol id="dark-theme-icon" viewBox="0 0 24 24"><path fill="none" d="M0 0h24v24H0z"/><path d="M10 7a7 7 0 0 0 12 4.9v.1c0 5.523-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2h.1A6.979 6.979 0 0 0 10 7zm-6 5a8 8 0 0 0 15.062 3.762A9 9 0 0 1 8.238 4.938 7.999 7.999 0 0 0 4 12z"/></symbol><symbol id="light-theme-icon" viewBox="0 0 24 24"><path fill="none" d="M0 0h24v24H0z"/><path d="M12 18a6 6 0 1 1 0-12 6 6 0 0 1 0 12zm0-2a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM11 1h2v3h-2V1zm0 19h2v3h-2v-3zM3.515 4.929l1.414-1.414L7.05 5.636 5.636 7.05 3.515 4.93zM16.95 18.364l1.414-1.414 2.121 2.121-1.414 1.414-2.121-2.121zm2.121-14.85l1.414 1.415-2.121 2.121-1.414-1.414 2.121-2.121zM5.636 16.95l1.414 1.414-2.121 2.121-1.414-1.414 2.121-2.121zM23 11v2h-3v-2h3zM4 11v2H1v-2h3z"/></symbol><symbol id="reset-icon" viewBox="0 0 24 24"><path fill="none" d="M0 0h24v24H0z"/><path d="M18.537 19.567A9.961 9.961 0 0 1 12 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10c0 2.136-.67 4.116-1.81 5.74L17 12h3a8 8 0 1 0-2.46 5.772l.997 1.795z"/></symbol><symbol id="down-icon" viewBox="0 0 16 16"><path fill-rule="evenodd" clip-rule="evenodd" d="M12.7803 6.21967C13.0732 6.51256 13.0732 6.98744 12.7803 7.28033L8.53033 11.5303C8.23744 11.8232 7.76256 11.8232 7.46967 11.5303L3.21967 7.28033C2.92678 6.98744 2.92678 6.51256 3.21967 6.21967C3.51256 5.92678 3.98744 5.92678 4.28033 6.21967L8 9.93934L11.7197 6.21967C12.0126 5.92678 12.4874 5.92678 12.7803 6.21967Z"></path></symbol><symbol id="codepen-icon" viewBox="0 0 24 24"><path fill="none" d="M0 0h24v24H0z"/><path d="M16.5 13.202L13 15.535v3.596L19.197 15 16.5 13.202zM14.697 12L12 10.202 9.303 12 12 13.798 14.697 12zM20 10.869L18.303 12 20 13.131V10.87zM19.197 9L13 4.869v3.596l3.5 2.333L19.197 9zM7.5 10.798L11 8.465V4.869L4.803 9 7.5 10.798zM4.803 15L11 19.131v-3.596l-3.5-2.333L4.803 15zM4 13.131L5.697 12 4 10.869v2.262zM2 9a1 1 0 0 1 .445-.832l9-6a1 1 0 0 1 1.11 0l9 6A1 1 0 0 1 22 9v6a1 1 0 0 1-.445.832l-9 6a1 1 0 0 1-1.11 0l-9-6A1 1 0 0 1 2 15V9z"/></symbol><symbol id="close-icon" viewBox="0 0 24 24"><path fill="none" d="M0 0h24v24H0z"/><path d="M12 10.586l4.95-4.95 1.414 1.414-4.95 4.95 4.95 4.95-1.414 1.414-4.95-4.95-4.95 4.95-1.414-1.414 4.95-4.95-4.95-4.95L7.05 5.636z"/></symbol><symbol id="menu-icon" viewBox="0 0 24 24"><path fill="none" d="M0 0h24v24H0z"/><path d="M3 4h18v2H3V4zm0 7h18v2H3v-2zm0 7h18v2H3v-2z"/></symbol></defs></svg></head><body class="dark" data-theme="dark"><div class="sidebar-container"><div class="sidebar" id="sidebar"><a href="/" class="sidebar-title sidebar-title-anchor">Home</a><div class="sidebar-items-container"><div class="sidebar-section-title with-arrow" data-isopen="false" id="eNNnTTMYcYnd-BrYA0KTZ"><div>Modules</div><svg><use xlink:href="#down-icon"></use></svg></div><div class="sidebar-section-children-container"><div class="sidebar-section-children"><a href="module-graphistryJS.html">graphistryJS</a></div></div><div class="sidebar-section-title with-arrow" data-isopen="false" id="OrTMGNnRjyU97EmOrd2py"><div>Global</div><svg><use xlink:href="#down-icon"></use></svg></div><div class="sidebar-section-children-container"><div class="sidebar-section-children"><a href="global.html#Client">Client</a></div><div class="sidebar-section-children"><a href="global.html#ClientPKey">ClientPKey</a></div><div class="sidebar-section-children"><a href="global.html#Dataset">Dataset</a></div><div class="sidebar-section-children"><a href="global.html#EdgeFile">EdgeFile</a></div><div class="sidebar-section-children"><a href="global.html#File">File</a></div><div class="sidebar-section-children"><a href="global.html#NodeFile">NodeFile</a></div><div class="sidebar-section-children"><a href="global.html#addExclusion">addExclusion</a></div><div class="sidebar-section-children"><a href="global.html#addExclusions">addExclusions</a></div><div class="sidebar-section-children"><a href="global.html#addFilter">addFilter</a></div><div class="sidebar-section-children"><a href="global.html#addFilter">addFilter</a></div><div class="sidebar-section-children"><a href="global.html">autocenter</a></div><div class="sidebar-section-children"><a href="global.html#encodeAxis">encodeAxis</a></div><div class="sidebar-section-children"><a href="global.html#encodeColor">encodeColor</a></div><div class="sidebar-section-children"><a href="global.html#encodeDefaultEdgeIcons">encodeDefaultEdgeIcons</a></div><div class="sidebar-section-children"><a href="global.html#encodeDefaultIcons">encodeDefaultIcons</a></div><div class="sidebar-section-children"><a href="global.html#encodeDefaultPointIcons">encodeDefaultPointIcons</a></div><div class="sidebar-section-children"><a href="global.html#encodeEdgeColor">encodeEdgeColor</a></div><div class="sidebar-section-children"><a href="global.html#encodeEdgeIcons">encodeEdgeIcons</a></div><div class="sidebar-section-children"><a href="global.html#encodeIcons">encodeIcons</a></div><div class="sidebar-section-children"><a href="global.html#encodePointColor">encodePointColor</a></div><div class="sidebar-section-children"><a href="global.html#encodePointIcons">encodePointIcons</a></div><div class="sidebar-section-children"><a href="global.html#encodePointSize">encodePointSize</a></div><div class="sidebar-section-children"><a href="global.html#encodeSize">encodeSize</a></div><div class="sidebar-section-children"><a href="global.html#getCurrentWorkbook">getCurrentWorkbook</a></div><div class="sidebar-section-children"><a href="global.html#labelUpdates">labelUpdates</a></div><div class="sidebar-section-children"><a href="global.html#makeCaller">makeCaller</a></div><div class="sidebar-section-children"><a href="global.html#makeCallerJSON">makeCallerJSON</a></div><div class="sidebar-section-children"><a href="global.html#makeGetter">makeGetter</a></div><div class="sidebar-section-children"><a href="global.html#makeGetterJSON">makeGetterJSON</a></div><div class="sidebar-section-children"><a href="global.html#makeSetter">makeSetter</a></div><div class="sidebar-section-children"><a href="global.html#makeSetterWithModel">makeSetterWithModel</a></div><div class="sidebar-section-children"><a href="global.html#playUpdates">playUpdates</a></div><div class="sidebar-section-children"><a href="global.html#resetColor">resetColor</a></div><div class="sidebar-section-children"><a href="global.html#resetEdgeColor">resetEdgeColor</a></div><div class="sidebar-section-children"><a href="global.html#resetEdgeIcons">resetEdgeIcons</a></div><div class="sidebar-section-children"><a href="global.html#resetExclusions">resetExclusions</a></div><div class="sidebar-section-children"><a href="global.html#resetFilters">resetFilters</a></div><div class="sidebar-section-children"><a href="global.html#resetIcons">resetIcons</a></div><div class="sidebar-section-children"><a href="global.html#resetPointColor">resetPointColor</a></div><div class="sidebar-section-children"><a href="global.html#resetPointIcons">resetPointIcons</a></div><div class="sidebar-section-children"><a href="global.html#resetPointSize">resetPointSize</a></div><div class="sidebar-section-children"><a href="global.html#resetSize">resetSize</a></div><div class="sidebar-section-children"><a href="global.html#saveWorkbook">saveWorkbook</a></div><div class="sidebar-section-children"><a href="global.html#selectionUpdates">selectionUpdates</a></div><div class="sidebar-section-children"><a href="global.html#setHighlightExternal">setHighlightExternal</a></div><div class="sidebar-section-children"><a href="global.html#setSelectionExternal">setSelectionExternal</a></div><div class="sidebar-section-children"><a href="global.html#subscribeLabels">subscribeLabels</a></div><div class="sidebar-section-children"><a href="global.html#subscribeSelections">subscribeSelections</a></div><div class="sidebar-section-children"><a href="global.html#toggleHistograms">toggleHistograms</a></div><div class="sidebar-section-children"><a href="global.html#toggleInspector">toggleInspector</a></div><div class="sidebar-section-children"><a href="global.html#togglePanel">togglePanel</a></div><div class="sidebar-section-children"><a href="global.html#toggleTimebars">toggleTimebars</a></div><div class="sidebar-section-children"><a href="global.html#toogleToolbar">toogleToolbar</a></div><div class="sidebar-section-children"><a href="global.html#updateSetting">updateSetting</a></div><div class="sidebar-section-children"><a href="global.html#updateZoom">updateZoom</a></div></div></div></div></div><div class="navbar-container" id="VuAckcnZhf"><nav class="navbar"><div class="navbar-left-items"></div><div class="navbar-right-items"><div class="navbar-right-item"><button class="icon-button search-button" aria-label="open-search"><svg><use xlink:href="#search-icon"></use></svg></button></div><div class="navbar-right-item"><button class="icon-button theme-toggle" aria-label="toggle-theme"><svg><use class="theme-svg-use" xlink:href="#light-theme-icon"></use></svg></button></div><div class="navbar-right-item"><button class="icon-button font-size" aria-label="change-font-size"><svg><use xlink:href="#font-size-icon"></use></svg></button></div></div><nav></nav></nav></div><div class="toc-container"><div class="toc-content"><span class="bold">On this page</span><div id="eed4d2a0bfd64539bb9df78095dec881"></div></div></div><div class="body-wrapper"><div class="main-content"><div class="main-wrapper"><section id="source-page" class="source-page"><header><h1 id="title" class="has-anchor">index.js</h1></header><article><pre class="prettyprint source lang-js"><code>/* eslint-disable no-unused-vars */
+    <![endif]--><script src="scripts/third-party/hljs.js" defer="defer"></script><script src="scripts/third-party/hljs-line-num.js" defer="defer"></script><script src="scripts/third-party/popper.js" defer="defer"></script><script src="scripts/third-party/tippy.js" defer="defer"></script><script src="scripts/third-party/tocbot.min.js"></script><script>var baseURL="/",locationPathname="";baseURL=(locationPathname=document.location.pathname).substr(0,locationPathname.lastIndexOf("/")+1)</script><link rel="stylesheet" href="styles/clean-jsdoc-theme.min.css"><svg aria-hidden="true" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" style="display:none"><defs><symbol id="copy-icon" viewbox="0 0 488.3 488.3"><g><path d="M314.25,85.4h-227c-21.3,0-38.6,17.3-38.6,38.6v325.7c0,21.3,17.3,38.6,38.6,38.6h227c21.3,0,38.6-17.3,38.6-38.6V124    C352.75,102.7,335.45,85.4,314.25,85.4z M325.75,449.6c0,6.4-5.2,11.6-11.6,11.6h-227c-6.4,0-11.6-5.2-11.6-11.6V124    c0-6.4,5.2-11.6,11.6-11.6h227c6.4,0,11.6,5.2,11.6,11.6V449.6z"/><path d="M401.05,0h-227c-21.3,0-38.6,17.3-38.6,38.6c0,7.5,6,13.5,13.5,13.5s13.5-6,13.5-13.5c0-6.4,5.2-11.6,11.6-11.6h227    c6.4,0,11.6,5.2,11.6,11.6v325.7c0,6.4-5.2,11.6-11.6,11.6c-7.5,0-13.5,6-13.5,13.5s6,13.5,13.5,13.5c21.3,0,38.6-17.3,38.6-38.6    V38.6C439.65,17.3,422.35,0,401.05,0z"/></g></symbol><symbol id="search-icon" viewBox="0 0 512 512"><g><g><path d="M225.474,0C101.151,0,0,101.151,0,225.474c0,124.33,101.151,225.474,225.474,225.474    c124.33,0,225.474-101.144,225.474-225.474C450.948,101.151,349.804,0,225.474,0z M225.474,409.323    c-101.373,0-183.848-82.475-183.848-183.848S124.101,41.626,225.474,41.626s183.848,82.475,183.848,183.848    S326.847,409.323,225.474,409.323z"/></g></g><g><g><path d="M505.902,476.472L386.574,357.144c-8.131-8.131-21.299-8.131-29.43,0c-8.131,8.124-8.131,21.306,0,29.43l119.328,119.328    c4.065,4.065,9.387,6.098,14.715,6.098c5.321,0,10.649-2.033,14.715-6.098C514.033,497.778,514.033,484.596,505.902,476.472z"/></g></g></symbol><symbol id="font-size-icon" viewBox="0 0 24 24"><path fill="none" d="M0 0h24v24H0z"/><path d="M11.246 15H4.754l-2 5H.6L7 4h2l6.4 16h-2.154l-2-5zm-.8-2L8 6.885 5.554 13h4.892zM21 12.535V12h2v8h-2v-.535a4 4 0 1 1 0-6.93zM19 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/></symbol><symbol id="add-icon" viewBox="0 0 24 24"><path fill="none" d="M0 0h24v24H0z"/><path d="M11 11V5h2v6h6v2h-6v6h-2v-6H5v-2z"/></symbol><symbol id="minus-icon" viewBox="0 0 24 24"><path fill="none" d="M0 0h24v24H0z"/><path d="M5 11h14v2H5z"/></symbol><symbol id="dark-theme-icon" viewBox="0 0 24 24"><path fill="none" d="M0 0h24v24H0z"/><path d="M10 7a7 7 0 0 0 12 4.9v.1c0 5.523-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2h.1A6.979 6.979 0 0 0 10 7zm-6 5a8 8 0 0 0 15.062 3.762A9 9 0 0 1 8.238 4.938 7.999 7.999 0 0 0 4 12z"/></symbol><symbol id="light-theme-icon" viewBox="0 0 24 24"><path fill="none" d="M0 0h24v24H0z"/><path d="M12 18a6 6 0 1 1 0-12 6 6 0 0 1 0 12zm0-2a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM11 1h2v3h-2V1zm0 19h2v3h-2v-3zM3.515 4.929l1.414-1.414L7.05 5.636 5.636 7.05 3.515 4.93zM16.95 18.364l1.414-1.414 2.121 2.121-1.414 1.414-2.121-2.121zm2.121-14.85l1.414 1.415-2.121 2.121-1.414-1.414 2.121-2.121zM5.636 16.95l1.414 1.414-2.121 2.121-1.414-1.414 2.121-2.121zM23 11v2h-3v-2h3zM4 11v2H1v-2h3z"/></symbol><symbol id="reset-icon" viewBox="0 0 24 24"><path fill="none" d="M0 0h24v24H0z"/><path d="M18.537 19.567A9.961 9.961 0 0 1 12 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10c0 2.136-.67 4.116-1.81 5.74L17 12h3a8 8 0 1 0-2.46 5.772l.997 1.795z"/></symbol><symbol id="down-icon" viewBox="0 0 16 16"><path fill-rule="evenodd" clip-rule="evenodd" d="M12.7803 6.21967C13.0732 6.51256 13.0732 6.98744 12.7803 7.28033L8.53033 11.5303C8.23744 11.8232 7.76256 11.8232 7.46967 11.5303L3.21967 7.28033C2.92678 6.98744 2.92678 6.51256 3.21967 6.21967C3.51256 5.92678 3.98744 5.92678 4.28033 6.21967L8 9.93934L11.7197 6.21967C12.0126 5.92678 12.4874 5.92678 12.7803 6.21967Z"></path></symbol><symbol id="codepen-icon" viewBox="0 0 24 24"><path fill="none" d="M0 0h24v24H0z"/><path d="M16.5 13.202L13 15.535v3.596L19.197 15 16.5 13.202zM14.697 12L12 10.202 9.303 12 12 13.798 14.697 12zM20 10.869L18.303 12 20 13.131V10.87zM19.197 9L13 4.869v3.596l3.5 2.333L19.197 9zM7.5 10.798L11 8.465V4.869L4.803 9 7.5 10.798zM4.803 15L11 19.131v-3.596l-3.5-2.333L4.803 15zM4 13.131L5.697 12 4 10.869v2.262zM2 9a1 1 0 0 1 .445-.832l9-6a1 1 0 0 1 1.11 0l9 6A1 1 0 0 1 22 9v6a1 1 0 0 1-.445.832l-9 6a1 1 0 0 1-1.11 0l-9-6A1 1 0 0 1 2 15V9z"/></symbol><symbol id="close-icon" viewBox="0 0 24 24"><path fill="none" d="M0 0h24v24H0z"/><path d="M12 10.586l4.95-4.95 1.414 1.414-4.95 4.95 4.95 4.95-1.414 1.414-4.95-4.95-4.95 4.95-1.414-1.414 4.95-4.95-4.95-4.95L7.05 5.636z"/></symbol><symbol id="menu-icon" viewBox="0 0 24 24"><path fill="none" d="M0 0h24v24H0z"/><path d="M3 4h18v2H3V4zm0 7h18v2H3v-2zm0 7h18v2H3v-2z"/></symbol></defs></svg></head><body data-theme="dark"><div class="sidebar-container"><div class="sidebar" id="sidebar"><div class="sidebar-items-container"><div class="sidebar-section-title with-arrow" data-isopen="false" id="sidebar-modules"><div>Modules</div><svg><use xlink:href="#down-icon"></use></svg></div><div class="sidebar-section-children-container"><div class="sidebar-section-children"><a href="module-graphistryJS.html">graphistryJS</a></div></div><div class="sidebar-section-title with-arrow" data-isopen="false" id="sidebar-global"><div>Global</div><svg><use xlink:href="#down-icon"></use></svg></div><div class="sidebar-section-children-container"><div class="sidebar-section-children"><a href="global.html#Client">Client</a></div><div class="sidebar-section-children"><a href="global.html#ClientPKey">ClientPKey</a></div><div class="sidebar-section-children"><a href="global.html#Dataset">Dataset</a></div><div class="sidebar-section-children"><a href="global.html#EdgeFile">EdgeFile</a></div><div class="sidebar-section-children"><a href="global.html#File">File</a></div><div class="sidebar-section-children"><a href="global.html#NodeFile">NodeFile</a></div><div class="sidebar-section-children"><a href="global.html#addExclusion">addExclusion</a></div><div class="sidebar-section-children"><a href="global.html#addExclusions">addExclusions</a></div><div class="sidebar-section-children"><a href="global.html#addFilter">addFilter</a></div><div class="sidebar-section-children"><a href="global.html#addFilter">addFilter</a></div><div class="sidebar-section-children"><a href="global.html">autocenter</a></div><div class="sidebar-section-children"><a href="global.html#encodeAxis">encodeAxis</a></div><div class="sidebar-section-children"><a href="global.html#encodeColor">encodeColor</a></div><div class="sidebar-section-children"><a href="global.html#encodeDefaultEdgeIcons">encodeDefaultEdgeIcons</a></div><div class="sidebar-section-children"><a href="global.html#encodeDefaultIcons">encodeDefaultIcons</a></div><div class="sidebar-section-children"><a href="global.html#encodeDefaultPointIcons">encodeDefaultPointIcons</a></div><div class="sidebar-section-children"><a href="global.html#encodeEdgeColor">encodeEdgeColor</a></div><div class="sidebar-section-children"><a href="global.html#encodeEdgeIcons">encodeEdgeIcons</a></div><div class="sidebar-section-children"><a href="global.html#encodeIcons">encodeIcons</a></div><div class="sidebar-section-children"><a href="global.html#encodePointColor">encodePointColor</a></div><div class="sidebar-section-children"><a href="global.html#encodePointIcons">encodePointIcons</a></div><div class="sidebar-section-children"><a href="global.html#encodePointSize">encodePointSize</a></div><div class="sidebar-section-children"><a href="global.html#encodeSize">encodeSize</a></div><div class="sidebar-section-children"><a href="global.html#getCurrentWorkbook">getCurrentWorkbook</a></div><div class="sidebar-section-children"><a href="global.html#labelUpdates">labelUpdates</a></div><div class="sidebar-section-children"><a href="global.html#makeCaller">makeCaller</a></div><div class="sidebar-section-children"><a href="global.html#makeCallerJSON">makeCallerJSON</a></div><div class="sidebar-section-children"><a href="global.html#makeGetter">makeGetter</a></div><div class="sidebar-section-children"><a href="global.html#makeGetterJSON">makeGetterJSON</a></div><div class="sidebar-section-children"><a href="global.html#makeSetter">makeSetter</a></div><div class="sidebar-section-children"><a href="global.html#makeSetterWithModel">makeSetterWithModel</a></div><div class="sidebar-section-children"><a href="global.html#playUpdates">playUpdates</a></div><div class="sidebar-section-children"><a href="global.html#resetColor">resetColor</a></div><div class="sidebar-section-children"><a href="global.html#resetEdgeColor">resetEdgeColor</a></div><div class="sidebar-section-children"><a href="global.html#resetEdgeIcons">resetEdgeIcons</a></div><div class="sidebar-section-children"><a href="global.html#resetExclusions">resetExclusions</a></div><div class="sidebar-section-children"><a href="global.html#resetFilters">resetFilters</a></div><div class="sidebar-section-children"><a href="global.html#resetIcons">resetIcons</a></div><div class="sidebar-section-children"><a href="global.html#resetPointColor">resetPointColor</a></div><div class="sidebar-section-children"><a href="global.html#resetPointIcons">resetPointIcons</a></div><div class="sidebar-section-children"><a href="global.html#resetPointSize">resetPointSize</a></div><div class="sidebar-section-children"><a href="global.html#resetSize">resetSize</a></div><div class="sidebar-section-children"><a href="global.html#saveWorkbook">saveWorkbook</a></div><div class="sidebar-section-children"><a href="global.html#selectionUpdates">selectionUpdates</a></div><div class="sidebar-section-children"><a href="global.html#setHighlightExternal">setHighlightExternal</a></div><div class="sidebar-section-children"><a href="global.html#setSelectionExternal">setSelectionExternal</a></div><div class="sidebar-section-children"><a href="global.html#subscribeLabels">subscribeLabels</a></div><div class="sidebar-section-children"><a href="global.html#subscribeSelections">subscribeSelections</a></div><div class="sidebar-section-children"><a href="global.html#toggleHistograms">toggleHistograms</a></div><div class="sidebar-section-children"><a href="global.html#toggleInspector">toggleInspector</a></div><div class="sidebar-section-children"><a href="global.html#togglePanel">togglePanel</a></div><div class="sidebar-section-children"><a href="global.html#toggleTimebars">toggleTimebars</a></div><div class="sidebar-section-children"><a href="global.html#toogleToolbar">toogleToolbar</a></div><div class="sidebar-section-children"><a href="global.html#updateSetting">updateSetting</a></div><div class="sidebar-section-children"><a href="global.html#updateZoom">updateZoom</a></div></div></div></div></div><div class="navbar-container" id="VuAckcnZhf"><nav class="navbar"><div class="navbar-left-items"></div><div class="navbar-right-items"><div class="navbar-right-item"><button class="icon-button search-button" aria-label="open-search"><svg><use xlink:href="#search-icon"></use></svg></button></div><div class="navbar-right-item"><button class="icon-button theme-toggle" aria-label="toggle-theme"><svg><use class="theme-svg-use" xlink:href="#light-theme-icon"></use></svg></button></div><div class="navbar-right-item"><button class="icon-button font-size" aria-label="change-font-size"><svg><use xlink:href="#font-size-icon"></use></svg></button></div></div><nav></nav></nav></div><div class="toc-container"><div class="toc-content"><span class="bold">On this page</span><div id="eed4d2a0bfd64539bb9df78095dec881"></div></div></div><div class="body-wrapper"><div class="main-content"><div class="main-wrapper"><section id="source-page" class="source-page"><header><h1 id="title" class="has-anchor">index.js</h1></header><article><pre class="prettyprint source lang-js"><code>/* eslint-disable no-unused-vars */
 import shallowEqual from 'shallowequal';
 import { Model } from '@graphistry/falcor-model-rxjs';
 import { PostMessageDataSource } from '@graphistry/falcor-socket-datasource';
 import { $ref, $atom, $value } from '@graphistry/falcor-json-graph';
 import { Client as ClientBase, ClientPKey as ClientPKeyBase, Dataset as DatasetBase, File as FileBase, EdgeFile as EdgeFileBase, NodeFile as NodeFileBase } from '@graphistry/js-upload-api';
+import { advanceInitState, areSameInit, isAllowedFrameEvent } from './frame-policy.js';
 
 
 const CLIENT_SUBSCRIPTION_API_VERSION = 1;
@@ -131,6 +132,7 @@ import {
     isEmpty,
     last,
     map,
+    merge,
     mergeMap,
     mergeAll,
     Observable,
@@ -225,11 +227,15 @@ export function makeCaller(modelName, ...args) {
  *    .subscribe();
  **/
 export function makeCallerJSON(modelName, ...args) {
+    // makeCaller emits a GraphistryState whose result is the Falcor call result ({ json })
     return switchMap(g =>
         of(g)
             .pipe(
                 makeCaller(modelName, ...args),
-                map(({ json }) => json.toJSON())));
+                map((state) => {
+                    const { json } = state.result || {};
+                    return state.updateStateWithResult(json &amp;&amp; json.toJSON ? json.toJSON() : json);
+                })));
 }
 
 
@@ -429,8 +435,17 @@ chainList.encodeColor = encodeColor;
  *    .pipe(resetColor('point'))
  *    .subscribe();
  */
+// Reset value for one encoding of one graph type.
+function encodingReset(graphType, encodingType) {
+    return $value(`encodings.${graphType}.${encodingType}`,
+        { reset: true, name: 'user_' + Math.random(), encodingType, graphType });
+}
+
+// Without a graph type, resets both points and edges (the visualization has no "undefined" graph type).
 export function resetColor(graphType) {
-    return encodeColor(graphType);
+    return graphType
+        ? encodeColor(graphType)
+        : makeSetter('view', encodingReset('point', 'color'), encodingReset('edge', 'color'));
 }
 chainList.resetColor = resetColor;
 
@@ -581,8 +596,11 @@ chainList.encodeIcons = encodeIcons;
  *  .pipe(resetIcons())
  *  .subscribe();
  */
+// Without a graph type, resets both points and edges.
 export function resetIcons(graphType) {
-    return encodeIcons(graphType);
+    return graphType
+        ? encodeIcons(graphType)
+        : makeSetter('view', encodingReset('point', 'icon'), encodingReset('edge', 'icon'));
 }
 chainList.resetIcons = resetIcons;
 
@@ -711,7 +729,8 @@ chainList.encodeSize = encodeSize;
  *   .pipe(resetSize())
  *   .subscribe();
  */
-export function resetSize(graphType) {
+// Without a graph type, resets point size (the documented default).
+export function resetSize(graphType = 'point') {
     return encodeSize(graphType);
 }
 chainList.resetSize = resetSize;
@@ -909,15 +928,12 @@ export function encodeDefaultEdgeIcons(opts) {
 chainList.encodeDefaultEdgeIcons = encodeDefaultEdgeIcons;
 
 export function encodeDefaultSize(graphType, attribute, mapping) {
-    const { view } = this;
-    return new this(view.set(
-        $value(`encodings.defaults.${graphType}.size`,
-            {
-                reset: attribute === undefined, name: 'user_' + Math.random(),
-                encodingType: 'size', graphType, attribute, mapping
-            }))
-        .map(({ json }) => json.toJSON())
-        .toPromise());
+    const value = $value(`encodings.defaults.${graphType}.size`,
+        {
+            reset: attribute === undefined, name: 'user_' + Math.random(),
+            encodingType: 'size', graphType, attribute, mapping
+        });
+    return makeSetter('view', value);
 }
 chainList.encodeDefaultSize = encodeDefaultSize;
 
@@ -949,38 +965,45 @@ export function encodeDefaultEdgeSize(opts) {
 }
 chainList.encodeDefaultEdgeSize = encodeDefaultEdgeSize;
 
-export function encodeDefaultColor(graphType, attribute, variation, mapping) {
+export function encodeDefaultColor(graphType, attribute, variation, colorsOrMapping) {
+
+    const colorDict = Array.isArray(colorsOrMapping) ? { colors: colorsOrMapping } : { mapping: colorsOrMapping };
+
     const value = $value(`encodings.defaults.${graphType}.color`,
         {
             reset: attribute === undefined, variation, name: 'user_' + Math.random(),
-            encodingType: 'color', graphType, attribute, mapping
+            encodingType: 'color', graphType, attribute, ...colorDict
         });
     return makeSetter('view', value);
 }
 chainList.encodeDefaultColor = encodeDefaultColor;
 
+// Same argument shape as encodePointColor: str attribute, or [attribute, variation, colorsOrMapping]
 export function encodeDefaultPointColor(opts) {
     const args = ['point'];
     if (opts !== undefined) {
-        const attribute = opts instanceof Array ? opts[0] : opts;
-        args.push(attribute);
-        if (opts instanceof Array &amp;&amp; opts.length > 1) {
-            const mapping = opts[1];
-            args.push(mapping);
+        if (opts instanceof Array) {
+            for (let v of opts) {
+                args.push(v);
+            }
+        } else if (typeof (opts) === 'string') {
+            args.push(opts);
         }
     }
     return encodeDefaultColor.apply(this, args);
 }
 chainList.encodeDefaultPointColor = encodeDefaultPointColor;
 
+// Same argument shape as encodeEdgeColor: str attribute, or [attribute, variation, colorsOrMapping]
 export function encodeDefaultEdgeColor(opts) {
     const args = ['edge'];
     if (opts !== undefined) {
-        const attribute = opts instanceof Array ? opts[0] : opts;
-        args.push(attribute);
-        if (opts instanceof Array &amp;&amp; opts.length > 1) {
-            const mapping = opts[1];
-            args.push(mapping);
+        if (opts instanceof Array) {
+            for (let v of opts) {
+                args.push(v);
+            }
+        } else if (typeof (opts) === 'string') {
+            args.push(opts);
         }
     }
     return encodeDefaultColor.apply(this, args);
@@ -1344,6 +1367,9 @@ const G_API_SETTINGS = {
     'edgeCurvature': ['view', 'scene.renderer.edges.curvature'],
     'pointOpacity': ['view', 'scene.renderer.points.opacity'],
     'pointSize': ['view', 'scene.renderer.points.scaling'],
+    'neighborhoodHighlight': ['view', 'scene.renderer.points.neighborhoodHighlight'],
+    'neighborhoodHighlightHops': ['view', 'scene.renderer.points.neighborhoodHighlightHops'],
+    // misspelled names kept for existing callers
     'neighbhorhoodHighlight': ['view', 'scene.renderer.points.neighborhoodHighlight'],
     'neighbhorhoodHighlightHops': ['view', 'scene.renderer.points.neighborhoodHighlightHops'],
 
@@ -1473,21 +1499,22 @@ export function selectionUpdates(g, {withColumns=false, pageSize=1000} = {}) {
     }
 
     const { contentWindow } = g.iFrame;
+    const { targetOrigin = '*' } = g;
 
     const selectionPath = ".selection.labels";
-    return g.selectionStream || (g.selectionStream = new BehaviorSubject('Initialize selectionUpdates stream')
+    // subscribe now and again each time the page in the frame boots (it starts without subscriptions)
+    return g.selectionStream || (g.selectionStream = merge(of('Initialize selectionUpdates stream'), frameReboots(g))
         .pipe(
             tap(() => {
                 console.debug('postMessage subscription', '@client-api.selectionUpdates');
-                contentWindow.postMessage({ type: 'graphistry-subscribe', agent: 'graphistryjs', path: selectionPath, options: { pageSize, withColumns } }, '*');
+                contentWindow.postMessage({ type: 'graphistry-subscribe', agent: 'graphistryjs', path: selectionPath, options: { pageSize, withColumns } }, targetOrigin);
             }),
             finalize(() => {
                 console.debug('postMessage unsubscribe', '@client-api.selectionUpdates');
-                contentWindow.postMessage({ type: 'graphistry-unsubscribe', agent: 'graphistryjs', path: selectionPath }, '*');
+                contentWindow.postMessage({ type: 'graphistry-unsubscribe', agent: 'graphistryjs', path: selectionPath }, targetOrigin);
             }),
             switchMap(() =>
-                fromEvent(window, 'message').pipe(
-                    map(o => o.data),
+                frameMessages(contentWindow, g.expectedOrigin).pipe(
                     filter(o => o &amp;&amp; o.type === 'graphistry-sub-update' &amp;&amp; o.path === selectionPath),
                     map(o => o.data),
                     distinctUntilChanged(
@@ -1499,25 +1526,8 @@ export function selectionUpdates(g, {withColumns=false, pageSize=1000} = {}) {
                             &amp;&amp; prevPoint.every((val, index) => val === currPoint[index])
                             &amp;&amp; prevEdge.every((val, index) => val === currEdge[index])
                     ),
-                    tap(({ edge, point, labels }) => {
-                        g.models.model.setCache({
-                            json: {
-                                workbooks: {
-                                    open: {
-                                        views: {
-                                            current: {
-                                                selection: {
-                                                    edge,
-                                                    point,
-                                                    labels
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        });
-                    }),
+                    // Not written into the model cache: setCache would replace the whole client cache,
+                    // including the workbook and view references later commands use.
                     shareReplay({ bufferSize: 1, refCount: true })
                 ),
             )
@@ -1593,27 +1603,27 @@ export function labelUpdates(g={}) {
     if (!(g.subscriptionAPIVersion >= 1)) {
         console.debug('Using legacy source, version:', g.subscriptionAPIVersion, '@client-api.labelUpdates');
 
-        src = fromEvent(window, 'message')
+        src = frameMessages(g.iFrame &amp;&amp; g.iFrame.contentWindow, g.expectedOrigin)
             .pipe(
-                map(o => o.data),
                 filter(o => o &amp;&amp; o.type === 'labels-update'),
                 shareReplay({ bufferSize: 1, refCount: true }),
             );
     } else {
         const { contentWindow } = g.iFrame;
+        const { targetOrigin = '*' } = g;
 
-        src = new BehaviorSubject('value').pipe(
+        // subscribe now and again each time the page in the frame boots (it starts without subscriptions)
+        src = merge(of('value'), frameReboots(g)).pipe(
             tap(() => {
                 console.debug('postMessage subscription', '@client-api.labelUpdates');
-                contentWindow.postMessage({ type: 'graphistry-subscribe', agent: 'graphistryjs', path: LABELS_PATH }, '*');
+                contentWindow.postMessage({ type: 'graphistry-subscribe', agent: 'graphistryjs', path: LABELS_PATH }, targetOrigin);
             }),
             finalize(() => {
                 console.debug('postMessage subscription', '@client-api.labelUpdates');
-                contentWindow.postMessage({ type: 'graphistry-unsubscribe', agent: 'graphistryjs', path: LABELS_PATH }, '*');
+                contentWindow.postMessage({ type: 'graphistry-unsubscribe', agent: 'graphistryjs', path: LABELS_PATH }, targetOrigin);
             }),
             switchMap(() =>
-                fromEvent(window, 'message').pipe(
-                    map(o => o.data),
+                frameMessages(contentWindow, g.expectedOrigin).pipe(
                     filter(o => o &amp;&amp; o.type === 'graphistry-sub-update' &amp;&amp; o.path === LABELS_PATH),
                     map(o => o.data),
                 )
@@ -1738,21 +1748,22 @@ export function playUpdates(g) {
     }
 
     const { contentWindow } = g.iFrame;
+    const { targetOrigin = '*' } = g;
 
     const selectionPath = ".labels";
-    return (new BehaviorSubject('Initialize playUpdates stream')
+    // subscribe now and again each time the page in the frame boots (it starts without subscriptions)
+    return (merge(of('Initialize playUpdates stream'), frameReboots(g))
         .pipe(
             tap(() => {
                 console.debug('postMessage subscription', '@client-api.playUpdate');
-                contentWindow.postMessage({ type: 'graphistry-subscribe', agent: 'graphistryjs', path: selectionPath }, '*');
+                contentWindow.postMessage({ type: 'graphistry-subscribe', agent: 'graphistryjs', path: selectionPath }, targetOrigin);
             }),
             finalize(() => {
                 console.debug('postMessage unsubscribe', '@client-api.playUpdate');
-                contentWindow.postMessage({ type: 'graphistry-unsubscribe', agent: 'graphistryjs', path: selectionPath }, '*');
+                contentWindow.postMessage({ type: 'graphistry-unsubscribe', agent: 'graphistryjs', path: selectionPath }, targetOrigin);
             }),
             switchMap(() =>
-                fromEvent(window, 'message').pipe(
-                    map(o => o.data),
+                frameMessages(contentWindow, g.expectedOrigin).pipe(
                     filter(o => o &amp;&amp; o.type === 'graphistry-sub-update' &amp;&amp; o.path === selectionPath),
                     map(o => o.data),
                     pairwise(),
@@ -1763,17 +1774,130 @@ export function playUpdates(g) {
         ));
 }
 
+// A message posted by the page in this graph's frame. Every frame on the page posts to the same
+// window, so the source must be the frame's own window; an agent other than graphistryjs is refused
+// (older viz pages may not set one).
+function isFromFrame(event, frameWindow) {
+    return isAllowedFrameEvent(event, frameWindow);
+}
+
+// targetOrigin for posts to a frame, learned from its init. An opaque origin (sandboxed frame)
+// cannot be targeted, so it falls back to '*'.
+function frameOrigin(origin) {
+    return origin &amp;&amp; origin !== 'null' ? origin : '*';
+}
+
+// Workbook ids an init's cache describes. The page posts one init per partial result of its first
+// read (a jsonGraph envelope with only part of the paths), so the ids, not the whole cache, identify
+// the page state; a cache without workbooks falls back to its full JSON.
+function initWorkbooks({ cache, cache2 }) {
+    const value = cache || cache2 || null;
+    const graph = value &amp;&amp; (value.jsonGraph || value);
+    const ids = Object.keys((graph &amp;&amp; graph.workbooksById) || {}).sort();
+    return ids.length ? ids.join(',') : JSON.stringify(value);
+}
+
+function initView({ cache, cache2 }) {
+    const value = cache || cache2 || null;
+    const graph = value &amp;&amp; (value.jsonGraph || value);
+    const workbooksById = (graph &amp;&amp; graph.workbooksById) || {};
+    const ids = Object.keys(workbooksById);
+    const open = graph &amp;&amp; graph.workbooks &amp;&amp; graph.workbooks.open;
+    const openRef = open &amp;&amp; open.value;
+    const workbookId = (Array.isArray(openRef) &amp;&amp; openRef[1]) || (ids.length === 1 ? ids[0] : null);
+    const current = workbookId &amp;&amp; workbooksById[workbookId] &amp;&amp; workbooksById[workbookId].views
+        &amp;&amp; workbooksById[workbookId].views.current;
+    const currentRef = current &amp;&amp; current.value;
+    if (current &amp;&amp; current.$type === 'ref' &amp;&amp; Array.isArray(currentRef)) {
+        return currentRef[currentRef.length - 1];
+    }
+    return current &amp;&amp; current.id;
+}
+
+// Two inits describe the same page state: same frame, origin, API version and workbook. The
+// workbook key is computed when the init arrives, before a Model mutates the cache it was given.
+// Message data posted by this graph's frame only (no frame known: every message, legacy behavior).
+function frameMessages(frameWindow, expectedOrigin) {
+    return fromEvent(window, 'message').pipe(
+        filter((event) => isAllowedFrameEvent(event, frameWindow, expectedOrigin)),
+        map((event) => event.data));
+}
+
+function distinctInitStates() {
+    return (source) => source.pipe(
+        scan((previous, value) => {
+            const transition = advanceInitState(previous &amp;&amp; previous.state, value);
+            return { ...transition, value };
+        }, null),
+        filter(({ emit }) => emit),
+        map(({ value }) => value)
+    );
+}
+
+// Emits once each time the page in this graph's frame boots again (an iframe load, then the page's
+// first init). A new page starts without subscriptions, so subscribers send theirs again.
+function frameReboots(g) {
+    const { iFrame } = g;
+    if (!iFrame || !iFrame.addEventListener) {
+        return of();
+    }
+    const { contentWindow } = iFrame;
+    return fromEvent(iFrame, 'load').pipe(
+        switchMap(() => frameMessages(contentWindow, g.expectedOrigin).pipe(
+            filter((data) => data &amp;&amp; data.type === 'init'),
+            take(1))));
+}
+
+// Workarounds on one PostMessageEmitter instance (@graphistry/falcor-socket-datasource 2.11.3):
+// - it reads data.type with indexOf from every window message it can see, so a non-string type
+//   (another script on the page) throws; deliver only string types from this graph's frame
+// - removeListener computes `indexOf(handler) || -1`, so the handler at index 0 is never removed
+//   and every request leaves its response handler behind
+function hardenEmitter(emitter, frameWindow, expectedOrigin) {
+    const { source } = emitter;
+    const deliver = emitter.onPostMessage;
+    const onPostMessage = (event) => {
+        if (event &amp;&amp; event.source === frameWindow &amp;&amp; (!expectedOrigin || event.origin === expectedOrigin)
+            &amp;&amp; event.data &amp;&amp; typeof event.data.type === 'string') {
+            deliver(event);
+        }
+    };
+    source.removeEventListener('message', deliver);
+    source.addEventListener('message', onPostMessage);
+    emitter.removeListener = function (eventName, handler) {
+        const handlers = this.listeners &amp;&amp; this.listeners[eventName];
+        if (!handlers) {
+            return;
+        }
+        const index = handlers.indexOf(handler);
+        if (index !== -1) {
+            handlers.splice(index, 1);
+        }
+        if (handlers.length === 0) {
+            delete this.listeners[eventName];
+        }
+    };
+    const dispose = emitter.dispose;
+    emitter.dispose = function () {
+        source.removeEventListener('message', onPostMessage);
+        dispose.call(this);
+    };
+    return emitter;
+}
+
 class GraphistryState {
 
-    constructor(subscriptionAPIVersion, iFrame, models, result) {
+    constructor(subscriptionAPIVersion, iFrame, models, result, targetOrigin = '*', expectedOrigin) {
         this.subscriptionAPIVersion = subscriptionAPIVersion;
         this._iFrame = iFrame;
         this._models = models;
         this.result = result;
+        this.targetOrigin = targetOrigin;
+        this.expectedOrigin = expectedOrigin;
     }
 
     clone() {
-        return new GraphistryState(this.subscriptionAPIVersion, this.iFrame, this.models, this.result);
+        return new GraphistryState(this.subscriptionAPIVersion, this.iFrame, this.models, this.result, this.targetOrigin, this.expectedOrigin);
     }
 
     get iFrame() {
@@ -1802,17 +1926,22 @@ class GraphistryState {
 
 function wrapCallback(obs, pipeable, withCB = false) {
     return function (...args) {
-        var val, hasVal = false;
+        var val;
+        // The callback is not an argument of the command itself.
         const cb = withCB
             &amp;&amp; args.length &amp;&amp; (args[args.length - 1] instanceof Function)
-            ? args[args.length - 1]
-            : function () { };
+            ? args.pop()
+            : function (err) { if (err) { console.error('Graphistry API command failed', err); } };
+        // One run against the current state: the state stream never completes, so without take(1)
+        // the command would run again on every later state and never report success.
         return (obs
-            .pipe(pipeable(...args))
+            .pipe(take(1), pipeable(...args))
             .subscribe(
-                x => { hasVal = true; val = x; },
+                x => { val = x; },
                 e => cb(e),
-                () => { hasVal &amp;&amp; cb(null, val) }
+                // success on completion, with the last value if any: some calls (the viz save
+                // route) complete without a value
+                () => { cb(null, val) }
             ));
     };
 }
@@ -1871,6 +2000,10 @@ function addCallbacks(obs, target) {
  * @func graphistryJS
  * @exports module:Graphistry
  * @param {Object} IFrame - An IFrame that hosts a Graphistry visualization.
+ * @param {Object} [options] - Optional handshake policy.
+ * @param {string} [options.expectedOrigin] - Exact origin required for init messages. By default,
+ *   the first accepted init's origin is learned and pinned across reloads. An opaque sandbox origin
+ *   is the string `'null'`; outbound messages use `'*'` because opaque origins cannot be targeted.
  * @return {@link GraphistryState} - Observable that emits {@link GraphistryState} (must .subscribe() to start listening)
  * @example
  *
@@ -1905,38 +2038,63 @@ function addCallbacks(obs, target) {
  * &lt;/script>
  *
  */
-export function graphistryJS(iFrame) {
+export function graphistryJS(iFrame, { expectedOrigin: expectedOriginOption } = {}) {
 
     if (!iFrame) {
         throw new Error('No iframe provided to Graphistry');
     }
+    if (expectedOriginOption !== undefined
+        &amp;&amp; (typeof expectedOriginOption !== 'string' || !expectedOriginOption || expectedOriginOption === '*')) {
+        throw new Error('expectedOrigin must be a non-empty, specific origin');
+    }
+    // Learn the final origin on the first accepted init and keep it for every later load. An
+    // iframe keeps its WindowProxy across navigation, so source equality alone cannot authenticate
+    // an init after a redirect or same-frame navigation.
+    let learnedOrigin = expectedOriginOption;
 
     console.debug('init graphistryJS: modified', { iFrame, fromEvent, updateSetting, ajax });
 
+    let frameGeneration = 0;
     const flow = (
         fromEvent(iFrame, 'load')
             .pipe(
+                tap(() => { frameGeneration += 1; }),
                 tap((v) => { console.debug('Starting iframe protocol listen flow: Load trigger'), v }),
+                // the load event, not the iframe, is emitted: map back so each load sends ready again
+                map(() => iFrame),
                 startWith(iFrame),
                 tap((v) => { console.debug('Starting iframe protocol listen flow: v', v) }),
                 filter(target => target &amp;&amp; target.contentWindow &amp;&amp; target.contentWindow.postMessage),
                 map(target => target.contentWindow),
                 tap((target) => {
                     console.info(`Graphistry API: connecting to client`, target);
+                    // The frame's origin is not known until its init arrives; ready carries no data.
                     target.postMessage({ type: 'ready', agent: 'graphistryjs', subscriptionAPIVersion: CLIENT_SUBSCRIPTION_API_VERSION }, '*');
                 }),
                 switchMap(((target) =>
-                        fromEvent(window, 'message') //FIXME why not target? how to ensure proper frame?
+                        fromEvent(window, 'message')
                             .pipe(
                                 tap((v) => { console.debug('Starting iframe protocol listen flow: Message', v) }),
-                                filter(({ data}) => data &amp;&amp; data.type === 'init'),
-                                tap((v) => {
-                                    target.postMessage({ type: 'graphistry-init-ack', agent: 'graphistryjs', subscriptionAPIVersion: CLIENT_SUBSCRIPTION_API_VERSION }, '*');
-                                    console.debug('Starting iframe protocol listen flow: Got type: init and sent graphistry-init-ack', v) 
+                                // Every graph on the page receives every frame's init on this window:
+                                // accept only the one posted by this iframe's page.
+                                filter((event) => isFromFrame(event, target) &amp;&amp; event.data.type === 'init'
+                                    &amp;&amp; (learnedOrigin === undefined || event.origin === learnedOrigin)),
+                                // workbooks is read now: the Model built from this init later mutates its cache
+                                map(({ data: { cache, subscriptionAPIVersion }, cache: cache2, origin }) => {
+                                    if (learnedOrigin === undefined) learnedOrigin = origin;
+                                    return ({ target, frameGeneration, cacheSignature: JSON.stringify(cache || cache2 || null),
+                                        expectedOrigin: learnedOrigin, targetOrigin: frameOrigin(origin), cache, cache2, subscriptionAPIVersion,
+                                        workbooks: initWorkbooks({ cache, cache2 }), view: initView({ cache, cache2 }) });
                                 }),
-                                map(({ data: { cache, subscriptionAPIVersion }, cache: cache2 }) => ({ target, cache, cache2, subscriptionAPIVersion })))
+                                tap(({ targetOrigin }) => {
+                                    target.postMessage({ type: 'graphistry-init-ack', agent: 'graphistryjs', subscriptionAPIVersion: CLIENT_SUBSCRIPTION_API_VERSION }, targetOrigin);
+                                    console.debug('Starting iframe protocol listen flow: Got type: init and sent graphistry-init-ack', { targetOrigin });
+                                }))
                 )),
-                switchMap(({ target, cache, cache2, subscriptionAPIVersion }) => {
+                // The page posts init when it boots and again for each ready (sent on every iframe load):
+                // keep the current state unless the page now shows another workbook or view.
+                distinctInitStates(),
+                switchMap(({ target, expectedOrigin, targetOrigin, cache, cache2, subscriptionAPIVersion }) => {
                     console.debug('Graphistry API: init filter passed 2, handling', { target, cache, cache2, subscriptionAPIVersion });
 
                     if (!subscriptionAPIVersion) {
@@ -1953,19 +2111,29 @@ export function graphistryJS(iFrame) {
                     });
                     console.debug('Graphistry API: model created', model);
 
-                    model._source = new PostMessageDataSource(window, target, model, '*');
+                    // Falcor requests go only to this frame's origin, and replies from other origins are ignored.
+                    const source = new PostMessageDataSource(window, target, model, targetOrigin);
+                    hardenEmitter(source.emitter, target, expectedOrigin);
+                    model._source = source;
                     console.debug('Graphistry API: model source created', model._source);
                     return (new Observable((subscriber) => {
                         console.debug('Graphistry API: New observable', { target, cache, cache2 });
                         const sub = model.get(`workbooks.open.views.current.id`)
                             .subscribe(
                                 (result) => { console.debug('client new observable next', result); subscriber.next(result); },
-                                (error) => { subscriber.error('iframe model initialization error', { error }); },
-                                () => {
-                                    console.debug('PostMessageDataSource: teardown');
-                                    subscriber.complete();
-                                });
-                        return () => { console.debug('client observable unsub'); sub.unsubscribe(); };
+                                (error) => {
+                                    // keep the frame's error: it is what the retry log shows
+                                    const detail = (error &amp;&amp; error.message) || JSON.stringify(error);
+                                    subscriber.error(Object.assign(new Error(`iframe model initialization error: ${detail}`), { error }));
+                                },
+                                // Stay open after the first read: this state's data source must keep working
+                                // until a newer init replaces it or the last subscriber leaves.
+                                () => { console.debug('PostMessageDataSource: initial read complete'); });
+                        return () => {
+                            console.debug('client observable unsub; disposing data source');
+                            sub.unsubscribe();
+                            source.emitter.dispose();
+                        };
                     }))
                         .pipe(
                             tap((v) => { console.debug('Starting iframe protocol obs tap', v) }),
@@ -1977,13 +2145,12 @@ export function graphistryJS(iFrame) {
                                 return { workbook, view };
                             }),
                             tap((v) => { console.debug('Starting iframe protocol obs tap2', v) }),
-                            map(({ workbook, view }) => new GraphistryState(subscriptionAPIVersion, iFrame, { model, view, workbook })),
+                            map(({ workbook, view }) => new GraphistryState(subscriptionAPIVersion, iFrame, { model, view, workbook }, undefined, targetOrigin, expectedOrigin)),
                             tap((result) => {
                                 console.info(`Graphistry API: connected to client`, result)
                             }));
                 }),
                 retryWhen(errors => {
-                    console.error('Graphistry API: retrying2 get', errors);
                     return errors.pipe(
                         tap((e) => { console.error('Graphistry API: retrying2 get e', e); }),
                         delay(1000),
@@ -1996,9 +2163,11 @@ export function graphistryJS(iFrame) {
             ));
 
     //https://rxjs.dev/deprecations/multicasting
+    // refCount: when the last subscriber leaves, the iframe and window listeners and the data source
+    // are released; a later subscriber starts a new handshake.
     const resubscribable =
         flow.pipe(
-            shareReplay(1),
+            shareReplay({ bufferSize: 1, refCount: true }),
             tap((result) => { console.debug(`Graphistry API (replay): connected to client`, result) }),
         );
 
@@ -2057,4 +2226,4 @@ export {
     //g api
     //updateSetting, // exported upon definition
 };
-</code></pre></article></section></div></div></div><div class="search-container" id="PkfLWpAbet" style="display:none"><div class="wrapper" id="iCxFxjkHbP"><button class="icon-button search-close-button" id="VjLlGakifb" aria-label="close search"><svg><use xlink:href="#close-icon"></use></svg></button><div class="search-box-c"><svg><use xlink:href="#search-icon"></use></svg> <input type="text" id="vpcKVYIppa" class="search-input" placeholder="Search..." autofocus></div><div class="search-result-c" id="fWwVHRuDuN"><span class="search-result-c-text">Type anything to view search result</span></div></div></div><div class="mobile-menu-icon-container"><button class="icon-button" id="mobile-menu" data-isopen="false" aria-label="menu"><svg><use xlink:href="#menu-icon"></use></svg></button></div><div id="mobile-sidebar" class="mobile-sidebar-container"><div class="mobile-sidebar-wrapper"><a href="/" class="sidebar-title sidebar-title-anchor">Home</a><div class="mobile-nav-links"></div><div class="mobile-sidebar-items-c"><div class="sidebar-section-title with-arrow" data-isopen="false" id="eNNnTTMYcYnd-BrYA0KTZ"><div>Modules</div><svg><use xlink:href="#down-icon"></use></svg></div><div class="sidebar-section-children-container"><div class="sidebar-section-children"><a href="module-graphistryJS.html">graphistryJS</a></div></div><div class="sidebar-section-title with-arrow" data-isopen="false" id="OrTMGNnRjyU97EmOrd2py"><div>Global</div><svg><use xlink:href="#down-icon"></use></svg></div><div class="sidebar-section-children-container"><div class="sidebar-section-children"><a href="global.html#Client">Client</a></div><div class="sidebar-section-children"><a href="global.html#ClientPKey">ClientPKey</a></div><div class="sidebar-section-children"><a href="global.html#Dataset">Dataset</a></div><div class="sidebar-section-children"><a href="global.html#EdgeFile">EdgeFile</a></div><div class="sidebar-section-children"><a href="global.html#File">File</a></div><div class="sidebar-section-children"><a href="global.html#NodeFile">NodeFile</a></div><div class="sidebar-section-children"><a href="global.html#addExclusion">addExclusion</a></div><div class="sidebar-section-children"><a href="global.html#addExclusions">addExclusions</a></div><div class="sidebar-section-children"><a href="global.html#addFilter">addFilter</a></div><div class="sidebar-section-children"><a href="global.html#addFilter">addFilter</a></div><div class="sidebar-section-children"><a href="global.html">autocenter</a></div><div class="sidebar-section-children"><a href="global.html#encodeAxis">encodeAxis</a></div><div class="sidebar-section-children"><a href="global.html#encodeColor">encodeColor</a></div><div class="sidebar-section-children"><a href="global.html#encodeDefaultEdgeIcons">encodeDefaultEdgeIcons</a></div><div class="sidebar-section-children"><a href="global.html#encodeDefaultIcons">encodeDefaultIcons</a></div><div class="sidebar-section-children"><a href="global.html#encodeDefaultPointIcons">encodeDefaultPointIcons</a></div><div class="sidebar-section-children"><a href="global.html#encodeEdgeColor">encodeEdgeColor</a></div><div class="sidebar-section-children"><a href="global.html#encodeEdgeIcons">encodeEdgeIcons</a></div><div class="sidebar-section-children"><a href="global.html#encodeIcons">encodeIcons</a></div><div class="sidebar-section-children"><a href="global.html#encodePointColor">encodePointColor</a></div><div class="sidebar-section-children"><a href="global.html#encodePointIcons">encodePointIcons</a></div><div class="sidebar-section-children"><a href="global.html#encodePointSize">encodePointSize</a></div><div class="sidebar-section-children"><a href="global.html#encodeSize">encodeSize</a></div><div class="sidebar-section-children"><a href="global.html#getCurrentWorkbook">getCurrentWorkbook</a></div><div class="sidebar-section-children"><a href="global.html#labelUpdates">labelUpdates</a></div><div class="sidebar-section-children"><a href="global.html#makeCaller">makeCaller</a></div><div class="sidebar-section-children"><a href="global.html#makeCallerJSON">makeCallerJSON</a></div><div class="sidebar-section-children"><a href="global.html#makeGetter">makeGetter</a></div><div class="sidebar-section-children"><a href="global.html#makeGetterJSON">makeGetterJSON</a></div><div class="sidebar-section-children"><a href="global.html#makeSetter">makeSetter</a></div><div class="sidebar-section-children"><a href="global.html#makeSetterWithModel">makeSetterWithModel</a></div><div class="sidebar-section-children"><a href="global.html#playUpdates">playUpdates</a></div><div class="sidebar-section-children"><a href="global.html#resetColor">resetColor</a></div><div class="sidebar-section-children"><a href="global.html#resetEdgeColor">resetEdgeColor</a></div><div class="sidebar-section-children"><a href="global.html#resetEdgeIcons">resetEdgeIcons</a></div><div class="sidebar-section-children"><a href="global.html#resetExclusions">resetExclusions</a></div><div class="sidebar-section-children"><a href="global.html#resetFilters">resetFilters</a></div><div class="sidebar-section-children"><a href="global.html#resetIcons">resetIcons</a></div><div class="sidebar-section-children"><a href="global.html#resetPointColor">resetPointColor</a></div><div class="sidebar-section-children"><a href="global.html#resetPointIcons">resetPointIcons</a></div><div class="sidebar-section-children"><a href="global.html#resetPointSize">resetPointSize</a></div><div class="sidebar-section-children"><a href="global.html#resetSize">resetSize</a></div><div class="sidebar-section-children"><a href="global.html#saveWorkbook">saveWorkbook</a></div><div class="sidebar-section-children"><a href="global.html#selectionUpdates">selectionUpdates</a></div><div class="sidebar-section-children"><a href="global.html#setHighlightExternal">setHighlightExternal</a></div><div class="sidebar-section-children"><a href="global.html#setSelectionExternal">setSelectionExternal</a></div><div class="sidebar-section-children"><a href="global.html#subscribeLabels">subscribeLabels</a></div><div class="sidebar-section-children"><a href="global.html#subscribeSelections">subscribeSelections</a></div><div class="sidebar-section-children"><a href="global.html#toggleHistograms">toggleHistograms</a></div><div class="sidebar-section-children"><a href="global.html#toggleInspector">toggleInspector</a></div><div class="sidebar-section-children"><a href="global.html#togglePanel">togglePanel</a></div><div class="sidebar-section-children"><a href="global.html#toggleTimebars">toggleTimebars</a></div><div class="sidebar-section-children"><a href="global.html#toogleToolbar">toogleToolbar</a></div><div class="sidebar-section-children"><a href="global.html#updateSetting">updateSetting</a></div><div class="sidebar-section-children"><a href="global.html#updateZoom">updateZoom</a></div></div></div><div class="mobile-navbar-actions"><div class="navbar-right-item"><button class="icon-button search-button" aria-label="open-search"><svg><use xlink:href="#search-icon"></use></svg></button></div><div class="navbar-right-item"><button class="icon-button theme-toggle" aria-label="toggle-theme"><svg><use class="theme-svg-use" xlink:href="#light-theme-icon"></use></svg></button></div><div class="navbar-right-item"><button class="icon-button font-size" aria-label="change-font-size"><svg><use xlink:href="#font-size-icon"></use></svg></button></div></div></div></div><script type="text/javascript" src="scripts/core.min.js"></script><script src="scripts/search.min.js" defer="defer"></script><script src="scripts/third-party/fuse.js" defer="defer"></script><script type="text/javascript">var tocbotInstance=tocbot.init({tocSelector:"#eed4d2a0bfd64539bb9df78095dec881",contentSelector:".main-content",headingSelector:"h1, h2, h3",hasInnerContainers:!0,scrollContainer:".main-content",headingsOffset:130,onClick:bringLinkToView})</script></body></html>
+</code></pre></article></section></div></div></div><div class="search-container" id="PkfLWpAbet" style="display:none"><div class="wrapper" id="iCxFxjkHbP"><button class="icon-button search-close-button" id="VjLlGakifb" aria-label="close search"><svg><use xlink:href="#close-icon"></use></svg></button><div class="search-box-c"><svg><use xlink:href="#search-icon"></use></svg> <input type="text" id="vpcKVYIppa" class="search-input" placeholder="Search..." autofocus></div><div class="search-result-c" id="fWwVHRuDuN"><span class="search-result-c-text">Type anything to view search result</span></div></div></div><div class="mobile-menu-icon-container"><button class="icon-button" id="mobile-menu" data-isopen="false" aria-label="menu"><svg><use xlink:href="#menu-icon"></use></svg></button></div><div id="mobile-sidebar" class="mobile-sidebar-container"><div class="mobile-sidebar-wrapper"><div class="mobile-nav-links"></div><div class="mobile-sidebar-items-c"><div class="sidebar-section-title with-arrow" data-isopen="false" id="sidebar-modules"><div>Modules</div><svg><use xlink:href="#down-icon"></use></svg></div><div class="sidebar-section-children-container"><div class="sidebar-section-children"><a href="module-graphistryJS.html">graphistryJS</a></div></div><div class="sidebar-section-title with-arrow" data-isopen="false" id="sidebar-global"><div>Global</div><svg><use xlink:href="#down-icon"></use></svg></div><div class="sidebar-section-children-container"><div class="sidebar-section-children"><a href="global.html#Client">Client</a></div><div class="sidebar-section-children"><a href="global.html#ClientPKey">ClientPKey</a></div><div class="sidebar-section-children"><a href="global.html#Dataset">Dataset</a></div><div class="sidebar-section-children"><a href="global.html#EdgeFile">EdgeFile</a></div><div class="sidebar-section-children"><a href="global.html#File">File</a></div><div class="sidebar-section-children"><a href="global.html#NodeFile">NodeFile</a></div><div class="sidebar-section-children"><a href="global.html#addExclusion">addExclusion</a></div><div class="sidebar-section-children"><a href="global.html#addExclusions">addExclusions</a></div><div class="sidebar-section-children"><a href="global.html#addFilter">addFilter</a></div><div class="sidebar-section-children"><a href="global.html#addFilter">addFilter</a></div><div class="sidebar-section-children"><a href="global.html">autocenter</a></div><div class="sidebar-section-children"><a href="global.html#encodeAxis">encodeAxis</a></div><div class="sidebar-section-children"><a href="global.html#encodeColor">encodeColor</a></div><div class="sidebar-section-children"><a href="global.html#encodeDefaultEdgeIcons">encodeDefaultEdgeIcons</a></div><div class="sidebar-section-children"><a href="global.html#encodeDefaultIcons">encodeDefaultIcons</a></div><div class="sidebar-section-children"><a href="global.html#encodeDefaultPointIcons">encodeDefaultPointIcons</a></div><div class="sidebar-section-children"><a href="global.html#encodeEdgeColor">encodeEdgeColor</a></div><div class="sidebar-section-children"><a href="global.html#encodeEdgeIcons">encodeEdgeIcons</a></div><div class="sidebar-section-children"><a href="global.html#encodeIcons">encodeIcons</a></div><div class="sidebar-section-children"><a href="global.html#encodePointColor">encodePointColor</a></div><div class="sidebar-section-children"><a href="global.html#encodePointIcons">encodePointIcons</a></div><div class="sidebar-section-children"><a href="global.html#encodePointSize">encodePointSize</a></div><div class="sidebar-section-children"><a href="global.html#encodeSize">encodeSize</a></div><div class="sidebar-section-children"><a href="global.html#getCurrentWorkbook">getCurrentWorkbook</a></div><div class="sidebar-section-children"><a href="global.html#labelUpdates">labelUpdates</a></div><div class="sidebar-section-children"><a href="global.html#makeCaller">makeCaller</a></div><div class="sidebar-section-children"><a href="global.html#makeCallerJSON">makeCallerJSON</a></div><div class="sidebar-section-children"><a href="global.html#makeGetter">makeGetter</a></div><div class="sidebar-section-children"><a href="global.html#makeGetterJSON">makeGetterJSON</a></div><div class="sidebar-section-children"><a href="global.html#makeSetter">makeSetter</a></div><div class="sidebar-section-children"><a href="global.html#makeSetterWithModel">makeSetterWithModel</a></div><div class="sidebar-section-children"><a href="global.html#playUpdates">playUpdates</a></div><div class="sidebar-section-children"><a href="global.html#resetColor">resetColor</a></div><div class="sidebar-section-children"><a href="global.html#resetEdgeColor">resetEdgeColor</a></div><div class="sidebar-section-children"><a href="global.html#resetEdgeIcons">resetEdgeIcons</a></div><div class="sidebar-section-children"><a href="global.html#resetExclusions">resetExclusions</a></div><div class="sidebar-section-children"><a href="global.html#resetFilters">resetFilters</a></div><div class="sidebar-section-children"><a href="global.html#resetIcons">resetIcons</a></div><div class="sidebar-section-children"><a href="global.html#resetPointColor">resetPointColor</a></div><div class="sidebar-section-children"><a href="global.html#resetPointIcons">resetPointIcons</a></div><div class="sidebar-section-children"><a href="global.html#resetPointSize">resetPointSize</a></div><div class="sidebar-section-children"><a href="global.html#resetSize">resetSize</a></div><div class="sidebar-section-children"><a href="global.html#saveWorkbook">saveWorkbook</a></div><div class="sidebar-section-children"><a href="global.html#selectionUpdates">selectionUpdates</a></div><div class="sidebar-section-children"><a href="global.html#setHighlightExternal">setHighlightExternal</a></div><div class="sidebar-section-children"><a href="global.html#setSelectionExternal">setSelectionExternal</a></div><div class="sidebar-section-children"><a href="global.html#subscribeLabels">subscribeLabels</a></div><div class="sidebar-section-children"><a href="global.html#subscribeSelections">subscribeSelections</a></div><div class="sidebar-section-children"><a href="global.html#toggleHistograms">toggleHistograms</a></div><div class="sidebar-section-children"><a href="global.html#toggleInspector">toggleInspector</a></div><div class="sidebar-section-children"><a href="global.html#togglePanel">togglePanel</a></div><div class="sidebar-section-children"><a href="global.html#toggleTimebars">toggleTimebars</a></div><div class="sidebar-section-children"><a href="global.html#toogleToolbar">toogleToolbar</a></div><div class="sidebar-section-children"><a href="global.html#updateSetting">updateSetting</a></div><div class="sidebar-section-children"><a href="global.html#updateZoom">updateZoom</a></div></div></div><div class="mobile-navbar-actions"><div class="navbar-right-item"><button class="icon-button search-button" aria-label="open-search"><svg><use xlink:href="#search-icon"></use></svg></button></div><div class="navbar-right-item"><button class="icon-button theme-toggle" aria-label="toggle-theme"><svg><use class="theme-svg-use" xlink:href="#light-theme-icon"></use></svg></button></div><div class="navbar-right-item"><button class="icon-button font-size" aria-label="change-font-size"><svg><use xlink:href="#font-size-icon"></use></svg></button></div></div></div></div><script type="text/javascript" src="scripts/core.min.js"></script><script src="scripts/search.min.js" defer="defer"></script><script src="scripts/third-party/fuse.js" defer="defer"></script><script type="text/javascript">var tocbotInstance=tocbot.init({tocSelector:"#eed4d2a0bfd64539bb9df78095dec881",contentSelector:".main-content",headingSelector:"h1, h2, h3",hasInnerContainers:!0,scrollContainer:".main-content",headingsOffset:130,onClick:bringLinkToView})</script></body></html>
