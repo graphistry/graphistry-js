@@ -91,6 +91,8 @@ jobs:
         with:
           name: rc-packages-${{ needs.candidate-pack.outputs.candidate_version }}
           path: ${{ runner.temp }}/rc-packages
+      - name: Install compatibility test dependencies
+        run: npm --prefix projects/compat-tests ci
       - name: Compare packed candidate with the published baseline
         env:
           BASELINE_VERSION: ${{ needs.candidate-pack.outputs.baseline_version }}

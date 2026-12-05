@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { resolve, dirname, relative, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { assertExpectedReactVersion } from './react-version-check.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../..');
@@ -27,7 +28,7 @@ function run(command, args, cwd, options = {}) {
     return result.stdout || '';
 }
 
-function verifySingleReact(cwd) {
+function verifySingleReact(cwd, expectedVersionSpec) {
     const tree = JSON.parse(run('npm', ['ls', 'react', '--all', '--json'], cwd, { capture: true }));
     const versions = new Set();
     const instances = [];
@@ -41,10 +42,10 @@ function verifySingleReact(cwd) {
         }
     }
     visit(tree.dependencies);
-    assert.equal(versions.size, 1, `Expected one React version, found ${[...versions].join(', ')}`);
     assert.ok(instances.length > 0, 'npm ls react did not report a React package');
+    const actualVersion = assertExpectedReactVersion(versions, expectedVersionSpec, cwd);
     writeFileSync(resolve(cwd, 'npm-ls-react.json'), `${JSON.stringify({ versions: [...versions], instances }, null, 2)}\n`);
-    console.log(`npm ls react: ${cwd} -> ${[...versions].join(', ')}`);
+    console.log(`npm ls react: ${cwd} -> ${actualVersion} (expected ${expectedVersionSpec})`);
 }
 
 async function installFreshApp(source, cwd) {
@@ -57,10 +58,12 @@ async function installFreshApp(source, cwd) {
         }
     });
     const manifest = JSON.parse(await readFile(resolve(cwd, 'package.json'), 'utf8'));
+    const expectedReactVersion = manifest.dependencies?.react;
+    assert.ok(expectedReactVersion, `${cwd} must declare its expected React version`);
     manifest.dependencies = { ...(manifest.dependencies || {}), ...Object.fromEntries(Object.entries(packageTarballs).map(([name, file]) => [name, `file:${file}`])) };
     await writeFile(resolve(cwd, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
     run('npm', ['install', '--no-audit', '--no-fund', '--legacy-peer-deps'], cwd);
-    verifySingleReact(cwd);
+    verifySingleReact(cwd, expectedReactVersion);
     run('npm', ['run', 'build'], cwd);
 }
 

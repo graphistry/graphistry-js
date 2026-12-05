@@ -231,6 +231,8 @@ jobs:
         with:
           name: a5-package-tarballs
           path: ${{ runner.temp }}/a5-packages
+      - name: Install compatibility test dependencies
+        run: npm --prefix projects/compat-tests ci
       - name: Run packed CJS, ESM, TypeScript, React 17/18/19, CRA and Vite consumers
         env:
           A5_PACK_DIR: ${{ runner.temp }}/a5-packages
@@ -254,6 +256,8 @@ jobs:
         with:
           name: a5-package-tarballs
           path: ${{ runner.temp }}/a5-packages
+      - name: Install compatibility test dependencies
+        run: npm --prefix projects/compat-tests ci
       - name: Install the packed candidate in the selected React fixture
         env:
           A5_PACK_DIR: ${{ runner.temp }}/a5-packages

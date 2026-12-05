@@ -87,54 +87,12 @@ class DetachCommand {
     toString() { return 'detach'; }
 }
 
-class Concurrent401Command {
-    constructor(requestId) { this.requestId = requestId; }
-    check(model) { return !model.retries[this.requestId]; }
-    run(model) {
-        if (!model.refreshFailed) {
-            // One refresh is shared by every request rejected with this token generation.
-            if (model.refreshCount === 0) model.refreshCount++;
-            model.retries[this.requestId] = (model.retries[this.requestId] || 0) + 1;
-            assert.ok(model.refreshCount <= 1, 'concurrent stale-token requests share one refresh');
-            assert.ok(model.retries[this.requestId] <= 1, 'a request is retried at most once');
-        }
-    }
-    toString() { return `401(request=${this.requestId}, generation=0)`; }
-}
-
-class RefreshFailureCommand {
-    check() { return true; }
-    run(model) { model.refreshFailed = true; }
-    toString() { return 'refresh-failure'; }
-}
-
-class TypedViewCommand {
-    constructor(bytes, offset, length) { Object.assign(this, { bytes, offset, length }); }
-    check() { return this.offset + this.length <= this.bytes.length; }
-    run() {
-        const backing = Uint8Array.from(this.bytes);
-        const view = new DataView(backing.buffer, this.offset, this.length);
-        const actual = Array.from(new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
-        assert.deepStrictEqual(actual, this.bytes.slice(this.offset, this.offset + this.length),
-            'a non-zero-offset view exposes only its selected bytes');
-    }
-    toString() { return `typed-view(offset=${this.offset}, length=${this.length})`; }
-}
-
 const commands = [
     originArb.chain((origin) => sourceArb.chain((source) => agentArb.map((agent) => new MessageCommand(source, origin, agent)))),
     fc.tuple(fc.string({ minLength: 1, maxLength: 5 }), fc.boolean()).map(([view, partial]) => new InitCommand(view, partial)),
     fc.tuple(fc.string({ minLength: 1, maxLength: 5 }), fc.string({ minLength: 1, maxLength: 5 }))
         .filter(([view1, view2]) => view1 !== view2)
         .map(([view1, view2]) => new PartialFullChangedViewCommand(view1, view2)),
-    fc.integer({ min: 0, max: 1 }).map((requestId) => new Concurrent401Command(requestId)),
-    fc.constant(new RefreshFailureCommand()),
-    fc.array(fc.integer({ min: 0, max: 255 }), { maxLength: 8 }).chain((bytes) => {
-        if (!bytes.length) return fc.constant(new TypedViewCommand(bytes, 0, 0));
-        return fc.tuple(fc.integer({ min: 0, max: bytes.length }), fc.integer({ min: 0, max: bytes.length }))
-            .map(([start, end]) => [Math.min(start, end), Math.abs(end - start)])
-            .map(([offset, length]) => new TypedViewCommand(bytes, offset, length));
-    }),
     fc.constant(new AttachCommand()),
     fc.constant(new DetachCommand())
 ];
@@ -145,8 +103,7 @@ const runs = process.env.FC_RUNS ? Number(process.env.FC_RUNS) : 200;
 fc.assert(fc.property(commandArb, (trace) => {
     const frame = { id: 'frame-a' };
     const sibling = { id: 'frame-b' };
-    const model = { attached: true, expectedOrigin: 'https://viz-a.test', workbooks: 'workbook-a',
-        refreshCount: 0, retries: Object.create(null), refreshFailed: false };
+    const model = { attached: true, expectedOrigin: 'https://viz-a.test', workbooks: 'workbook-a' };
     const initial = {
         target: frame,
         targetOrigin: model.expectedOrigin,

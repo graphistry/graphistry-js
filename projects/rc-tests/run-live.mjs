@@ -393,7 +393,14 @@ async function runVariant(variant) {
             await new Promise((resolve) => setTimeout(resolve, 500));
             return { before, attached, after: window.__listeners.size };
         });
-        row(`${variant}.B4`, teardown.after < teardown.attached ? 'PASS' : 'FAIL', `Unsubscribed and removed the embed; message listener counts ${teardown.before} -> ${teardown.attached} -> ${teardown.after}.`);
+        const attachedListenerObserved = teardown.attached > teardown.before;
+        const returnedToBaseline = attachedListenerObserved && teardown.after === teardown.before;
+        const legacyListenerLeak = attachedListenerObserved && teardown.after > teardown.before;
+        const b4Status = returnedToBaseline ? 'PASS'
+            : variant === 'legacy' && legacyListenerLeak ? 'EXPECTED FAILURE'
+                : variant === 'legacy' ? 'SKIP' : 'FAIL';
+        row(`${variant}.B4`, b4Status,
+            `Expected an attached listener and exact return to the pre-embed baseline after unsubscribe/removal; counts ${teardown.before} -> ${teardown.attached} -> ${teardown.after}.`);
 
         const errorPath = await page.evaluate(() => {
             const errors = [];

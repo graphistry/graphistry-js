@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertExpectedReactVersion } from './react-version-check.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const packDir = process.env.A5_PACK_DIR;
@@ -25,7 +26,7 @@ function run(command, args, cwd, options = {}) {
     return result.stdout || '';
 }
 
-function verifySingleReact(cwd) {
+function verifySingleReact(cwd, expectedVersionSpec) {
     const tree = JSON.parse(run('npm', ['ls', 'react', '--all', '--json'], cwd, { capture: true }));
     const versions = new Set();
     const instances = [];
@@ -39,10 +40,10 @@ function verifySingleReact(cwd) {
         }
     }
     visit(tree.dependencies);
-    assert.equal(versions.size, 1, `Expected one React version, found ${[...versions].join(', ')}`);
     assert.ok(instances.length > 0, 'npm ls react did not report a React package');
+    const actualVersion = assertExpectedReactVersion(versions, expectedVersionSpec, cwd);
     writeFileSync(resolve(cwd, 'npm-ls-react.json'), `${JSON.stringify({ versions: [...versions], instances }, null, 2)}\n`);
-    console.log(`npm ls react: ${cwd} -> ${[...versions].join(', ')}`);
+    console.log(`npm ls react: ${cwd} -> ${actualVersion} (expected ${expectedVersionSpec})`);
 }
 
 const allFixtures = ['react16-14', 'react17', 'react18-strict', 'react19'];
@@ -56,6 +57,8 @@ for (const fixture of fixtures) {
     const cwd = resolve(work, fixture);
     await mkdir(cwd, { recursive: true });
     const manifest = JSON.parse(await readFile(resolve(source, 'package.json'), 'utf8'));
+    const expectedReactVersion = manifest.dependencies?.react;
+    assert.ok(expectedReactVersion, `${fixture} must declare its expected React version`);
     manifest.dependencies = { ...(manifest.dependencies || {}), ...Object.fromEntries(Object.entries(tarballs).map(([name, file]) => [name, `file:${file}`])) };
     await writeFile(resolve(cwd, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
     await copyFile(resolve(source, 'package-lock.json'), resolve(cwd, 'package-lock.json'));
@@ -68,7 +71,7 @@ for (const fixture of fixtures) {
     await copyFile(resolve(here, 'defaults-only.cjs'), resolve(cwd, 'defaults-only.cjs'));
     await writeFile(resolve(cwd, 'Graphistry.cjs'), "module.exports = require('@graphistry/client-api-react');\n");
     run('npm', ['install', '--no-audit', '--no-fund', '--legacy-peer-deps'], cwd);
-    verifySingleReact(cwd);
+    verifySingleReact(cwd, expectedReactVersion);
     run('npm', ['test'], cwd);
 }
 console.log(`Fresh tarball installs PASS: ${fixtures.join(', ')}; npm ls reports exactly one React version per app.`);
