@@ -30,7 +30,7 @@ The repository uses `package-lock.json` for reproducibility. Regenerate only thr
 
 ## Releases and authority
 
-`DEVELOP.md` documents maintainer-only versioning and publishing (`lerna version`, `lerna publish from-package`). These commands can publish packages and are not ordinary validation. Never merge, publish, tag a release, or push to protected/review branches unless the task explicitly authorizes it. A successful local build is not release authorization.
+`DEVELOP.md` documents maintainer-only npm OIDC release-candidate publishing. Publishing is not ordinary validation. Never merge, publish, tag a release, or push to protected/review branches unless the task explicitly authorizes it. A successful local build is not release authorization.
 
 ## Agent guidance
 

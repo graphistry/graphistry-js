@@ -1,5 +1,4 @@
 #See: 
-# - https://dev.to/xaviercanchal/automatic-versioning-in-a-lerna-monorepo-using-github-actions-4hij
 # - https://github.com/graphistry/pygraphistry/blob/master/.github/workflows/ci.yml
 
 name: CI
@@ -60,7 +59,7 @@ jobs:
           dir="${lock%/package-lock.json}"
           echo "npm ci: $dir"
           if [[ "$dir" == "." ]]; then
-            npm ci --omit=dev
+            npm ci
           else
             (cd "$dir" && npm ci)
           fi
@@ -71,24 +70,12 @@ jobs:
       if: matrix.node-version == 22
       run: npm --prefix projects/rc-tests run test:workflow-policy
 
-    - name: "Link local public packages"
-      run: |
-        (cd projects/js-upload-api && npm link)
-        (cd projects/client-api && npm link @graphistry/js-upload-api)
-        (cd projects/client-api-react && npm link @graphistry/client-api)
-
     # Compose v2 (`docker compose`): the v1 `docker-compose` binary is no longer on GitHub runners
     - name: "Build and lint"
       run: |
         docker compose build --build-arg NODE_IMAGE="$NODE_IMAGE"
-        npm --prefix projects/js-upload-api run lint
-        npm --prefix projects/client-api run lint
-        npm --prefix projects/client-api-react run lint
-        npm --prefix projects/node-api run lint
-        npm --prefix projects/js-upload-api run build
-        npm --prefix projects/client-api run build
-        npm --prefix projects/client-api-react run build
-        npm --prefix projects/node-api run build
+        npm run lint
+        npm run build
 
     - name: "Unit tests"
       run: |

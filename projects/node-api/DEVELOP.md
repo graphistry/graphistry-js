@@ -7,9 +7,9 @@ Currently setup primarily for local uncontainerized use. Docs & CI already flow 
 
 ### Install
 
-`npm i`
+`npm ci` from the monorepo root (the package is an npm workspace).
 
-When using from `projects/node-api-test`, first run `lerna bootstrap` from the monorepo root to link `node-api` into `node-api-test`'s `node_modules/`
+For local use from an isolated `projects/node-api-test` harness, install its private dependencies, then run `npm install --no-save --package-lock=false ../../projects/node-api` from the harness. The workspace root install already links this package to `@graphistry/js-upload-api`.
 
 ### Build
 
@@ -18,7 +18,7 @@ When using from `projects/node-api-test`, first run `lerna bootstrap` from the m
 
 ### Update
 
-`npm run lock:fix`, maybe with `rm package-lock.json`
+Update the root workspace lockfile with `npm run lock:fix` from the monorepo root.
 
 ### Test
 
@@ -28,7 +28,7 @@ When using from `projects/node-api-test`, first run `lerna bootstrap` from the m
 ### Publish
 
 * Include release notes in monorepo-wide changelog
-* Publishes to npm as part of monorepo-wide publish
+* Publishes from the protected release-candidate workflow
 * Docs publish as part of monorepo-wide docs publish during PR landing
 
 ## Docs
