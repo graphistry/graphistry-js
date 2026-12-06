@@ -545,7 +545,7 @@ chainList.resetEdgeColor = resetEdgeColor;
 /**
  * @function encodeAxis
  * @description Add an axis to the graph
- * @param {Array<Object>|{rows: Array<Object>}|undefined} axis - Axis rows, an object containing axis rows, or undefined to reset.
+ * @param {Array<Object>|Object|undefined} axis - Axis rows, an object with a rows array or legacy x/y/z keys, or undefined to reset.
  * @return {@link GraphistryState} A {@link GraphistryState} {@link Observable} that emits the result of the operation
  */
 export function encodeAxis(axis) {
