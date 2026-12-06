@@ -475,7 +475,6 @@ test('encodeDefaultPointColor passes the variation and the mapping like encodePo
     a.sub.unsubscribe();
 });
 
-
 test('the neighborhoodHighlight settings are accepted, and the old misspelled names still work', async () => {
     const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
     const a = connect(new FakeIframe(frame));
