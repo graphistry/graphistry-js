@@ -14,7 +14,7 @@ npm run lint
 npm run build
 ```
 
-Follow `DEVELOP.md` for prerequisites (`npm ci` from the root for public workspaces); private test fixtures retain isolated lockfiles. For one package, inspect its `package.json` first and run the relevant package script from that package directory. Do not assume every package has TypeScript, Prettier, Jest, or a `test` script. The root ESLint dependency is pinned; use the package's configured ESLint invocation and lockfile.
+Follow `DEVELOP.md` for prerequisites (`npm ci` from the root for public workspaces); private test fixtures retain isolated lockfiles. For one package, inspect its `package.json` first and run the relevant package script from that package directory. Do not assume every package has TypeScript, Prettier, Jest, or a `test` script. ESLint versions are declared in each package manifest and resolved by the root lockfile; run the package's configured lint script.
 
 For a focused check, state its exact package and scope. A focused package check does not prove the root monorepo passes. Keep build, lint, type-check, unit-test, browser-test, and runtime/consumer checks as separate gates.
 
