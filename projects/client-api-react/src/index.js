@@ -5,10 +5,10 @@ import shallowEqual from 'shallowequal';
 
 import { graphistryJS, updateSetting, encodeAxis } from '@graphistry/client-api';
 import * as gAPI from '@graphistry/client-api';
-import { ajax, catchError, first, forkJoin, map, of, switchMap, tap } from '@graphistry/client-api';  // avoid explicit rxjs dep
+import { ajax, catchError, first, forkJoin, map, of, shareReplay, switchMap, tap } from '@graphistry/client-api';  // avoid explicit rxjs dep
 import { bg } from './bg';
-import { bindings, panelNames, calls } from './bindings.js';
-import { graphURL, panelToggle, createGraphName, cancelReplacedClientSubscriptions } from './embed.js';
+import { bindings, panelNames, calls, isShadowedIconAlias, REACT_SETTING_NAMES } from './bindings.js';
+import { graphURL, panelToggle, createGraphName, cancelReplacedClientSubscriptions, URL_PARAM_NAMES } from './embed.js';
 import { Client as ClientBase, ClientPKey as ClientPKeyBase, selectionUpdates, subscribeLabels, playUpdates } from '@graphistry/client-api';
 
 export const Client = ClientBase;
@@ -117,7 +117,6 @@ const defaultProps = {
     iframeStyle: {},
     iframeProps: {},
     allowFullScreen: true,
-    backgroundColor: '#333339',
     play: 5,
     showInfo: true,
     showMenu: true,
@@ -238,11 +237,15 @@ function catchGError({ tolerateLoadErrors, g, msg, payload }) {
 }
 
 
-function propsToCommands({ g, props, prevState, axesMap, tolerateLoadErrors }) {
+function propsToCommands({ g, props, prevState, axesMap, tolerateLoadErrors, initial = false, hasExplicitBackgroundColor = true }) {
 
     const commands = {};
     bindings.forEach(({ name, jsName, jsCommand }) => {
+        if (isShadowedIconAlias(name, props)) return;
         const val = props[name];
+        if (name === 'backgroundColor' && (
+            val === null || val === false || val === '' || (initial && !hasExplicitBackgroundColor)
+        )) return;
         if (prevState[name] !== val) {
             if (jsCommand) {
                 console.debug('js cmd', jsCommand);
@@ -360,7 +363,8 @@ function generateIframeRef({
     setLoading, setLoadingMessage, setG, gRef, setGSub, setGObs, setGErr, setFirstRun,
     url, props, inFlight,
     axesMap,
-    tolerateLoadErrors
+    tolerateLoadErrors,
+    hasExplicitBackgroundColor
 }) {
 
     console.debug('@generateIframeRef', { url, props, axesMap, tolerateLoadErrors });
@@ -370,7 +374,10 @@ function generateIframeRef({
     // an effect cleanup: StrictMode runs those on its simulated unmount without calling the ref again.
     const subRef = useRef(null);
     const propsRef = useRef(props);
+    const explicitBackgroundColorRef = useRef(hasExplicitBackgroundColor);
+    const initializationsByModel = useRef(new WeakMap());
     propsRef.current = props;
+    explicitBackgroundColorRef.current = hasExplicitBackgroundColor;
 
     return useCallback(iframe => {
         if (iframe && url) {
@@ -389,6 +396,7 @@ function generateIframeRef({
                                 gRef.current = g;
                                 // client-api emits again only for a new page state (a reload into another
                                 // session) and releases the previous one, so g follows every emission
+                                // Keep this outside the first-load branch: reloads replace the live Model.
                                 setG(g);
                                 if (!loaded) {
                                     console.debug('iframe loader taking over', g)
@@ -400,20 +408,41 @@ function generateIframeRef({
                             }),
                             switchMap((g) => {
                                 console.debug('new graphistryJS3', g);
-                                const currentProps = propsRef.current;
-                                const commands = propsToCommands({
-                                    g, props: currentProps, prevState: {}, axesMap,
-                                    tolerateLoadErrors: currentProps.tolerateLoadErrors
-                                });
-                                if (Object.keys(commands).length) {
-                                    console.debug('created all iframe init settings commands', commands);
-                                    return forkJoin(commands)
-                                        .pipe(
-                                            tap((hits) => { console.debug('new iframe commands all returned', { hits }); }),
-                                            map(hits => g.updateStateWithResult(hits)))
+                                const model = g.models && g.models.model ? g.models.model : g;
+                                const modelInitializations = initializationsByModel.current;
+                                let initialization = modelInitializations.get(model);
+                                if (!initialization) {
+                                    const currentProps = propsRef.current;
+                                    const commands = propsToCommands({
+                                        g, props: currentProps, prevState: {}, axesMap,
+                                        tolerateLoadErrors: currentProps.tolerateLoadErrors,
+                                        initial: true,
+                                        hasExplicitBackgroundColor: explicitBackgroundColorRef.current
+                                    });
+                                    if (Object.keys(commands).length) {
+                                        console.debug('created all iframe init settings commands', commands);
+                                    } else {
+                                        console.debug('new iframe with no commands');
+                                    }
+                                    initialization = {};
+                                    const commandResults = Object.keys(commands).length ? forkJoin(commands) : of([]);
+                                    initialization.results = commandResults.pipe(
+                                        tap({
+                                            error: () => {
+                                                if (modelInitializations.get(model) === initialization) {
+                                                    modelInitializations.delete(model);
+                                                }
+                                            }
+                                        }),
+                                        // Keep the one per-Model settings pass alive when an outer switchMap
+                                        // replaces this emission with another result for the same Model.
+                                        shareReplay({ bufferSize: 1, refCount: false })
+                                    );
+                                    modelInitializations.set(model, initialization);
+                                } else {
+                                    console.debug('joining initial settings already in flight for this Model', model);
                                 }
-                                console.debug('new iframe with no commands');
-                                return of(g.updateStateWithResult([]))
+                                return initialization.results.pipe(map(hits => g.updateStateWithResult(hits)))
                             }),
                             catchError(exn => {
                                 console.error('error in iframe initialization', exn);
@@ -472,6 +501,8 @@ function generateIframeRef({
             setGObs(null);
             return undefined;
         }
+    // `propsRef` tracks fresh render values so inline iframeStyle/iframeProps objects do not
+    // replace this callback ref or restart the GraphistryJS ready/init handshake.
     }, [ url ]);
 }
 
@@ -482,6 +513,8 @@ const Graphistry = forwardRef((rawProps, ref) => {
     // them inside the component so omitted and explicitly undefined props keep
     // the same behavior across supported React versions.
     const props = { ...defaultProps, ...rawProps };
+    const hasExplicitBackgroundColor = rawProps.backgroundColor !== undefined;
+    if (!hasExplicitBackgroundColor) props.backgroundColor = '#333339';
     Object.keys(defaultProps).forEach((key) => {
         if (rawProps[key] === undefined) props[key] = defaultProps[key];
     });
@@ -616,7 +649,8 @@ const Graphistry = forwardRef((rawProps, ref) => {
         setLoading, setLoadingMessage, setG, gRef, setGSub, setGObs, setGErr, setFirstRun,
         url, props, inFlight,
         axesMap,
-        tolerateLoadErrors
+        tolerateLoadErrors,
+        hasExplicitBackgroundColor
     });
 
     const children = [
@@ -667,4 +701,4 @@ const Graphistry = forwardRef((rawProps, ref) => {
 Graphistry.propTypes = propTypes;
 Graphistry.defaultProps = defaultProps;
 
-export { Graphistry, ETLUploader };
+export { Graphistry, ETLUploader, REACT_SETTING_NAMES, URL_PARAM_NAMES };

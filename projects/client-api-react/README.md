@@ -28,6 +28,10 @@ ReactDOM.render(
 
 The `onSelectionUpdate` callback (backed by `selectionUpdates`) requires the server feature flag `flag_unsafe_jsapi_export_row`; without it, the server rejects the subscription and no updates arrive.
 
+### Public setting and URL names
+
+The package exports frozen `REACT_SETTING_NAMES` and `URL_PARAM_NAMES` arrays. The first lists supported React setting props, including both singular and plural point/edge icon encoders. When both an icon prop spelling and its alias are supplied, the singular spelling takes precedence. The second lists the fixed Hub URL option names used by the component; arbitrary `queryParamExtra` keys are not included.
+
 ### Additional React examples
 
 * API: [Interactive storybook](https://graphistry.github.io/graphistry-js/)

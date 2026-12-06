@@ -37,11 +37,14 @@ console.error = (...args) => errors.push(args.map((value) => {
 const vizOrigin = 'https://hub.graphistry.com';
 const contentWindowDescriptor = Object.getOwnPropertyDescriptor(window.HTMLIFrameElement.prototype, 'contentWindow');
 const patchedFrames = new WeakSet();
+let duplicateInitialModelGet = process.env.REACT_FIXTURE?.startsWith('react19');
+let duplicateModelGetPending = false;
+let delayInitialSetReply = false;
 
-function cache() {
+function cache(viewName) {
   const workbook = 'w';
   const session = new URLSearchParams(document.querySelector('iframe')?.src || '').get('session') || 's1';
-  const view = 'view-' + session;
+  const view = viewName || 'view-' + session;
   return { workbooks: { open: { $type: 'ref', value: ['workbooksById', workbook] } }, workbooksById: {
     [workbook]: { id: workbook, views: { current: { $type: 'ref', value: ['workbooksById', workbook, 'viewsById', view] } }, viewsById: { [view]: { id: view } } }
   } };
@@ -65,14 +68,54 @@ Object.defineProperty(window.HTMLIFrameElement.prototype, 'contentWindow', {
           if (kind === 'C') pending.delete(data.id);
         };
         if (data.type === 'ready') {
-          setTimeout(() => emit(child, { type: 'init', agent: 'graphistryjs', cache: currentCache, subscriptionAPIVersion: 1 }), 0);
+          let initialCache = currentCache;
+          if (duplicateInitialModelGet) {
+            duplicateInitialModelGet = false;
+            duplicateModelGetPending = true;
+            initialCache = cache();
+            const currentView = initialCache.workbooksById.w.views.current.value.at(-1);
+            delete initialCache.workbooksById.w.viewsById[currentView].id;
+          }
+          setTimeout(() => emit(child, { type: 'init', agent: 'graphistryjs', cache: initialCache, subscriptionAPIVersion: 1 }), 0);
         } else if (data.type === 'falcor-operation' && data.method === 'get') {
           pending.add(data.id);
-          setTimeout(() => { reply('N', { jsonGraph: currentCache, paths: data.pathSets || [] }); reply('C'); }, 0);
+          const repeatForSameModel = duplicateModelGetPending;
+          if (repeatForSameModel) {
+            duplicateModelGetPending = false;
+            delayInitialSetReply = true;
+          }
+          setTimeout(async () => {
+            const sendFirstResponse = () => reply('N', { jsonGraph: currentCache, paths: data.pathSets || [] });
+            if (repeatForSameModel) await act(async () => {
+              sendFirstResponse();
+              await new Promise((resolve) => setTimeout(resolve, 0));
+            });
+            else sendFirstResponse();
+            if (repeatForSameModel) {
+              setTimeout(async () => {
+                await act(async () => {
+                  calls.push({ type: 'test-same-model-get-response', id: data.id });
+                  reply('N', { jsonGraph: currentCache, paths: data.pathSets || [] });
+                  reply('C');
+                  await new Promise((resolve) => setTimeout(resolve, 0));
+                });
+              }, 0);
+            } else {
+              reply('C');
+            }
+          }, 0);
         } else if (data.type === 'falcor-operation') {
           pending.add(data.id);
           const envelope = data.jsonGraphEnvelope || {};
-          setTimeout(() => { reply('N', { jsonGraph: envelope.jsonGraph || {}, paths: envelope.paths || [] }); reply('C'); }, 0);
+          const response = () => { reply('N', { jsonGraph: envelope.jsonGraph || {}, paths: envelope.paths || [] }); reply('C'); };
+          if (delayInitialSetReply) setTimeout(async () => {
+            await act(async () => {
+              delayInitialSetReply = false;
+              response();
+              await new Promise((resolve) => setTimeout(resolve, 0));
+            });
+          }, 100);
+          else setTimeout(response, 0);
         }
       } });
     }
@@ -115,7 +158,8 @@ async function waitForIdle() {
 
 (async () => {
   const isStrict = process.env.REACT_FIXTURE.endsWith('-strict');
-  await assertDefaultsOnly({ React, jsx, Graphistry, render, strict: isStrict, settle, waitForIdle, rootNode, calls });
+  await assertDefaultsOnly({ React, jsx, Graphistry, render, strict: isStrict, settle, waitForIdle, rootNode, calls,
+    isInitialSetPending: () => delayInitialSetReply });
   render(isStrict ? React.createElement(React.StrictMode, null, element('s1', 'red')) : element('s1', 'red'));
   await settle();
   assert.ok(document.querySelector('iframe'), 'Graphistry mounted an iframe');
@@ -135,6 +179,33 @@ async function waitForIdle() {
     .map((message) => JSON.stringify(message.jsonGraphEnvelope));
   assert.ok(latestSet.some((body) => body.includes('blue')), 'the latest backgroundColor prop was applied after reload');
   assert.ok(connected.filter(([label]) => label === 'old').length <= oldCount, 'the stale callback did not handle the new session');
+
+  const beforePageReload = connected.at(-1)[1];
+  const sameIframe = document.querySelector('iframe');
+  act(() => emit(sameIframe.contentWindow, {
+    type: 'init', agent: 'graphistryjs', cache: cache('view-lifecycle-reload'), subscriptionAPIVersion: 1
+  }));
+  await settle();
+  await waitForIdle();
+  const afterPageReload = connected.at(-1)[1];
+  assert.notStrictEqual(afterPageReload.models.model, beforePageReload.models.model,
+    'a legitimate same-iframe page reload installs a fresh Model');
+  const replacementViewPath = afterPageReload.models.view.getPath();
+  assert.ok(replacementViewPath && replacementViewPath.includes('viewsById'),
+    'the replacement Model exposes its reloaded view path');
+  const replacementViewId = replacementViewPath.at(-1);
+  const beforeReplacementPropSets = calls.length;
+  render(isStrict ? React.createElement(React.StrictMode, null, element('s2', 'green', currentCallback)) : element('s2', 'green', currentCallback));
+  await settle();
+  await waitForIdle();
+  const afterReloadSets = calls.slice(beforeReplacementPropSets)
+    .filter((message) => message.type === 'falcor-operation' && message.method === 'set');
+  assert.ok(afterReloadSets.some(({ jsonGraphEnvelope }) =>
+    (jsonGraphEnvelope.paths || []).some((path) => {
+      const value = path.reduce((node, part) => node && node[part], jsonGraphEnvelope.jsonGraph);
+      return path.includes(replacementViewId) && value && value.value === 'green';
+    })),
+  'prop updates after the same-iframe reload write green to the replacement Model view');
 
   if (checksLegacyRef) {
     const clearsBeforeEmpty = updateObservable.filter(([error, value]) => error === undefined && value === undefined).length;

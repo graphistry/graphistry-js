@@ -9,7 +9,6 @@ const expectedDefaults = {
   iframeStyle: {},
   iframeProps: {},
   allowFullScreen: true,
-  backgroundColor: '#333339',
   play: 5,
   showInfo: true,
   showMenu: true,
@@ -20,9 +19,14 @@ const expectedDefaults = {
   tolerateLoadErrors: true
 };
 
-async function assertDefaultsOnly({ React, jsx, Graphistry, render, strict, settle, waitForIdle, rootNode, calls }) {
+async function assertDefaultsOnly({ React, jsx, Graphistry, render, strict, settle, waitForIdle, rootNode, calls, isInitialSetPending }) {
   const renderMaybeStrict = (value) => render(strict ? React.createElement(React.StrictMode, null, value) : value);
-  renderMaybeStrict(jsx(Graphistry, { dataset: 'Miserables' }));
+  renderMaybeStrict(jsx(Graphistry, {
+    dataset: 'Miserables',
+    onClientAPIConnected: () => {
+      if (isInitialSetPending()) calls.push({ type: 'test-ready-before-initial-set-complete' });
+    }
+  }));
   const root = rootNode.firstElementChild;
   const iframe = rootNode.querySelector('iframe');
   assert.ok(iframe, 'defaults-only mount renders an iframe');
@@ -58,23 +62,38 @@ async function assertDefaultsOnly({ React, jsx, Graphistry, render, strict, sett
     loadingSpinner: true
   }, 'omitted props preserve the documented React 17/18 rendering defaults');
 
-  assert.deepEqual(Graphistry.defaultProps, expectedDefaults, 'the complete documented defaults set remains defined');
+  assert.deepEqual(Graphistry.defaultProps, expectedDefaults, 'the framework-level defaults remain defined');
   await settle();
   await waitForIdle();
+  if (React.version.startsWith('19.')) {
+    assert.equal(calls.filter((message) => message.type === 'test-same-model-get-response').length, 1,
+      'the fixture delivered a second GET result for the same Model while its initial SET was pending');
+    assert.equal(calls.filter((message) => message.type === 'test-ready-before-initial-set-complete').length, 0,
+      'client-ready waits until the shared initial settings pass completes');
+  }
+
+  const initialIframe = iframe;
+  const readyBeforeInlineProps = calls.filter((message) => message.type === 'ready').length;
+  renderMaybeStrict(jsx(Graphistry, {
+    dataset: 'Miserables', iframeStyle: {}, iframeProps: { title: 'inline-props' }
+  }));
+  await settle();
+  await waitForIdle();
+  assert.strictEqual(rootNode.querySelector('iframe'), initialIframe,
+    'fresh style/iframe props objects do not replace the iframe');
+  assert.equal(calls.filter((message) => message.type === 'ready').length, readyBeforeInlineProps,
+    'fresh style/iframe props objects do not restart the ready/init handshake');
 
   const initialSetCommands = calls.filter((message) =>
     message.type === 'falcor-operation' && message.method === 'set');
-  const commandSnapshot = [...new Map(initialSetCommands.map(({ jsonGraphEnvelope }) => {
+  const commandSnapshot = initialSetCommands.map(({ jsonGraphEnvelope }) => {
     const path = jsonGraphEnvelope.paths[0];
     const value = path.reduce((node, part) => node && node[part], jsonGraphEnvelope.jsonGraph);
-    const command = { path: path.slice(4).join('.'), value: value.value };
-    return [JSON.stringify(command), command];
-  })).values()].sort((a, b) => a.path.localeCompare(b.path));
+    return { path: path.slice(4).join('.'), value: value.value };
+  }).sort((a, b) => a.path.localeCompare(b.path));
   assert.deepEqual(commandSnapshot, [
-    { path: 'scene.renderer.background.color', value: '#333339' },
     { path: 'toolbar.visible', value: true }
-  ], 'the same default background and toolbar commands are sent on every React version');
-
+  ], 'omitting backgroundColor sends no default-only SET and repeated same-Model results do not duplicate initial settings');
   const initialSnapshot = {
     src: url.origin + url.pathname + '?' + [...url.searchParams].filter(([key]) => key !== 'session')
       .map(([key, value]) => key + '=' + value).join('&'),
@@ -86,6 +105,18 @@ async function assertDefaultsOnly({ React, jsx, Graphistry, render, strict, sett
     commands: commandSnapshot
   };
   process.stdout.write('[defaults-only] ' + React.version + ' ' + JSON.stringify(initialSnapshot) + '\n');
+
+  for (const [label, backgroundColor] of [['null', null], ['false', false], ['empty', '']]) {
+    calls.length = 0;
+    renderMaybeStrict(jsx(Graphistry, {
+      dataset: 'Miserables', session: `background-${label}`, backgroundColor, showLoadingIndicator: false
+    }));
+    await settle();
+    await waitForIdle();
+    const backgroundSets = calls.filter((message) => message.type === 'falcor-operation' && message.method === 'set')
+      .filter(({ jsonGraphEnvelope }) => (jsonGraphEnvelope.paths || []).some((path) => path.slice(4).join('.') === 'scene.renderer.background.color'));
+    assert.equal(backgroundSets.length, 0, `${label} backgroundColor does not write a scene background`);
+  }
 
   for (const [play, expectedPlay] of [[2.5, '2500'], [0.4, '400']]) {
     renderMaybeStrict(jsx(Graphistry, { dataset: 'Miserables', play }));

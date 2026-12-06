@@ -55,6 +55,12 @@ const G = require('@graphistry/client-api');
 const g = G.graphistryJS(elt);
 ```
 
+## Axis encoding and neighborhood settings
+
+`encodeAxis` accepts an array of axis rows or an object with a `rows` array. Pass `undefined` to reset the axis encoding; other shapes throw an actionable `TypeError`.
+
+Use the correctly spelled `neighborhoodHighlight` and `neighborhoodHighlightHops` names with `updateSetting`. The historical `neighbhorhoodHighlight` and `neighbhorhoodHighlightHops` misspellings remain supported with a deprecation warning.
+
 ## Dual usage modes
 
 The library exposes two calling conventions to choose from.
