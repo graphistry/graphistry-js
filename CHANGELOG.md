@@ -18,6 +18,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 * Corrected default size and color encoders, neighborhood setting names, reset behavior, and workbook save completion in `client-api`.
 * Fixed selection cache updates and restored selection, label, and play subscriptions after iframe reloads.
 * Fixed React prop updates, panel closing, in-flight update handling, and unmount cleanup across supported React versions.
+* Avoided default-only background writes, deduplicated initial settings per iframe Model, and kept prop updates bound to a reloaded Model.
 * Fixed CommonJS package version reporting and the minified full-bundle build output.
 * Fixed upload URL encoding, stale-setting checks, and error reporting for failed authentication and uploads.
 

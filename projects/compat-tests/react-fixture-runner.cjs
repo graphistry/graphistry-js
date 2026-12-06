@@ -37,11 +37,15 @@ console.error = (...args) => errors.push(args.map((value) => {
 const vizOrigin = 'https://hub.graphistry.com';
 const contentWindowDescriptor = Object.getOwnPropertyDescriptor(window.HTMLIFrameElement.prototype, 'contentWindow');
 const patchedFrames = new WeakSet();
+let duplicateInitialModelGet = process.env.REACT_FIXTURE?.startsWith('react19');
+let duplicateModelGetPending = false;
+let delayInitialSetReply = false;
+let delayNextFilterCallReply = false;
 
-function cache() {
+function cache(viewName) {
   const workbook = 'w';
   const session = new URLSearchParams(document.querySelector('iframe')?.src || '').get('session') || 's1';
-  const view = 'view-' + session;
+  const view = viewName || 'view-' + session;
   return { workbooks: { open: { $type: 'ref', value: ['workbooksById', workbook] } }, workbooksById: {
     [workbook]: { id: workbook, views: { current: { $type: 'ref', value: ['workbooksById', workbook, 'viewsById', view] } }, viewsById: { [view]: { id: view } } }
   } };
@@ -65,14 +69,78 @@ Object.defineProperty(window.HTMLIFrameElement.prototype, 'contentWindow', {
           if (kind === 'C') pending.delete(data.id);
         };
         if (data.type === 'ready') {
-          setTimeout(() => emit(child, { type: 'init', agent: 'graphistryjs', cache: currentCache, subscriptionAPIVersion: 1 }), 0);
+          let initialCache = currentCache;
+          if (duplicateInitialModelGet) {
+            duplicateInitialModelGet = false;
+            duplicateModelGetPending = true;
+            initialCache = cache();
+            const currentView = initialCache.workbooksById.w.views.current.value.at(-1);
+            delete initialCache.workbooksById.w.viewsById[currentView].id;
+          }
+          setTimeout(() => emit(child, { type: 'init', agent: 'graphistryjs', cache: initialCache, subscriptionAPIVersion: 1 }), 0);
         } else if (data.type === 'falcor-operation' && data.method === 'get') {
           pending.add(data.id);
-          setTimeout(() => { reply('N', { jsonGraph: currentCache, paths: data.pathSets || [] }); reply('C'); }, 0);
+          const repeatForSameModel = duplicateModelGetPending;
+          if (repeatForSameModel) {
+            duplicateModelGetPending = false;
+            delayInitialSetReply = true;
+          }
+          setTimeout(async () => {
+            const sendFirstResponse = () => reply('N', { jsonGraph: currentCache, paths: data.pathSets || [] });
+            if (repeatForSameModel) await act(async () => {
+              sendFirstResponse();
+              await new Promise((resolve) => setTimeout(resolve, 0));
+            });
+            else sendFirstResponse();
+            if (repeatForSameModel) {
+              setTimeout(async () => {
+                await act(async () => {
+                  calls.push({ type: 'test-same-model-get-response', id: data.id });
+                  reply('N', { jsonGraph: currentCache, paths: data.pathSets || [] });
+                  reply('C');
+                  await new Promise((resolve) => setTimeout(resolve, 0));
+                });
+              }, 0);
+            } else {
+              reply('C');
+            }
+          }, 0);
         } else if (data.type === 'falcor-operation') {
           pending.add(data.id);
           const envelope = data.jsonGraphEnvelope || {};
-          setTimeout(() => { reply('N', { jsonGraph: envelope.jsonGraph || {}, paths: envelope.paths || [] }); reply('C'); }, 0);
+          const response = () => {
+            let value;
+            if (data.method === 'call') {
+              const jsonGraph = {};
+              let node = jsonGraph;
+              data.callPath.forEach((part, index) => {
+                if (index === data.callPath.length - 1) node[part] = { $type: 'atom', value: true };
+                else node = node[part] = node[part] || {};
+              });
+              value = { jsonGraph, paths: [data.callPath] };
+            } else {
+              value = { jsonGraph: envelope.jsonGraph || {}, paths: envelope.paths || [] };
+            }
+            reply('N', value);
+            reply('C');
+          };
+          const isFilterAdd = data.method === 'call' && JSON.stringify(data.callPath).includes('"filters","add"');
+          if (delayInitialSetReply) setTimeout(async () => {
+            await act(async () => {
+              delayInitialSetReply = false;
+              response();
+              await new Promise((resolve) => setTimeout(resolve, 0));
+            });
+          }, 100);
+          else if (delayNextFilterCallReply && isFilterAdd) {
+            delayNextFilterCallReply = false;
+            setTimeout(async () => {
+              await act(async () => {
+                response();
+                await new Promise((resolve) => setTimeout(resolve, 0));
+              });
+            }, 250);
+          } else setTimeout(response, 0);
         }
       } });
     }
@@ -86,10 +154,11 @@ const fixtureVersion = Number.parseInt(React.version, 10);
 const checksLegacyRef = fixtureVersion < 18;
 const apiRef = checksLegacyRef ? React.createRef() : null;
 let onConnected = (g) => connected.push(['old', g]);
-function element(session, backgroundColor, callback = onConnected, dataset = 'dataset-1') {
+function element(session, backgroundColor, callback = onConnected, dataset = 'dataset-1', filters) {
   return React.createElement(Graphistry, {
     ...(apiRef ? { ref: apiRef } : {}),
     graphistryHost: vizOrigin, dataset: dataset === null ? undefined : dataset, session, backgroundColor,
+    ...(filters === undefined ? {} : { filters }),
     showLoadingIndicator: false, onClientAPIConnected: callback,
     onUpdateObservableG: (error, value) => updateObservable.push([error, value])
   });
@@ -115,7 +184,8 @@ async function waitForIdle() {
 
 (async () => {
   const isStrict = process.env.REACT_FIXTURE.endsWith('-strict');
-  await assertDefaultsOnly({ React, jsx, Graphistry, render, strict: isStrict, settle, waitForIdle, rootNode, calls });
+  await assertDefaultsOnly({ React, jsx, Graphistry, render, strict: isStrict, settle, waitForIdle, rootNode, calls,
+    isInitialSetPending: () => delayInitialSetReply });
   render(isStrict ? React.createElement(React.StrictMode, null, element('s1', 'red')) : element('s1', 'red'));
   await settle();
   assert.ok(document.querySelector('iframe'), 'Graphistry mounted an iframe');
@@ -126,7 +196,9 @@ async function waitForIdle() {
   const oldCount = connected.filter(([label]) => label === 'old').length;
 
   const currentCallback = (g) => connected.push(['current', g]);
-  render(isStrict ? React.createElement(React.StrictMode, null, element('s2', 'blue', currentCallback)) : element('s2', 'blue', currentCallback));
+  const sharedFilter = 'point:degree > 0';
+  const nextFilters = [sharedFilter, 'point:degree > 1'];
+  render(isStrict ? React.createElement(React.StrictMode, null, element('s2', 'blue', currentCallback, 'dataset-1', [sharedFilter])) : element('s2', 'blue', currentCallback, 'dataset-1', [sharedFilter]));
   await settle();
   await waitForIdle();
   assert.ok(connected.filter(([label]) => label === 'current').length > 0,
@@ -135,6 +207,44 @@ async function waitForIdle() {
     .map((message) => JSON.stringify(message.jsonGraphEnvelope));
   assert.ok(latestSet.some((body) => body.includes('blue')), 'the latest backgroundColor prop was applied after reload');
   assert.ok(connected.filter(([label]) => label === 'old').length <= oldCount, 'the stale callback did not handle the new session');
+
+  const beforePageReload = connected.at(-1)[1];
+  const sameIframe = document.querySelector('iframe');
+  const callsBeforeReload = calls.length;
+  delayNextFilterCallReply = true;
+  act(() => emit(sameIframe.contentWindow, {
+    type: 'init', agent: 'graphistryjs', cache: cache('view-lifecycle-reload'), subscriptionAPIVersion: 1
+  }));
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+  assert.equal(delayNextFilterCallReply, false, 'replacement Model started its initial filter command');
+  render(isStrict ? React.createElement(React.StrictMode, null, element('s2', 'blue', currentCallback, 'dataset-1', nextFilters)) : element('s2', 'blue', currentCallback, 'dataset-1', nextFilters));
+  await waitForIdle();
+  const afterPageReload = connected.at(-1)[1];
+  const reloadFilterCalls = calls.slice(callsBeforeReload).filter((message) =>
+    message.type === 'falcor-operation' && message.method === 'call' &&
+    JSON.stringify(message.callPath).includes('"filters","add"'));
+  assert.equal(reloadFilterCalls.filter((message) => JSON.stringify(message).includes(sharedFilter)).length, 1,
+    'reload initialization and a concurrent prop change submit a shared filter only once');
+  assert.equal(reloadFilterCalls.filter((message) => JSON.stringify(message).includes('point:degree > 1')).length, 1,
+    'the prop added during reload initialization is applied once after the initial pass');
+  assert.notStrictEqual(afterPageReload.models.model, beforePageReload.models.model,
+    'a legitimate same-iframe page reload installs a fresh Model');
+  const replacementViewPath = afterPageReload.models.view.getPath();
+  assert.ok(replacementViewPath && replacementViewPath.includes('viewsById'),
+    'the replacement Model exposes its reloaded view path');
+  const replacementViewId = replacementViewPath.at(-1);
+  const beforeReplacementPropSets = calls.length;
+  render(isStrict ? React.createElement(React.StrictMode, null, element('s2', 'green', currentCallback, 'dataset-1', nextFilters)) : element('s2', 'green', currentCallback, 'dataset-1', nextFilters));
+  await settle();
+  await waitForIdle();
+  const afterReloadSets = calls.slice(beforeReplacementPropSets)
+    .filter((message) => message.type === 'falcor-operation' && message.method === 'set');
+  assert.ok(afterReloadSets.some(({ jsonGraphEnvelope }) =>
+    (jsonGraphEnvelope.paths || []).some((path) => {
+      const value = path.reduce((node, part) => node && node[part], jsonGraphEnvelope.jsonGraph);
+      return path.includes(replacementViewId) && value && value.value === 'green';
+    })),
+  'prop updates after the same-iframe reload write green to the replacement Model view');
 
   if (checksLegacyRef) {
     const clearsBeforeEmpty = updateObservable.filter(([error, value]) => error === undefined && value === undefined).length;
