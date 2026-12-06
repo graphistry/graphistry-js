@@ -92,17 +92,37 @@ has() {
   printf '%s\n' "$text" | grep -Eiq -- "$pattern"
 }
 
-wildcard_postmessage_line() {
-  added_lines "$1" | awk -F '\t' '
+wildcard_postmessage_lines() {
+  git diff --unified=20 "$RANGE" -- "$1" | awk '
+    /^\+\+\+ / { next }
+    /^--- / { next }
+    /^@@ / {
+      start=$3
+      sub(/^\+/, "", start)
+      sub(/,.*/, "", start)
+      current_line=start
+      next
+    }
+    /^-/ { next }
+    /^\+/ {
+      added=1
+      current=substr($0, 2)
+    }
+    /^ / {
+      added=0
+      current=substr($0, 2)
+    }
+    !/^\+/ && !/^ / { next }
     {
-      current=$2
       if (!inside && current ~ /postMessage[[:space:]]*\(/) {
         inside=1
-        start=$1
         call=current
+        call_start=current_line
+        call_changed=added
         depth=0
       } else if (inside) {
         call=call " " current
+        if (added) call_changed=1
       }
       if (inside) {
         count_text=current
@@ -111,16 +131,17 @@ wildcard_postmessage_line() {
         depth -= gsub(/\)/, "", count_text)
         if (depth <= 0) {
           comma=index(call, ",")
-          if (comma > 0) {
+          if (call_changed && comma > 0) {
             args=substr(call, comma + 1)
             gsub(/[[:space:]]/, "", args)
             if (substr(args, 1, 3) == "\"*\"" || substr(args, 1, 3) == "\047*\047") {
-              print start
+              print call_start
             }
           }
           inside=0
         }
       }
+      current_line++
     }
   '
 }
@@ -186,7 +207,7 @@ while IFS= read -r file; do
     while IFS= read -r wildcard_line; do
       [ -n "$wildcard_line" ] || continue
       emit AP012 "$file" "$wildcard_line" "wildcard target origin exposes a cross-window message"
-    done < <(wildcard_postmessage_line "$file")
+    done < <(wildcard_postmessage_lines "$file")
   fi
 done <<< "$CHANGED"
 
