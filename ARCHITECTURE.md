@@ -2,38 +2,35 @@
 
 ## Monorepo
 
-Lerna with eslint & esbuild drives two npm packages:
+The four public packages are managed as native npm workspaces. The root `package.json` defines the workspace set and shared build, lint, and development commands. Private compatibility, end-to-end, release-candidate, and Node API test projects remain separate.
 
-* `graphistry-client`: rxjs-based vanilla reactive JS API with minimal dependencies
-* `graphistry-client-react`: React wrapper around `graphistry-client`
+* `@graphistry/js-upload-api`: upload client shared by the browser and Node clients
+* `@graphistry/client-api`: client-side interactions API for embedded Graphistry visualizations
+* `@graphistry/client-api-react`: React component for uploading and visualizing datasets
+* `@graphistry/node-api`: Node.js client API for uploading and visualizing datasets
 
 ## Libraries
 
-We strive to keep the libraries compatible across RxJS and React versions:
-
-* `graphistry-client`: Bundles its own tree-shaken `rxjs` version, and it is unpinned so you can also reuse in your own packages. No `react` dependency. For convenience, we reexport a minimal useful set of `rxjs` methods.
-* `graphistry-client-react`: Depends on `graphistry-client`, including for any use of `rxjs`. Version of `react` is unpinned.
+The packages share implementation where needed through declared workspace dependencies. Each package has its own published entrypoints and supported peer dependencies; its `package.json` and README are authoritative for module formats and compatibility.
 
 ## Automated
 
-Builds are containerized, including for local dev, and automated via github actions
+Builds are containerized, including for local development, and automated through GitHub Actions.
 
-## JSDocs & Storybook
+## JSDoc and Storybook
 
-Docs are automated via JSDocs (`graphistry-client`) and Storybook (`graphistry-client` + `graphistry-client-react`)
-
-They auto-publish to [graphistry.github.io/graphistry-js](https://graphistry.github.io/graphistry-js/) as branch [#docs](https://github.com/graphistry/graphistry-js/tree/docs)
+JSDoc is generated for `@graphistry/client-api`; Storybook covers the React package. The documentation workflow publishes generated output to [graphistry.github.io/graphistry-js](https://graphistry.github.io/graphistry-js/) on the `docs` branch.
 
 ## Bundled
 
-Both libraries bundle into multiple formats (esm, cjs, iife), optional minification, and optional externing (rxjs+react) as part of the npm publish
+Build scripts and configs define generated artifacts, including CJS, ESM, and browser formats where configured. Package manifests describe each package's entrypoints and peer dependencies.
 
-Every Graphistry enterprise release hosts the coordinated JS library versions
+Every Graphistry Enterprise release coordinates the published JavaScript library versions.
 
 ## Hosting
 
-The docs run in multiple locations:
+The documentation runs in multiple locations:
 
 * Standalone
-* [https://graphistry.github.io/graphistry-js/](github)
-* [https://hub.graphistry.com/docs](Graphistry Hub)
+* [graphistry.github.io/graphistry-js](https://graphistry.github.io/graphistry-js/)
+* [Graphistry Hub documentation](https://hub.graphistry.com/docs)

@@ -7,20 +7,20 @@ description: Run and repair JavaScript/TypeScript lint, formatting, and type che
 
 ## Commands
 
-This is a Lerna monorepo. Start from the repository root for the full package sweep:
+This repository uses npm workspaces for its four publishable packages. Start from the repository root for the full package sweep:
 
 ```bash
 npm run lint
 npm run build
 ```
 
-Follow `DEVELOP.md` for bootstrap prerequisites (`npm install`, then `npm run bootstrap`). For one package, inspect its `package.json` first and run the relevant package script from that package directory. Do not assume every package has TypeScript, Prettier, Jest, or a `test` script. The root ESLint dependency is pinned; use the package's configured ESLint invocation and lockfile.
+Follow `DEVELOP.md` for prerequisites (`npm ci` from the root for public workspaces); private test fixtures retain isolated lockfiles. For one package, inspect its `package.json` first and run the relevant package script from that package directory. Do not assume every package has TypeScript, Prettier, Jest, or a `test` script. The root ESLint dependency is pinned; use the package's configured ESLint invocation and lockfile.
 
 For a focused check, state its exact package and scope. A focused package check does not prove the root monorepo passes. Keep build, lint, type-check, unit-test, browser-test, and runtime/consumer checks as separate gates.
 
 ## Protocol
 
-1. Read root and package `package.json`, Lerna config, and nearby source/tests before choosing commands.
+1. Read root and package `package.json`, workspace scripts, and nearby source/tests before choosing commands.
 2. Run the narrowest applicable lint/type check first, then broader root commands required by the task.
 3. Fix underlying issues without broad formatting churn. Inspect `git diff --check` and the final diff.
 4. Report exact command, working directory, exit status, and any missing tools, prerequisites, or skipped package scripts.
