@@ -94,6 +94,42 @@ has() {
 
 wildcard_postmessage_lines() {
   git diff --unified=20 "$RANGE" -- "$1" | awk '
+    function wildcard_target(call, i, c, quote, escaped, paren, brace, bracket, rest, tail) {
+      i = index(call, "(")
+      if (!i) return 0
+      call = substr(call, i + 1)
+      paren = brace = bracket = 0
+      quote = escaped = ""
+      for (i = 1; i <= length(call); i++) {
+        c = substr(call, i, 1)
+        if (quote != "") {
+          if (escaped) escaped = ""
+          else if (c == "\\") escaped = 1
+          else if (c == quote) quote = ""
+          continue
+        }
+        if (c == "\"" || c == "\047" || c == "`") { quote = c; continue }
+        if (c == "(") paren++
+        else if (c == ")") {
+          if (paren == 0) return 0
+          paren--
+        } else if (c == "{") brace++
+        else if (c == "}") brace--
+        else if (c == "[") bracket++
+        else if (c == "]") bracket--
+        else if (c == "," && paren == 0 && brace == 0 && bracket == 0) {
+          rest = substr(call, i + 1)
+          sub(/^[[:space:]]*/, "", rest)
+          if (substr(rest, 1, 3) == "\"*\"" || substr(rest, 1, 3) == "\047*\047") {
+            tail = substr(rest, 4)
+            sub(/^[[:space:]]*/, "", tail)
+            return substr(tail, 1, 1) == "," || substr(tail, 1, 1) == ")"
+          }
+          return 0
+        }
+      }
+      return 0
+    }
     /^\+\+\+ / { next }
     /^--- / { next }
     /^@@ / {
@@ -130,14 +166,7 @@ wildcard_postmessage_lines() {
         count_text=current
         depth -= gsub(/\)/, "", count_text)
         if (depth <= 0) {
-          comma=index(call, ",")
-          if (call_changed && comma > 0) {
-            args=substr(call, comma + 1)
-            gsub(/[[:space:]]/, "", args)
-            if (substr(args, 1, 3) == "\"*\"" || substr(args, 1, 3) == "\047*\047") {
-              print call_start
-            }
-          }
+          if (call_changed && wildcard_target(call)) print call_start
           inside=0
         }
       }

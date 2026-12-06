@@ -49,6 +49,7 @@ window.postMessage(
   payload,
   "*"
 );
+window.postMessage({ payload: payload, mode: "safe" }, "*");
 JS
 printf 'const endpoint = "%s%s";\n' 'https://svc.' 'internal/' >> projects/js-upload-api/src/AbstractClient.ts
 printf 'const privateIp = "%s%s";\n' 'http://10.2' '.3.4' >> projects/js-upload-api/src/AbstractClient.ts
@@ -70,7 +71,7 @@ for code in AP001 AP002 AP003 AP004 AP005 AP006 AP007 AP008 AP009 AP010 AP011 AP
 done
 [[ "$OUT" == *"[suppressed AP003]"* ]] || fail "expected the path-scoped AP003 suppression"
 [[ "$OUT" == *"plans/task/notes.md"* ]] || fail "expected the committed local-plan path signal"
-[[ "$(grep -c '\[review AP012\]' <<< "$OUT")" -ge 3 ]] || fail "expected single-line, multiline, and changed-argument wildcard signals"
+[[ "$(grep -c '\[review AP012\]' <<< "$OUT")" -ge 4 ]] || fail "expected single-line, multiline, changed-argument, and object-payload wildcard signals"
 [[ "$(grep -c 'private host reference' <<< "$OUT")" -ge 3 ]] || fail "expected private suffix and IP signals"
 [[ "$OUT" != *"publicName"* ]] || fail "public hostname should not trigger a private-host signal"
 [[ "$OUT" == *"message boundary: verify target origin"* ]] || fail "message listener lacked origin prompt"
