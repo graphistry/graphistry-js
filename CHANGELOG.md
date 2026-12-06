@@ -18,7 +18,6 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 * Corrected default size and color encoders, neighborhood setting names, reset behavior, and workbook save completion in `client-api`.
 * Fixed selection cache updates and restored selection, label, and play subscriptions after iframe reloads.
 * Fixed React prop updates, panel closing, in-flight update handling, and unmount cleanup across supported React versions.
-* Invalid `encodeAxis` shapes now raise an actionable `TypeError` before a Falcor write.
 * Fixed CommonJS package version reporting and the minified full-bundle build output.
 * Fixed upload URL encoding, stale-setting checks, and error reporting for failed authentication and uploads.
 
@@ -29,6 +28,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 ### Added
 
+* Invalid `encodeAxis` shapes now raise an actionable `TypeError` before a Falcor write.
 * `node-api` exports the `ClientType` union for password and personal-key clients.
 * Added protocol, upload, and React lifecycle coverage for the corrected behavior.
 
