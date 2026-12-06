@@ -4,7 +4,7 @@ cd "$(git rev-parse --show-toplevel)"
 pattern='5\.1\.[0-9]+'
 set +e
 matches="$(git grep -nE "$pattern" -- .github/workflows tools projects/compat-tests projects/rc-tests projects/client-api-e2e \
-  | grep -vE '(^|/)package-lock\.json:|(^|/)CHANGELOG\.md:|projects/compat-tests/intended-diffs\.json:[0-9]+:[[:space:]]*"baseline":|tools/check-version-agnostic\.sh:')"
+  | grep -vE '(^|/)package-lock\.json:|(^|/)CHANGELOG\.md:|projects/compat-tests/intended-diffs\.json:[0-9]+:[[:space:]]*"baseline":|projects/compat-tests/intended-diffs\.json:[0-9]+:[[:space:]]*"[0-9]+\.[0-9]+\.[0-9]+":|tools/check-version-agnostic\.sh:')"
 status=$?
 set -e
 if [[ $status -eq 0 ]]; then

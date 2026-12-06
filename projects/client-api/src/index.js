@@ -545,15 +545,26 @@ chainList.resetEdgeColor = resetEdgeColor;
 /**
  * @function encodeAxis
  * @description Add an axis to the graph
- * @param {Object}
+ * @param {Array<Object>|{rows: Array<Object>}|undefined} axis - Axis rows, an object containing axis rows, or undefined to reset.
  * @return {@link GraphistryState} A {@link GraphistryState} {@link Observable} that emits the result of the operation
  */
 export function encodeAxis(axis) {
+    let rows;
+    if (axis === undefined) {
+        rows = undefined;
+    } else if (Array.isArray(axis)) {
+        rows = axis;
+    } else if (axis !== null && typeof axis === 'object' && Array.isArray(axis.rows)) {
+        rows = axis.rows;
+    } else {
+        throw new TypeError('encodeAxis(axis) expects an array of axis rows, an object with a rows array, or undefined to reset');
+    }
+
     const value = $value(`encodings.point.axis`,
         {
             reset: axis === undefined, name: 'user_' + Math.random(),
             encodingType: 'axis', graphType: 'point', attribute: 'degree', variation: 'categorical',
-            rows: axis
+            rows
         });
 
     return makeSetter('view', value);
@@ -1367,7 +1378,7 @@ const G_API_SETTINGS = {
     'pointSize': ['view', 'scene.renderer.points.scaling'],
     'neighborhoodHighlight': ['view', 'scene.renderer.points.neighborhoodHighlight'],
     'neighborhoodHighlightHops': ['view', 'scene.renderer.points.neighborhoodHighlightHops'],
-    // misspelled names kept for existing callers
+    // Deprecated misspelled aliases kept for existing callers.
     'neighbhorhoodHighlight': ['view', 'scene.renderer.points.neighborhoodHighlight'],
     'neighbhorhoodHighlightHops': ['view', 'scene.renderer.points.neighborhoodHighlightHops'],
 
@@ -1450,6 +1461,10 @@ const G_API_SETTINGS = {
  */
 export function updateSetting(name, val) {
     console.debug('updating setting called', { G_API_SETTINGS, name, val });
+    if (name === 'neighbhorhoodHighlight' || name === 'neighbhorhoodHighlightHops') {
+        const replacement = name.replace('neighbhorhood', 'neighborhood');
+        console.warn(`Setting "${name}" is deprecated; use "${replacement}" instead.`);
+    }
     if (G_API_SETTINGS[name] === undefined) {
         throw new Error(`Property "${name}" is not a valid setting, available are: ${Object.keys(G_API_SETTINGS).join(', ')}`);
     }

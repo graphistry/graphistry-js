@@ -38,10 +38,10 @@ const vizOrigin = 'https://hub.graphistry.com';
 const contentWindowDescriptor = Object.getOwnPropertyDescriptor(window.HTMLIFrameElement.prototype, 'contentWindow');
 const patchedFrames = new WeakSet();
 
-function cache() {
+function cache(viewName) {
   const workbook = 'w';
   const session = new URLSearchParams(document.querySelector('iframe')?.src || '').get('session') || 's1';
-  const view = 'view-' + session;
+  const view = viewName || 'view-' + session;
   return { workbooks: { open: { $type: 'ref', value: ['workbooksById', workbook] } }, workbooksById: {
     [workbook]: { id: workbook, views: { current: { $type: 'ref', value: ['workbooksById', workbook, 'viewsById', view] } }, viewsById: { [view]: { id: view } } }
   } };
@@ -135,6 +135,24 @@ async function waitForIdle() {
     .map((message) => JSON.stringify(message.jsonGraphEnvelope));
   assert.ok(latestSet.some((body) => body.includes('blue')), 'the latest backgroundColor prop was applied after reload');
   assert.ok(connected.filter(([label]) => label === 'old').length <= oldCount, 'the stale callback did not handle the new session');
+
+  const beforePageReload = connected.at(-1)[1];
+  const sameIframe = document.querySelector('iframe');
+  act(() => emit(sameIframe.contentWindow, {
+    type: 'init', agent: 'graphistryjs', cache: cache('view-lifecycle-reload'), subscriptionAPIVersion: 1
+  }));
+  await settle();
+  await waitForIdle();
+  const afterPageReload = connected.at(-1)[1];
+  assert.notStrictEqual(afterPageReload.models.model, beforePageReload.models.model,
+    'a legitimate same-iframe page reload installs a fresh Model');
+  render(isStrict ? React.createElement(React.StrictMode, null, element('s2', 'green', currentCallback)) : element('s2', 'green', currentCallback));
+  await settle();
+  await waitForIdle();
+  const afterReloadSets = calls.filter((message) => message.type === 'falcor-operation' && message.method === 'set')
+    .map((message) => JSON.stringify(message.jsonGraphEnvelope));
+  assert.ok(afterReloadSets.some((body) => body.includes('green')),
+    'prop updates after the same-iframe reload target the replacement Model');
 
   if (checksLegacyRef) {
     const clearsBeforeEmpty = updateObservable.filter(([error, value]) => error === undefined && value === undefined).length;

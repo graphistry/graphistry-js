@@ -156,6 +156,68 @@
       "id": "react.graphURL.special",
       "reason": "#208: graphURL encodes special characters in every iframe URL value.",
       "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "api.updateSetting.5",
+      "reason": "#197: retain the misspelled neighborhoodHighlight alias and warn while resolving the corrected model path.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/197"
+    },
+    {
+      "id": "api.updateSetting.6",
+      "reason": "#197: retain the misspelled neighborhoodHighlightHops alias and warn while resolving the corrected model path.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/197"
+    },
+    {
+      "id": "react.binding-inventory",
+      "reason": "#196/#197: add singular icon aliases and corrected neighborhood setting props to the React binding inventory.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/196"
+    },
+    {
+      "id": "react.binding.encodePointIcon",
+      "reason": "#196: accept the singular encodePointIcon alias and map it to encodePointIcons.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/196"
+    },
+    {
+      "id": "react.binding.encodeEdgeIcon",
+      "reason": "#196: accept the singular encodeEdgeIcon alias and map it to encodeEdgeIcons.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/196"
     }
-  ]
+  ],
+  "baselines": {
+    "5.1.9": {
+      "entries": [
+        {
+          "id": "api.updateSetting.5",
+          "reason": "#197: retain the misspelled neighborhoodHighlight alias and warn while resolving the corrected model path.",
+          "issue": "https://github.com/graphistry/graphistry-js/issues/197"
+        },
+        {
+          "id": "api.updateSetting.6",
+          "reason": "#197: retain the misspelled neighborhoodHighlightHops alias and warn while resolving the corrected model path.",
+          "issue": "https://github.com/graphistry/graphistry-js/issues/197"
+        },
+        {
+          "id": "react.binding-inventory",
+          "reason": "#196/#197: add singular icon aliases and corrected neighborhood setting props to the React binding inventory.",
+          "issue": "https://github.com/graphistry/graphistry-js/issues/196"
+        },
+        {
+          "id": "react.binding.encodePointIcon",
+          "reason": "#196: accept the singular encodePointIcon alias and map it to encodePointIcons.",
+          "issue": "https://github.com/graphistry/graphistry-js/issues/196"
+        },
+        {
+          "id": "react.binding.encodeEdgeIcon",
+          "reason": "#196: accept the singular encodeEdgeIcon alias and map it to encodeEdgeIcons.",
+          "issue": "https://github.com/graphistry/graphistry-js/issues/196"
+        }
+      ],
+      "hubErrorSignatures": [
+        {
+          "signature": "error|https://hub.graphistry.com/graph/static/viz/index-<bundle>.js|Unavailable subscription path requested { data: { type: 'graphistry-subscribe', agent: 'graphistryjs', path: '.selection.labels', options: { pageSize: 1000, withColumns: false } }, allowedPaths: '.labels', flag_unsafe_jsapi_export_row: false } @LocalDataSink {filename: undefined, type: console.error, origin: https://hub.graphistry.com, userAgent: <browser>, params: Object}",
+          "reason": "server flag flag_unsafe_jsapi_export_row off on public hub; selection API gated since 2023-03; same request in baseline"
+        }
+      ]
+    }
+  }
 }

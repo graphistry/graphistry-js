@@ -26,7 +26,7 @@ console.debug = () => {};
 console.info = () => {};
 const messageListeners = () => Array.from(listeners.values()).reduce((a, b) => a + b, 0);
 
-const { graphistryJS, labelUpdates, selectionUpdates, updateSetting } = await import('../src/index.js');
+const { graphistryJS, labelUpdates, selectionUpdates, updateSetting, encodeAxis } = await import('../src/index.js');
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -449,10 +449,8 @@ async function runCommand(g, name, ...args) {
         }
     }), 1000, `${name} callback`);
 }
-const lastSet = (frame) => {
-    const sets = frame.operations().filter(({ data }) => data.method === 'set');
-    return sets.length ? JSON.stringify(sets[sets.length - 1].data.jsonGraphEnvelope) : '';
-};
+const lastSetOperation = (frame) => frame.operations().filter(({ data }) => data.method === 'set').at(-1)?.data;
+const lastSet = (frame) => JSON.stringify(lastSetOperation(frame)?.jsonGraphEnvelope || {});
 
 test('encodeDefaultPointSize sets the default point size encoding', async () => {
     const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
@@ -477,16 +475,55 @@ test('encodeDefaultPointColor passes the variation and the mapping like encodePo
     a.sub.unsubscribe();
 });
 
-test('the neighborhoodHighlight settings are accepted, and the old misspelled names still work', async () => {
+test('correct neighborhood setting names and deprecated misspellings use identical paths', async () => {
     const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
     const a = connect(new FakeIframe(frame));
     await waitFor(() => a.states.length >= 1, 'state');
-    await runCommand(a.latest(), 'updateSetting', 'neighborhoodHighlight', 'incoming');
-    assert.ok(lastSet(frame).includes('"neighborhoodHighlight"'), lastSet(frame));
-    await runCommand(a.latest(), 'updateSetting', 'neighborhoodHighlightHops', 2);
-    assert.ok(lastSet(frame).includes('"neighborhoodHighlightHops"'), lastSet(frame));
-    await runCommand(a.latest(), 'updateSetting', 'neighbhorhoodHighlight', 'both');
-    assert.ok(lastSet(frame).includes('"neighborhoodHighlight"'), lastSet(frame));
+    const warnings = [];
+    const originalWarn = console.warn;
+    console.warn = (...args) => warnings.push(args.join(' '));
+    try {
+        await runCommand(a.latest(), 'updateSetting', 'neighborhoodHighlight', 'incoming');
+        const highlightPath = lastSetOperation(frame).jsonGraphEnvelope.paths[0];
+        await runCommand(a.latest(), 'updateSetting', 'neighbhorhoodHighlight', 'both');
+        const legacyHighlightPath = lastSetOperation(frame).jsonGraphEnvelope.paths[0];
+        assert.deepStrictEqual(legacyHighlightPath, highlightPath);
+
+        await runCommand(a.latest(), 'updateSetting', 'neighborhoodHighlightHops', 2);
+        const hopsPath = lastSetOperation(frame).jsonGraphEnvelope.paths[0];
+        await runCommand(a.latest(), 'updateSetting', 'neighbhorhoodHighlightHops', 4);
+        const legacyHopsPath = lastSetOperation(frame).jsonGraphEnvelope.paths[0];
+        assert.deepStrictEqual(legacyHopsPath, hopsPath);
+    } finally {
+        console.warn = originalWarn;
+    }
+    assert.equal(warnings.length, 2);
+    assert.match(warnings[0], /neighbhorhoodHighlight.*deprecated.*neighborhoodHighlight/);
+    assert.match(warnings[1], /neighbhorhoodHighlightHops.*deprecated.*neighborhoodHighlightHops/);
+    a.sub.unsubscribe();
+});
+
+test('encodeAxis accepts row arrays and { rows } and rejects invalid shapes', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    const rows = [{ x: 'degree', y: 'pagerank' }];
+    await runCommand(a.latest(), 'encodeAxis', rows);
+    const directEnvelope = lastSetOperation(frame).jsonGraphEnvelope;
+    const directValue = directEnvelope.paths[0].reduce((node, part) => node && node[part], directEnvelope.jsonGraph);
+    assert.deepStrictEqual(directValue.value.rows, rows);
+
+    await runCommand(a.latest(), 'encodeAxis', { rows });
+    const wrappedEnvelope = lastSetOperation(frame).jsonGraphEnvelope;
+    const wrappedValue = wrappedEnvelope.paths[0].reduce((node, part) => node && node[part], wrappedEnvelope.jsonGraph);
+    assert.deepStrictEqual(wrappedValue.value.rows, rows);
+    assert.deepStrictEqual(wrappedEnvelope.paths[0], directEnvelope.paths[0]);
+    for (const invalid of [null, false, 1, 'degree', {}, { rows: 'degree' }]) {
+        assert.throws(() => encodeAxis(invalid), {
+            name: 'TypeError',
+            message: /expects an array of axis rows, an object with a rows array/
+        });
+    }
     a.sub.unsubscribe();
 });
 
