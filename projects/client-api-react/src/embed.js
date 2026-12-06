@@ -1,6 +1,12 @@
 // Embed URL, panel toggle and ID helpers for <Graphistry>, kept free of React so they can be unit tested.
 import { v4 as uuidv4 } from 'uuid';
 
+export const URL_PARAM_NAMES = Object.freeze([
+    'play', 'info', 'menu', 'splashAfter', 'dataset', 'type', 'controls', 'session', 'workbook'
+]);
+
+const [PLAY, INFO, MENU, SPLASH_AFTER, DATASET, TYPE, CONTROLS, SESSION, WORKBOOK] = URL_PARAM_NAMES;
+
 /**
  * URL of the graph page loaded in the iframe. Every query value is URL encoded, so a value cannot
  * add or override other query parameters.
@@ -14,15 +20,15 @@ export function graphURL({
         ? play
         : Number.isFinite(playNumber) ? Math.round(playNumber * 1000) : 0;
     const params = [
-        ['play', playNormalized],
-        ['info', showInfo],
-        ['menu', showMenu],
-        ['splashAfter', showSplashScreen],
-        ['dataset', dataset],
-        ...(type ? [['type', type]] : []),
-        ...(controls ? [['controls', controls]] : []),
-        ...(session ? [['session', session]] : []),
-        ...(workbook ? [['workbook', workbook]] : []),
+        [PLAY, playNormalized],
+        [INFO, showInfo],
+        [MENU, showMenu],
+        [SPLASH_AFTER, showSplashScreen],
+        [DATASET, dataset],
+        ...(type ? [[TYPE, type]] : []),
+        ...(controls ? [[CONTROLS, controls]] : []),
+        ...(session ? [[SESSION, session]] : []),
+        ...(workbook ? [[WORKBOOK, workbook]] : []),
         ...Object.entries(queryParamExtra || {})
     ];
     const query = params.map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join('&');

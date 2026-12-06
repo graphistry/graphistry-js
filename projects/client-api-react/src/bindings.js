@@ -83,12 +83,24 @@ const bindingsTable = {
     ],
 
     encodeAxis: [
-        PropTypes.object,
+        PropTypes.oneOfType([
+            PropTypes.array,
+            PropTypes.shape({ rows: PropTypes.array.isRequired })
+        ]),
         undefined,
         undefined,
         'encodeAxis'
     ],
 
+    encodePointIcon: [
+        PropTypes.oneOfType([
+            PropTypes.string,
+            PropTypes.array
+        ]),
+        undefined,
+        undefined,
+        'encodePointIcons'
+    ],
     encodePointIcons:  [
         PropTypes.oneOfType([
             PropTypes.string,
@@ -97,6 +109,15 @@ const bindingsTable = {
         'encodeDefaultPointIcons',
         undefined,
         'encodePointIcons'
+    ],
+    encodeEdgeIcon: [
+        PropTypes.oneOfType([
+            PropTypes.string,
+            PropTypes.array
+        ]),
+        undefined,
+        undefined,
+        'encodeEdgeIcons'
     ],
     encodeEdgeIcons:  [
         PropTypes.oneOfType([
@@ -132,3 +153,15 @@ const calls = bindings.map(b => b.jsCommand).filter(Boolean).concat([
 ])
 
 export { bindings, panelNames, calls };
+
+const bindingPrecedence = Object.freeze({
+    encodePointIcons: 'encodePointIcon',
+    encodeEdgeIcons: 'encodeEdgeIcon'
+});
+
+export const REACT_SETTING_NAMES = Object.freeze(Object.keys(bindingsTable));
+
+export function isShadowedIconAlias(name, props) {
+    const preferredName = bindingPrecedence[name];
+    return preferredName !== undefined && props[preferredName] !== undefined;
+}

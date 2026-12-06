@@ -1,7 +1,8 @@
 // Unit tests for the <Graphistry> embed URL and panel toggle helpers. Run with `npm run test:unit`
 // (bundles with esbuild, then runs in plain Node with assert; no test framework).
 import assert from 'assert';
-import { graphURL, panelToggle, createGraphName, cancelReplacedClientSubscriptions } from '../src/embed.js';
+import { graphURL, panelToggle, createGraphName, cancelReplacedClientSubscriptions, URL_PARAM_NAMES } from '../src/embed.js';
+import { bindings, isShadowedIconAlias, REACT_SETTING_NAMES } from '../src/bindings.js';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -74,6 +75,33 @@ test('togglePanel opens a named panel and closes the open one when it becomes fa
         assert.strictEqual(panelToggle(undefined, 'nope', panels), null);
     } finally {
         console.warn = warn;
+    }
+});
+
+test('public React setting and URL parameter name lists are frozen and match their source tables', () => {
+    assert.ok(Object.isFrozen(REACT_SETTING_NAMES));
+    assert.ok(Object.isFrozen(URL_PARAM_NAMES));
+    for (const name of ['backgroundColor', 'encodePointIcon', 'encodePointIcons', 'encodeEdgeIcon', 'encodeEdgeIcons']) {
+        assert.ok(REACT_SETTING_NAMES.includes(name), `${name} is public`);
+    }
+    for (const internal of ['dataset', 'apiKey', 'onSelectionUpdate', 'defaultBackgroundColor', 'neighbhorhoodHighlight']) {
+        assert.ok(!REACT_SETTING_NAMES.includes(internal), `${internal} is excluded`);
+    }
+    assert.deepStrictEqual(URL_PARAM_NAMES, ['play', 'info', 'menu', 'splashAfter', 'dataset', 'type', 'controls', 'session', 'workbook']);
+});
+
+test('singular and plural icon props map to the same Graphistry operators with singular precedence', () => {
+    for (const [singular, plural, operator] of [
+        ['encodePointIcon', 'encodePointIcons', 'encodePointIcons'],
+        ['encodeEdgeIcon', 'encodeEdgeIcons', 'encodeEdgeIcons']
+    ]) {
+        for (const name of [singular, plural]) {
+            assert.equal(bindings.find((binding) => binding.name === name)?.jsCommand, operator, `${name} maps to ${operator}`);
+        }
+        assert.equal(isShadowedIconAlias(plural, { [singular]: ['kind'], [plural]: ['other'] }), true,
+            `${singular} wins when both names are supplied`);
+        assert.equal(isShadowedIconAlias(plural, { [plural]: ['kind'] }), false,
+            `${plural} remains usable on its own`);
     }
 });
 

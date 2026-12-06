@@ -25,10 +25,10 @@ const candidateVersion = process.env.CANDIDATE_VERSION || 'unknown';
 if (!baselineVersion) throw new Error('Set BASELINE_VERSION to the resolved published baseline.');
 const allowlistPath = resolve(dirname(fileURLToPath(import.meta.url)), 'intended-diffs.json');
 const allowlist = JSON.parse(readFileSync(allowlistPath, 'utf8'));
-const expectedFixes = allowlist.baseline === baselineVersion
-    ? Object.fromEntries(allowlist.entries.map(({ id, reason }) => [id, reason]))
-    : {};
-console.log(`Differential baseline=${baselineVersion} candidate=${candidateVersion} allowlist=${allowlist.baseline === baselineVersion ? 'matched' : 'empty (baseline changed)'}`);
+const baselineAllowlist = allowlist.baselines?.[baselineVersion]
+    || (allowlist.baseline === baselineVersion ? allowlist : undefined);
+const expectedFixes = Object.fromEntries((baselineAllowlist?.entries || []).map(({ id, reason }) => [id, reason]));
+console.log(`Differential baseline=${baselineVersion} candidate=${candidateVersion} allowlist=${baselineAllowlist ? 'matched' : 'empty (baseline changed)'}`);
 
 function sorted(value) {
     if (value === undefined) return { __a5Undefined: true };
@@ -242,8 +242,8 @@ function propValue(binding) {
     if (name === 'encodeAxis') return { x: 'degree', y: 'pagerank' };
     if (name === 'encodePointSize') return ['degree', { min: 1, max: 8 }];
     if (name === 'encodePointColor' || name === 'encodeEdgeColor') return ['kind', 'categorical', ['red', 'blue']];
-    if (name === 'encodePointIcons') return ['kind', { categorical: { fixed: { a: 'circle' } } }];
-    if (name === 'encodeEdgeIcons') return ['kind', { categorical: { fixed: { a: 'arrow' } } }];
+    if (name === 'encodePointIcons' || name === 'encodePointIcon') return ['kind', { categorical: { fixed: { a: 'circle' } } }];
+    if (name === 'encodeEdgeIcons' || name === 'encodeEdgeIcon') return ['kind', { categorical: { fixed: { a: 'arrow' } } }];
     if (name === 'filters') return ['point:degree > 0'];
     if (name === 'exclusions') return ['point:degree = 0'];
     if (name === 'filter') return 'point:degree > 0';
@@ -325,7 +325,12 @@ async function main() {
 
     const signature = (react) => react.bindings.map(({ name, nameDefault, jsName, jsCommand }) => ({ name, nameDefault, jsName, jsCommand }));
     compare('react.binding-inventory', signature(legacyReact), signature(candidateReact), differences);
-    assert.deepEqual(signature(legacyReact).map((x) => x.name).sort(), signature(candidateReact).map((x) => x.name).sort(), 'Every baseline binding must still exist.');
+    assert.deepEqual(signature(legacyReact).map((x) => x.name).sort(), signature(candidateReact).map((x) => x.name).filter((name) => !['encodePointIcon', 'encodeEdgeIcon'].includes(name)).sort(), 'Every baseline binding must still exist.');
+    for (const [singular, plural] of [['encodePointIcon', 'encodePointIcons'], ['encodeEdgeIcon', 'encodeEdgeIcons']]) {
+        assert.deepEqual(runProps(candidateReact, { [singular]: ['kind'] }, {}).commandKeys, [singular], `${singular} prop maps to a command`);
+        assert.deepEqual(runProps(candidateReact, { [plural]: ['kind'] }, {}).commandKeys, [plural], `${plural} prop maps to a command`);
+        assert.deepEqual(runProps(candidateReact, { [singular]: ['canonical'], [plural]: ['alias'] }, {}).commandKeys, [singular], `${singular} takes precedence when both aliases are present`);
+    }
     for (const binding of candidateReact.bindings) {
         const value = propValue(binding);
         const first = {

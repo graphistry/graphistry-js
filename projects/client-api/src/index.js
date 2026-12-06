@@ -1367,7 +1367,7 @@ const G_API_SETTINGS = {
     'pointSize': ['view', 'scene.renderer.points.scaling'],
     'neighborhoodHighlight': ['view', 'scene.renderer.points.neighborhoodHighlight'],
     'neighborhoodHighlightHops': ['view', 'scene.renderer.points.neighborhoodHighlightHops'],
-    // misspelled names kept for existing callers
+    // Deprecated misspelled aliases kept for existing callers.
     'neighbhorhoodHighlight': ['view', 'scene.renderer.points.neighborhoodHighlight'],
     'neighbhorhoodHighlightHops': ['view', 'scene.renderer.points.neighborhoodHighlightHops'],
 
@@ -1450,6 +1450,10 @@ const G_API_SETTINGS = {
  */
 export function updateSetting(name, val) {
     console.debug('updating setting called', { G_API_SETTINGS, name, val });
+    if (name === 'neighbhorhoodHighlight' || name === 'neighbhorhoodHighlightHops') {
+        const replacement = name.replace('neighbhorhood', 'neighborhood');
+        console.warn(`Setting "${name}" is deprecated; use "${replacement}" instead.`);
+    }
     if (G_API_SETTINGS[name] === undefined) {
         throw new Error(`Property "${name}" is not a valid setting, available are: ${Object.keys(G_API_SETTINGS).join(', ')}`);
     }
