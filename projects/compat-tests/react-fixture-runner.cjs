@@ -40,6 +40,7 @@ const patchedFrames = new WeakSet();
 let duplicateInitialModelGet = process.env.REACT_FIXTURE?.startsWith('react19');
 let duplicateModelGetPending = false;
 let delayInitialSetReply = false;
+let delayNextFilterCallReply = false;
 
 function cache(viewName) {
   const workbook = 'w';
@@ -107,7 +108,23 @@ Object.defineProperty(window.HTMLIFrameElement.prototype, 'contentWindow', {
         } else if (data.type === 'falcor-operation') {
           pending.add(data.id);
           const envelope = data.jsonGraphEnvelope || {};
-          const response = () => { reply('N', { jsonGraph: envelope.jsonGraph || {}, paths: envelope.paths || [] }); reply('C'); };
+          const response = () => {
+            let value;
+            if (data.method === 'call') {
+              const jsonGraph = {};
+              let node = jsonGraph;
+              data.callPath.forEach((part, index) => {
+                if (index === data.callPath.length - 1) node[part] = { $type: 'atom', value: true };
+                else node = node[part] = node[part] || {};
+              });
+              value = { jsonGraph, paths: [data.callPath] };
+            } else {
+              value = { jsonGraph: envelope.jsonGraph || {}, paths: envelope.paths || [] };
+            }
+            reply('N', value);
+            reply('C');
+          };
+          const isFilterAdd = data.method === 'call' && JSON.stringify(data.callPath).includes('"filters","add"');
           if (delayInitialSetReply) setTimeout(async () => {
             await act(async () => {
               delayInitialSetReply = false;
@@ -115,7 +132,15 @@ Object.defineProperty(window.HTMLIFrameElement.prototype, 'contentWindow', {
               await new Promise((resolve) => setTimeout(resolve, 0));
             });
           }, 100);
-          else setTimeout(response, 0);
+          else if (delayNextFilterCallReply && isFilterAdd) {
+            delayNextFilterCallReply = false;
+            setTimeout(async () => {
+              await act(async () => {
+                response();
+                await new Promise((resolve) => setTimeout(resolve, 0));
+              });
+            }, 250);
+          } else setTimeout(response, 0);
         }
       } });
     }
@@ -129,10 +154,11 @@ const fixtureVersion = Number.parseInt(React.version, 10);
 const checksLegacyRef = fixtureVersion < 18;
 const apiRef = checksLegacyRef ? React.createRef() : null;
 let onConnected = (g) => connected.push(['old', g]);
-function element(session, backgroundColor, callback = onConnected, dataset = 'dataset-1') {
+function element(session, backgroundColor, callback = onConnected, dataset = 'dataset-1', filters) {
   return React.createElement(Graphistry, {
     ...(apiRef ? { ref: apiRef } : {}),
     graphistryHost: vizOrigin, dataset: dataset === null ? undefined : dataset, session, backgroundColor,
+    ...(filters === undefined ? {} : { filters }),
     showLoadingIndicator: false, onClientAPIConnected: callback,
     onUpdateObservableG: (error, value) => updateObservable.push([error, value])
   });
@@ -170,7 +196,9 @@ async function waitForIdle() {
   const oldCount = connected.filter(([label]) => label === 'old').length;
 
   const currentCallback = (g) => connected.push(['current', g]);
-  render(isStrict ? React.createElement(React.StrictMode, null, element('s2', 'blue', currentCallback)) : element('s2', 'blue', currentCallback));
+  const sharedFilter = 'point:degree > 0';
+  const nextFilters = [sharedFilter, 'point:degree > 1'];
+  render(isStrict ? React.createElement(React.StrictMode, null, element('s2', 'blue', currentCallback, 'dataset-1', [sharedFilter])) : element('s2', 'blue', currentCallback, 'dataset-1', [sharedFilter]));
   await settle();
   await waitForIdle();
   assert.ok(connected.filter(([label]) => label === 'current').length > 0,
@@ -182,12 +210,23 @@ async function waitForIdle() {
 
   const beforePageReload = connected.at(-1)[1];
   const sameIframe = document.querySelector('iframe');
+  const callsBeforeReload = calls.length;
+  delayNextFilterCallReply = true;
   act(() => emit(sameIframe.contentWindow, {
     type: 'init', agent: 'graphistryjs', cache: cache('view-lifecycle-reload'), subscriptionAPIVersion: 1
   }));
-  await settle();
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+  assert.equal(delayNextFilterCallReply, false, 'replacement Model started its initial filter command');
+  render(isStrict ? React.createElement(React.StrictMode, null, element('s2', 'blue', currentCallback, 'dataset-1', nextFilters)) : element('s2', 'blue', currentCallback, 'dataset-1', nextFilters));
   await waitForIdle();
   const afterPageReload = connected.at(-1)[1];
+  const reloadFilterCalls = calls.slice(callsBeforeReload).filter((message) =>
+    message.type === 'falcor-operation' && message.method === 'call' &&
+    JSON.stringify(message.callPath).includes('"filters","add"'));
+  assert.equal(reloadFilterCalls.filter((message) => JSON.stringify(message).includes(sharedFilter)).length, 1,
+    'reload initialization and a concurrent prop change submit a shared filter only once');
+  assert.equal(reloadFilterCalls.filter((message) => JSON.stringify(message).includes('point:degree > 1')).length, 1,
+    'the prop added during reload initialization is applied once after the initial pass');
   assert.notStrictEqual(afterPageReload.models.model, beforePageReload.models.model,
     'a legitimate same-iframe page reload installs a fresh Model');
   const replacementViewPath = afterPageReload.models.view.getPath();
@@ -195,7 +234,7 @@ async function waitForIdle() {
     'the replacement Model exposes its reloaded view path');
   const replacementViewId = replacementViewPath.at(-1);
   const beforeReplacementPropSets = calls.length;
-  render(isStrict ? React.createElement(React.StrictMode, null, element('s2', 'green', currentCallback)) : element('s2', 'green', currentCallback));
+  render(isStrict ? React.createElement(React.StrictMode, null, element('s2', 'green', currentCallback, 'dataset-1', nextFilters)) : element('s2', 'green', currentCallback, 'dataset-1', nextFilters));
   await settle();
   await waitForIdle();
   const afterReloadSets = calls.slice(beforeReplacementPropSets)
