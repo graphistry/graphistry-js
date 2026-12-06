@@ -1,47 +1,158 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Heuristic review prompts for changed JS/TS files; every hit requires human triage.
+# Signal catalog: heuristic prompts, not findings.
+# AP001 broad catch or swallowed failure in JS/TS
+# AP002 JSON.parse at a boundary; check runtime schema validation
+# AP003 unchecked `any` type surface
+# AP004 timer setup; check cancellation, cleanup, and deterministic tests
+# AP005 event listener registration; check matching cleanup
+# AP006 postMessage; check target origin and received source/origin/schema
+# AP007 environment fallback; check safe default and override semantics
+# AP008 network call; check timeout, error classification, and payload validation
+# AP009 credential-shaped value in an added line
+# AP010 unsafe dynamic evaluation or HTML injection sink
+# AP011 focused/skipped test or debugger/console output left in a test
+# AP012 wildcard postMessage target origin
+# AP013 private host reference or committed local plan path
+# AP014 unsafe workflow or shell download/evaluation pattern
+#
+# Usage: anti_pattern_scan.sh [RANGE] [SUPPRESSIONS_FILE]
+# Suppressions TSV: CODE<TAB>path_regex<TAB>owner<TAB>expiry_yyyy-mm-dd<TAB>note
+
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
   cat <<'HELP'
 Usage: anti_pattern_scan.sh [RANGE] [SUPPRESSIONS_FILE]
-Default range: 904f68a696189bdbc2735b5ae61cf2f027ad7f1e...HEAD
-Signals are prompts for manual review, not proof of defects or correctness.
-Suppression TSV: CODE<TAB>path_regex<TAB>owner<TAB>expiry_yyyy-mm-dd<TAB>note
+Default range: origin/master...HEAD
+Signals prompt manual review; they do not prove a defect or its absence.
+Set ADDED_ONLY=1 to scan only added lines (the default also checks file paths).
+Suppressions TSV: CODE<TAB>path_regex<TAB>owner<TAB>expiry_yyyy-mm-dd<TAB>note
 HELP
   exit 0
 fi
-RANGE="${1:-904f68a696189bdbc2735b5ae61cf2f027ad7f1e...HEAD}"
+
+RANGE="${1:-origin/master...HEAD}"
 SUPPRESSIONS_FILE="${2:-.agents/skills/review/anti-pattern-suppressions.tsv}"
-git rev-parse --is-inside-work-tree >/dev/null
-FILES=()
-while IFS= read -r path; do FILES+=("$path"); done < <(git diff --name-only --diff-filter=ACMR "$RANGE" | rg '\.(c|m)?(j|t)sx?$' || true)
-if [ "${#FILES[@]}" -eq 0 ]; then echo "[clean] no changed JS/TS files for $RANGE"; exit 0; fi
+
+git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "[error] must run inside a git repo" >&2; exit 1; }
+
+CHANGED="$(git diff --name-only --diff-filter=ACMR "$RANGE")"
+if [ -z "$CHANGED" ]; then
+  echo "[clean] no changed files for range: $RANGE"
+  exit 0
+fi
+
+signals=0
+suppressed=0
+
+is_suppressed() {
+  local code="$1" file="$2" sc path_regex owner expiry note
+  [ -f "$SUPPRESSIONS_FILE" ] || return 1
+  while IFS=$'\t' read -r sc path_regex owner expiry note || [ -n "${sc:-}" ]; do
+    [ -z "${sc:-}" ] && continue
+    [[ "$sc" =~ ^# ]] && continue
+    if { [ "$sc" = "$code" ] || [ "$sc" = "*" ]; } && [[ "$file" =~ ${path_regex:-a^} ]]; then
+      printf '%s/%s: %s' "${owner:-unknown}" "${expiry:-unknown}" "${note:-no reason}"
+      return 0
+    fi
+  done < "$SUPPRESSIONS_FILE"
+  return 1
+}
 
 emit() {
-  local code="$1" file="$2" line="$3" message="$4" owner=""
-  if [ -f "$SUPPRESSIONS_FILE" ]; then
-    while IFS=$'\t' read -r sc path_regex who expiry note; do
-      [ -z "${sc:-}" ] && continue
-      [[ "$sc" =~ ^# ]] && continue
-      if { [ "$sc" = "$code" ] || [ "$sc" = "*" ]; } && [[ "$file" =~ ${path_regex:-a^} ]]; then owner="$who/$expiry: $note"; break; fi
-    done < "$SUPPRESSIONS_FILE"
+  local code="$1" file="$2" line="$3" message="$4" suppression
+  if suppression="$(is_suppressed "$code" "$file")"; then
+    suppressed=$((suppressed + 1))
+    printf '[suppressed %s] %s:%s %s (%s)\n' "$code" "$file" "$line" "$message" "$suppression"
+  else
+    printf '[review %s] %s:%s %s\n' "$code" "$file" "$line" "$message"
+    signals=$((signals + 1))
   fi
-  if [ -n "$owner" ]; then printf '[suppressed %s] %s:%s %s (%s)\n' "$code" "$file" "$line" "$message" "$owner";
-  else printf '[review %s] %s:%s %s\n' "$code" "$file" "$line" "$message"; fi
 }
-scan() {
-  local code="$1" pattern="$2" message="$3" file
-  for file in "${FILES[@]}"; do
-    [ -f "$file" ] || continue
-    while IFS=: read -r line _; do emit "$code" "$file" "$line" "$message"; done < <(rg -n "$pattern" "$file" || true)
-  done
+
+# Emit added source lines as `new-line<TAB>text`. Unified zero-context diffs avoid
+# attributing pre-existing lines to this change and work with filenames containing spaces.
+added_lines() {
+  git diff --unified=0 "$RANGE" -- "$1" | awk '
+    /^\+\+\+ / { next }
+    /^@@ / {
+      start=$3
+      sub(/^\+/, "", start)
+      sub(/,.*/, "", start)
+      line=start
+      next
+    }
+    /^\+/ { print line "\t" substr($0, 2); line++; next }
+    /^ / { line++ }
+  '
 }
-scan AP001 'catch[[:space:]]*\([^)]*:[[:space:]]*any|catch[[:space:]]*\([^)]*\)[[:space:]]*\{[[:space:]]*return[[:space:]]*null' 'broad catch or swallowed failure'
-scan AP002 'JSON\.parse\(' 'JSON parsing: verify runtime schema validation at boundary'
-scan AP003 'as[[:space:]]+any|:[[:space:]]*any([;,)=]|$)' 'unchecked any type surface'
-scan AP004 'setTimeout\(' 'timer: check cancellation/cleanup and test determinism'
-scan AP005 'addEventListener\(' 'listener registration: check matching cleanup'
-scan AP006 'postMessage\(' 'cross-window message: validate target origin and received source/origin/schema'
-scan AP007 'process\.env\.[A-Z0-9_]+[[:space:]]*\|\|' 'environment fallback: verify safe default and override semantics'
-scan AP008 'axios\.(get|post|put|delete)|fetch\(' 'network boundary: check timeout, error classification, and payload validation'
+
+has() {
+  local pattern="$1" text="$2"
+  printf '%s\n' "$text" | grep -Eiq -- "$pattern"
+}
+
+is_js_ts() { [[ "$1" =~ \.(c|m)?(j|t)sx?$ ]]; }
+is_test_path() { [[ "$1" =~ (^|/)(__tests__|tests?)(/|$)|(^|/)[^/]*(\.test|\.spec)\.(c|m)?(j|t)sx?$ ]]; }
+is_workflow_or_shell() { [[ "$1" =~ ^\.github/workflows/.*\.ya?ml$|\.sh$ ]]; }
+
+# File-path gate catches local planning artifacts before reading their contents.
+while IFS= read -r path; do
+  if [[ "$path" == plans/* ]]; then emit AP013 "$path" 1 "local planning artifacts must not be committed"; fi
+done <<< "$CHANGED"
+
+while IFS= read -r file; do
+  [ -f "$file" ] || continue
+  while IFS=$'\t' read -r line text; do
+    [ -n "${line:-}" ] || continue
+    if has 'gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|Bearer[[:space:]]+[A-Za-z0-9._~+/-]{20,}' "$text"; then
+      emit AP009 "$file" "$line" "credential-shaped value in added content"
+    fi
+    if has '[.]internal([:/]|$)|[.]ts[.]net([:/]|$)' "$text"; then
+      emit AP013 "$file" "$line" "private host reference in added content"
+    fi
+
+    if is_js_ts "$file"; then
+      if has 'catch[[:space:]]*\([^)]*:[[:space:]]*any|catch[[:space:]]*\([^)]*\)[[:space:]]*\{[[:space:]]*return[[:space:]]*null' "$text"; then
+        emit AP001 "$file" "$line" "broad catch or swallowed failure"
+      fi
+      if has 'JSON[.]parse[[:space:]]*\(' "$text"; then
+        emit AP002 "$file" "$line" "JSON parsing: verify runtime schema validation at boundary"
+      fi
+      if has 'as[[:space:]]+any|:[[:space:]]*any([;,)=]|$)' "$text"; then
+        emit AP003 "$file" "$line" "unchecked any type surface"
+      fi
+      if has 'setTimeout[[:space:]]*\(' "$text"; then
+        emit AP004 "$file" "$line" "timer setup: check cancellation, cleanup, and deterministic tests"
+      fi
+      if has 'addEventListener[[:space:]]*\(' "$text"; then
+        emit AP005 "$file" "$line" "listener registration: check matching cleanup"
+      fi
+      if has 'postMessage[[:space:]]*\(' "$text"; then
+        emit AP006 "$file" "$line" "cross-window message: verify target origin and received source/origin/schema"
+      fi
+      if has 'process[.]env[.][A-Z0-9_]+[[:space:]]*\|\|' "$text"; then
+        emit AP007 "$file" "$line" "environment fallback: verify safe default and override semantics"
+      fi
+      if has 'axios[.](get|post|put|delete)|fetch[[:space:]]*\(' "$text"; then
+        emit AP008 "$file" "$line" "network boundary: check timeout, error classification, and payload validation"
+      fi
+      if has '(^|[^[:alnum:]_])(eval|new[[:space:]]+Function)[[:space:]]*\(|dangerouslySetInnerHTML|innerHTML[[:space:]]*=|insertAdjacentHTML[[:space:]]*\(' "$text"; then
+        emit AP010 "$file" "$line" "dynamic evaluation or HTML sink: verify trusted, escaped input"
+      fi
+      if is_test_path "$file" && has '([.](only|skip)[[:space:]]*\(|debugger[;[:space:]]|console[.](log|debug)[[:space:]]*\()' "$text"; then
+        emit AP011 "$file" "$line" "test focus, skip, debugger, or console output needs review"
+      fi
+      if has "postMessage[[:space:]]*\\([^)]*,[[:space:]]*[\"']\\*[\"']" "$text"; then
+        emit AP012 "$file" "$line" "wildcard target origin exposes a cross-window message"
+      fi
+    fi
+
+    if is_workflow_or_shell "$file" && has '(curl|wget)[^|]*[|][[:space:]]*(sh|bash)|eval[[:space:]]+.*[$][(]' "$text"; then
+      emit AP014 "$file" "$line" "workflow/shell downloads or evaluates remote content"
+    fi
+  done < <(added_lines "$file")
+done <<< "$CHANGED"
+
+echo "[summary] signals=$signals suppressed=$suppressed range=$RANGE"
+echo "[note] signals are heuristics; inspect each hit and record its disposition"
