@@ -37,6 +37,9 @@ console.error = (...args) => errors.push(args.map((value) => {
 const vizOrigin = 'https://hub.graphistry.com';
 const contentWindowDescriptor = Object.getOwnPropertyDescriptor(window.HTMLIFrameElement.prototype, 'contentWindow');
 const patchedFrames = new WeakSet();
+let duplicateInitialModelGet = process.env.REACT_FIXTURE?.startsWith('react19');
+let duplicateModelGetPending = false;
+let delayInitialSetReply = false;
 
 function cache(viewName) {
   const workbook = 'w';
@@ -65,14 +68,54 @@ Object.defineProperty(window.HTMLIFrameElement.prototype, 'contentWindow', {
           if (kind === 'C') pending.delete(data.id);
         };
         if (data.type === 'ready') {
-          setTimeout(() => emit(child, { type: 'init', agent: 'graphistryjs', cache: currentCache, subscriptionAPIVersion: 1 }), 0);
+          let initialCache = currentCache;
+          if (duplicateInitialModelGet) {
+            duplicateInitialModelGet = false;
+            duplicateModelGetPending = true;
+            initialCache = cache();
+            const currentView = initialCache.workbooksById.w.views.current.value.at(-1);
+            delete initialCache.workbooksById.w.viewsById[currentView].id;
+          }
+          setTimeout(() => emit(child, { type: 'init', agent: 'graphistryjs', cache: initialCache, subscriptionAPIVersion: 1 }), 0);
         } else if (data.type === 'falcor-operation' && data.method === 'get') {
           pending.add(data.id);
-          setTimeout(() => { reply('N', { jsonGraph: currentCache, paths: data.pathSets || [] }); reply('C'); }, 0);
+          const repeatForSameModel = duplicateModelGetPending;
+          if (repeatForSameModel) {
+            duplicateModelGetPending = false;
+            delayInitialSetReply = true;
+          }
+          setTimeout(async () => {
+            const sendFirstResponse = () => reply('N', { jsonGraph: currentCache, paths: data.pathSets || [] });
+            if (repeatForSameModel) await act(async () => {
+              sendFirstResponse();
+              await new Promise((resolve) => setTimeout(resolve, 0));
+            });
+            else sendFirstResponse();
+            if (repeatForSameModel) {
+              setTimeout(async () => {
+                await act(async () => {
+                  calls.push({ type: 'test-same-model-get-response', id: data.id });
+                  reply('N', { jsonGraph: currentCache, paths: data.pathSets || [] });
+                  reply('C');
+                  await new Promise((resolve) => setTimeout(resolve, 0));
+                });
+              }, 0);
+            } else {
+              reply('C');
+            }
+          }, 0);
         } else if (data.type === 'falcor-operation') {
           pending.add(data.id);
           const envelope = data.jsonGraphEnvelope || {};
-          setTimeout(() => { reply('N', { jsonGraph: envelope.jsonGraph || {}, paths: envelope.paths || [] }); reply('C'); }, 0);
+          const response = () => { reply('N', { jsonGraph: envelope.jsonGraph || {}, paths: envelope.paths || [] }); reply('C'); };
+          if (delayInitialSetReply) setTimeout(async () => {
+            await act(async () => {
+              delayInitialSetReply = false;
+              response();
+              await new Promise((resolve) => setTimeout(resolve, 0));
+            });
+          }, 100);
+          else setTimeout(response, 0);
         }
       } });
     }

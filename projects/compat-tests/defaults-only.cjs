@@ -82,7 +82,11 @@ async function assertDefaultsOnly({ React, jsx, Graphistry, render, strict, sett
   }).sort((a, b) => a.path.localeCompare(b.path));
   assert.deepEqual(commandSnapshot, [
     { path: 'toolbar.visible', value: true }
-  ], 'omitting backgroundColor sends no default-only SET on any React version');
+  ], 'omitting backgroundColor sends no default-only SET and repeated same-Model results do not duplicate initial settings');
+  if (React.version === '19.0.0' || React.version.startsWith('19.')) {
+    assert.equal(calls.filter((message) => message.type === 'test-same-model-get-response').length, 1,
+      'the fixture delivered a second GET result for the same Model while its initial SET was pending');
+  }
 
   const initialSnapshot = {
     src: url.origin + url.pathname + '?' + [...url.searchParams].filter(([key]) => key !== 'session')
