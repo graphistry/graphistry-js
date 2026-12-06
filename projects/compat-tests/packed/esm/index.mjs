@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { encodeAxis, graphistryJS } from '@graphistry/client-api/dist/index.full.esm.min.js';
+import { graphistryJS } from '@graphistry/client-api/dist/index.full.esm.min.js';
 import { Graphistry } from '@graphistry/client-api-react/dist/index.esm.js';
 import { Client } from '@graphistry/js-upload-api';
 import { Client as NodeClient } from '@graphistry/node-api';
 const require = createRequire(import.meta.url);
 assert.equal(typeof graphistryJS, 'function');
-assert.equal(typeof encodeAxis, 'function');
 assert.equal(typeof Graphistry, 'object');
 assert.equal(typeof Client, 'function');
 assert.equal(typeof NodeClient, 'function');
 assert.equal(new NodeClient('user', 'password').version, require('@graphistry/node-api/package.json').version);
 console.log('packed ESM imports PASS');
+const client = await import('@graphistry/client-api/dist/index.full.esm.min.js');
+assert.equal(typeof client.encodeAxis, 'function');

@@ -475,35 +475,6 @@ test('encodeDefaultPointColor passes the variation and the mapping like encodePo
     a.sub.unsubscribe();
 });
 
-test('encodeAxis accepts row arrays and { rows } and rejects invalid shapes', async () => {
-    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
-    const a = connect(new FakeIframe(frame));
-    await waitFor(() => a.states.length >= 1, 'state');
-    const legacyRows = { x: 'degree', y: 'pagerank', z: 'betweenness' };
-    await runCommand(a.latest(), 'encodeAxis', legacyRows);
-    const legacyEnvelope = lastSetOperation(frame).jsonGraphEnvelope;
-    const legacyValue = legacyEnvelope.paths[0].reduce((node, part) => node && node[part], legacyEnvelope.jsonGraph);
-    assert.deepStrictEqual(legacyValue.value.rows, legacyRows);
-
-    const rows = [{ x: 'degree', y: 'pagerank' }];
-    await runCommand(a.latest(), 'encodeAxis', rows);
-    const directEnvelope = lastSetOperation(frame).jsonGraphEnvelope;
-    const directValue = directEnvelope.paths[0].reduce((node, part) => node && node[part], directEnvelope.jsonGraph);
-    assert.deepStrictEqual(directValue.value.rows, rows);
-
-    await runCommand(a.latest(), 'encodeAxis', { rows });
-    const wrappedEnvelope = lastSetOperation(frame).jsonGraphEnvelope;
-    const wrappedValue = wrappedEnvelope.paths[0].reduce((node, part) => node && node[part], wrappedEnvelope.jsonGraph);
-    assert.deepStrictEqual(wrappedValue.value.rows, rows);
-    assert.deepStrictEqual(wrappedEnvelope.paths[0], directEnvelope.paths[0]);
-    for (const invalid of [null, false, 1, 'degree', {}, { rows: 'degree' }, { axis: 'degree' }]) {
-        assert.throws(() => encodeAxis(invalid), {
-            name: 'TypeError',
-            message: /expects an array of axis rows, an object with a rows array/
-        });
-    }
-    a.sub.unsubscribe();
-});
 
 test('the neighborhoodHighlight settings are accepted, and the old misspelled names still work', async () => {
     const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
@@ -627,6 +598,37 @@ test('resetIcons and resetColor without a graph type reset points and edges; res
     assert.deepStrictEqual(resets(), ['edge.icon:true']);
     a.sub.unsubscribe();
 });
+
+test('encodeAxis accepts row arrays and { rows } and rejects invalid shapes', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    const legacyRows = { x: 'degree', y: 'pagerank', z: 'betweenness' };
+    await runCommand(a.latest(), 'encodeAxis', legacyRows);
+    const legacyEnvelope = lastSetOperation(frame).jsonGraphEnvelope;
+    const legacyValue = legacyEnvelope.paths[0].reduce((node, part) => node && node[part], legacyEnvelope.jsonGraph);
+    assert.deepStrictEqual(legacyValue.value.rows, legacyRows);
+
+    const rows = [{ x: 'degree', y: 'pagerank' }];
+    await runCommand(a.latest(), 'encodeAxis', rows);
+    const directEnvelope = lastSetOperation(frame).jsonGraphEnvelope;
+    const directValue = directEnvelope.paths[0].reduce((node, part) => node && node[part], directEnvelope.jsonGraph);
+    assert.deepStrictEqual(directValue.value.rows, rows);
+
+    await runCommand(a.latest(), 'encodeAxis', { rows });
+    const wrappedEnvelope = lastSetOperation(frame).jsonGraphEnvelope;
+    const wrappedValue = wrappedEnvelope.paths[0].reduce((node, part) => node && node[part], wrappedEnvelope.jsonGraph);
+    assert.deepStrictEqual(wrappedValue.value.rows, rows);
+    assert.deepStrictEqual(wrappedEnvelope.paths[0], directEnvelope.paths[0]);
+    for (const invalid of [null, false, 1, 'degree', {}, { rows: 'degree' }, { axis: 'degree' }]) {
+        assert.throws(() => encodeAxis(invalid), {
+            name: 'TypeError',
+            message: /expects an array of axis rows, an object with a rows array/
+        });
+    }
+    a.sub.unsubscribe();
+});
+
 
 let failed = 0;
 for (const { name, fn } of tests) {
