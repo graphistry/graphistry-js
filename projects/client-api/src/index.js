@@ -564,7 +564,7 @@ export function encodeAxis(axis) {
                 throw new TypeError('encodeAxis(axis) expects an array of axis rows, an object with a rows array, a legacy { x, y, z } object, or undefined to reset');
             }
             console.warn('encodeAxis({ x, y, z }) is deprecated; use an array of axis rows or { rows: [...] } instead.');
-            rows = axis;
+            rows = [axis];
         }
     } else {
         throw new TypeError('encodeAxis(axis) expects an array of axis rows, an object with a rows array, a legacy { x, y, z } object, or undefined to reset');

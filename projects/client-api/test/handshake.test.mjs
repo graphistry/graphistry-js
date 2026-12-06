@@ -616,7 +616,7 @@ test('encodeAxis accepts row arrays and { rows } and rejects invalid shapes', as
     assert.match(warnings[0], /array of axis rows or \{ rows: \[\.\.\.\] \}/);
     const legacyEnvelope = lastSetOperation(frame).jsonGraphEnvelope;
     const legacyValue = legacyEnvelope.paths[0].reduce((node, part) => node && node[part], legacyEnvelope.jsonGraph);
-    assert.deepStrictEqual(legacyValue.value.rows, legacyRows);
+    assert.deepStrictEqual(legacyValue.value.rows, [legacyRows]);
 
     const rows = [{ x: 'degree', y: 'pagerank' }];
     await runCommand(a.latest(), 'encodeAxis', rows);
