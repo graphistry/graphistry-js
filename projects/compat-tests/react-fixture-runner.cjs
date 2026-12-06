@@ -158,7 +158,8 @@ async function waitForIdle() {
 
 (async () => {
   const isStrict = process.env.REACT_FIXTURE.endsWith('-strict');
-  await assertDefaultsOnly({ React, jsx, Graphistry, render, strict: isStrict, settle, waitForIdle, rootNode, calls });
+  await assertDefaultsOnly({ React, jsx, Graphistry, render, strict: isStrict, settle, waitForIdle, rootNode, calls,
+    isInitialSetPending: () => delayInitialSetReply });
   render(isStrict ? React.createElement(React.StrictMode, null, element('s1', 'red')) : element('s1', 'red'));
   await settle();
   assert.ok(document.querySelector('iframe'), 'Graphistry mounted an iframe');

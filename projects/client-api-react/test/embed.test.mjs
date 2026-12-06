@@ -1,7 +1,7 @@
 // Unit tests for the <Graphistry> embed URL and panel toggle helpers. Run with `npm run test:unit`
 // (bundles with esbuild, then runs in plain Node with assert; no test framework).
 import assert from 'assert';
-import { graphURL, panelToggle, createGraphName, cancelReplacedClientSubscriptions, claimModelInitialization, URL_PARAM_NAMES } from '../src/embed.js';
+import { graphURL, panelToggle, createGraphName, cancelReplacedClientSubscriptions, URL_PARAM_NAMES } from '../src/embed.js';
 import { bindings, isShadowedIconAlias, REACT_SETTING_NAMES } from '../src/bindings.js';
 
 const tests = [];
@@ -106,14 +106,6 @@ test('singular and plural icon props map to the same Graphistry operators with s
     }
 });
 
-test('initial settings are claimed once per Model, while a reloaded Model can initialize', () => {
-    const initializedModels = new WeakSet();
-    const firstModel = {};
-    const reloadedModel = {};
-    assert.equal(claimModelInitialization(initializedModels, firstModel), true);
-    assert.equal(claimModelInitialization(initializedModels, firstModel), false);
-    assert.equal(claimModelInitialization(initializedModels, reloadedModel), true);
-});
 
 let failed = 0;
 for (const { name, fn } of tests) {

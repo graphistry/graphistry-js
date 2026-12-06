@@ -19,9 +19,14 @@ const expectedDefaults = {
   tolerateLoadErrors: true
 };
 
-async function assertDefaultsOnly({ React, jsx, Graphistry, render, strict, settle, waitForIdle, rootNode, calls }) {
+async function assertDefaultsOnly({ React, jsx, Graphistry, render, strict, settle, waitForIdle, rootNode, calls, isInitialSetPending }) {
   const renderMaybeStrict = (value) => render(strict ? React.createElement(React.StrictMode, null, value) : value);
-  renderMaybeStrict(jsx(Graphistry, { dataset: 'Miserables' }));
+  renderMaybeStrict(jsx(Graphistry, {
+    dataset: 'Miserables',
+    onClientAPIConnected: () => {
+      if (isInitialSetPending()) calls.push({ type: 'test-ready-before-initial-set-complete' });
+    }
+  }));
   const root = rootNode.firstElementChild;
   const iframe = rootNode.querySelector('iframe');
   assert.ok(iframe, 'defaults-only mount renders an iframe');
@@ -60,6 +65,12 @@ async function assertDefaultsOnly({ React, jsx, Graphistry, render, strict, sett
   assert.deepEqual(Graphistry.defaultProps, expectedDefaults, 'the framework-level defaults remain defined');
   await settle();
   await waitForIdle();
+  if (React.version.startsWith('19.')) {
+    assert.equal(calls.filter((message) => message.type === 'test-same-model-get-response').length, 1,
+      'the fixture delivered a second GET result for the same Model while its initial SET was pending');
+    assert.equal(calls.filter((message) => message.type === 'test-ready-before-initial-set-complete').length, 0,
+      'client-ready waits until the shared initial settings pass completes');
+  }
 
   const initialIframe = iframe;
   const readyBeforeInlineProps = calls.filter((message) => message.type === 'ready').length;
@@ -83,11 +94,6 @@ async function assertDefaultsOnly({ React, jsx, Graphistry, render, strict, sett
   assert.deepEqual(commandSnapshot, [
     { path: 'toolbar.visible', value: true }
   ], 'omitting backgroundColor sends no default-only SET and repeated same-Model results do not duplicate initial settings');
-  if (React.version === '19.0.0' || React.version.startsWith('19.')) {
-    assert.equal(calls.filter((message) => message.type === 'test-same-model-get-response').length, 1,
-      'the fixture delivered a second GET result for the same Model while its initial SET was pending');
-  }
-
   const initialSnapshot = {
     src: url.origin + url.pathname + '?' + [...url.searchParams].filter(([key]) => key !== 'session')
       .map(([key, value]) => key + '=' + value).join('&'),

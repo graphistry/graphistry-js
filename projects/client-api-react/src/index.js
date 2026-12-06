@@ -5,10 +5,10 @@ import shallowEqual from 'shallowequal';
 
 import { graphistryJS, updateSetting, encodeAxis } from '@graphistry/client-api';
 import * as gAPI from '@graphistry/client-api';
-import { ajax, catchError, first, forkJoin, map, of, switchMap, tap } from '@graphistry/client-api';  // avoid explicit rxjs dep
+import { ajax, catchError, first, forkJoin, map, of, shareReplay, switchMap, tap } from '@graphistry/client-api';  // avoid explicit rxjs dep
 import { bg } from './bg';
 import { bindings, panelNames, calls, isShadowedIconAlias, REACT_SETTING_NAMES } from './bindings.js';
-import { graphURL, panelToggle, createGraphName, cancelReplacedClientSubscriptions, claimModelInitialization, URL_PARAM_NAMES } from './embed.js';
+import { graphURL, panelToggle, createGraphName, cancelReplacedClientSubscriptions, URL_PARAM_NAMES } from './embed.js';
 import { Client as ClientBase, ClientPKey as ClientPKeyBase, selectionUpdates, subscribeLabels, playUpdates } from '@graphistry/client-api';
 
 export const Client = ClientBase;
@@ -375,7 +375,7 @@ function generateIframeRef({
     const subRef = useRef(null);
     const propsRef = useRef(props);
     const explicitBackgroundColorRef = useRef(hasExplicitBackgroundColor);
-    const initializedModels = useRef(new WeakSet());
+    const initializationsByModel = useRef(new WeakMap());
     propsRef.current = props;
     explicitBackgroundColorRef.current = hasExplicitBackgroundColor;
 
@@ -409,26 +409,40 @@ function generateIframeRef({
                             switchMap((g) => {
                                 console.debug('new graphistryJS3', g);
                                 const model = g.models && g.models.model ? g.models.model : g;
-                                if (!claimModelInitialization(initializedModels.current, model)) {
-                                    console.debug('initial settings already applied to this Model', model);
-                                    return of(g.updateStateWithResult([]));
+                                const modelInitializations = initializationsByModel.current;
+                                let initialization = modelInitializations.get(model);
+                                if (!initialization) {
+                                    const currentProps = propsRef.current;
+                                    const commands = propsToCommands({
+                                        g, props: currentProps, prevState: {}, axesMap,
+                                        tolerateLoadErrors: currentProps.tolerateLoadErrors,
+                                        initial: true,
+                                        hasExplicitBackgroundColor: explicitBackgroundColorRef.current
+                                    });
+                                    if (Object.keys(commands).length) {
+                                        console.debug('created all iframe init settings commands', commands);
+                                    } else {
+                                        console.debug('new iframe with no commands');
+                                    }
+                                    initialization = {};
+                                    const commandResults = Object.keys(commands).length ? forkJoin(commands) : of([]);
+                                    initialization.results = commandResults.pipe(
+                                        tap({
+                                            error: () => {
+                                                if (modelInitializations.get(model) === initialization) {
+                                                    modelInitializations.delete(model);
+                                                }
+                                            }
+                                        }),
+                                        // Keep the one per-Model settings pass alive when an outer switchMap
+                                        // replaces this emission with another result for the same Model.
+                                        shareReplay({ bufferSize: 1, refCount: false })
+                                    );
+                                    modelInitializations.set(model, initialization);
+                                } else {
+                                    console.debug('joining initial settings already in flight for this Model', model);
                                 }
-                                const currentProps = propsRef.current;
-                                const commands = propsToCommands({
-                                    g, props: currentProps, prevState: {}, axesMap,
-                                    tolerateLoadErrors: currentProps.tolerateLoadErrors,
-                                    initial: true,
-                                    hasExplicitBackgroundColor: explicitBackgroundColorRef.current
-                                });
-                                if (Object.keys(commands).length) {
-                                    console.debug('created all iframe init settings commands', commands);
-                                    return forkJoin(commands)
-                                        .pipe(
-                                            tap((hits) => { console.debug('new iframe commands all returned', { hits }); }),
-                                            map(hits => g.updateStateWithResult(hits)))
-                                }
-                                console.debug('new iframe with no commands');
-                                return of(g.updateStateWithResult([]))
+                                return initialization.results.pipe(map(hits => g.updateStateWithResult(hits)))
                             }),
                             catchError(exn => {
                                 console.error('error in iframe initialization', exn);

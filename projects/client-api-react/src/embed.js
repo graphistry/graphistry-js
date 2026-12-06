@@ -70,11 +70,3 @@ export function cancelReplacedClientSubscriptions(inFlight, currentClient) {
         }
     }
 }
-
-/** Claim the initial-settings pass for one underlying Falcor model. */
-export function claimModelInitialization(initializedModels, model) {
-    if (!model || (typeof model !== 'object' && typeof model !== 'function')) return true;
-    if (initializedModels.has(model)) return false;
-    initializedModels.add(model);
-    return true;
-}
