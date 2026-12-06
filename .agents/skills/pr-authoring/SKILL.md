@@ -7,7 +7,7 @@ description: Write clear GraphistryJS pull requests with behavior and verificati
 
 Make the change easy to understand in one pass. Use short active sentences, name the affected
 package or user flow, and follow the plain-language guidance in ASD-STE100 without claiming formal
-compliance. Read the repository guidance, issue, package manifests, PR template, and exact diff
+compliance. Read AGENTS.md, DEVELOP.md, the relevant package manifests, issue, PR template, and exact diff
 before drafting.
 
 ## Explain the change
@@ -65,10 +65,16 @@ validation:
 Label this section `Self-review`; it records the author's checks and is not an independent review
 or approval. Keep local iteration notes under gitignored `plans/`, never in the source commit.
 
+## Drafts and readiness
+
+Use a draft when work is incomplete or needs maintainer review. Name the remaining gates and do not
+imply merge or release readiness before required CI, compatibility, and maintainer checks pass.
+
 ## Update GitHub safely
 
-Only create or edit a PR when the user or assignment authorizes it. Never merge, publish, tag,
-retarget, close, or force-push without explicit authorization.
+Only create, edit, label, assign, or request review on a PR when the user or assignment authorizes
+it. Never merge, publish, tag, retarget, close, force-push, or alter release branches without
+explicit authorization.
 
 Before an authorized body update, save and inspect the existing body. Write the intended Markdown to
 a checked file and use `gh pr edit --body-file` or a structured REST request. Avoid shell expansion

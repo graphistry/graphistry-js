@@ -14,7 +14,7 @@ set -euo pipefail
 # AP010 unsafe dynamic evaluation or HTML injection sink
 # AP011 focused/skipped test or debugger/console output left in a test
 # AP012 wildcard postMessage target origin
-# AP013 private host reference or committed local plan path
+# AP013 private host/IP reference or committed local plan path
 # AP014 unsafe workflow or shell download/evaluation pattern
 #
 # Usage: anti_pattern_scan.sh [RANGE] [SUPPRESSIONS_FILE]
@@ -92,6 +92,39 @@ has() {
   printf '%s\n' "$text" | grep -Eiq -- "$pattern"
 }
 
+wildcard_postmessage_line() {
+  added_lines "$1" | awk -F '\t' '
+    {
+      current=$2
+      if (!inside && current ~ /postMessage[[:space:]]*\(/) {
+        inside=1
+        start=$1
+        call=current
+        depth=0
+      } else if (inside) {
+        call=call " " current
+      }
+      if (inside) {
+        count_text=current
+        depth += gsub(/\(/, "", count_text)
+        count_text=current
+        depth -= gsub(/\)/, "", count_text)
+        if (depth <= 0) {
+          comma=index(call, ",")
+          if (comma > 0) {
+            args=substr(call, comma + 1)
+            gsub(/[[:space:]]/, "", args)
+            if (substr(args, 1, 3) == "\"*\"" || substr(args, 1, 3) == "\047*\047") {
+              print start
+            }
+          }
+          inside=0
+        }
+      }
+    }
+  '
+}
+
 is_js_ts() { [[ "$1" =~ \.(c|m)?(j|t)sx?$ ]]; }
 is_test_path() { [[ "$1" =~ (^|/)(__tests__|tests?)(/|$)|(^|/)[^/]*(\.test|\.spec)\.(c|m)?(j|t)sx?$ ]]; }
 is_workflow_or_shell() { [[ "$1" =~ ^\.github/workflows/.*\.ya?ml$|\.sh$ ]]; }
@@ -108,7 +141,7 @@ while IFS= read -r file; do
     if has 'gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|Bearer[[:space:]]+[A-Za-z0-9._~+/-]{20,}' "$text"; then
       emit AP009 "$file" "$line" "credential-shaped value in added content"
     fi
-    if has '[.]internal([:/]|$)|[.]ts[.]net([:/]|$)' "$text"; then
+    if has '([.]internal|[.]ts[.]net|[.]local|[.]lan|[.]corp)([:/]|$)|(^|[^0-9])(10|127)[.]([0-9]{1,3}[.]){2}[0-9]{1,3}([^0-9]|$)|(^|[^0-9])169[.]254[.]([0-9]{1,3}[.])?[0-9]{1,3}([^0-9]|$)|(^|[^0-9])172[.](1[6-9]|2[0-9]|3[01])[.]([0-9]{1,3}[.])?[0-9]{1,3}([^0-9]|$)|(^|[^0-9])192[.]168[.]([0-9]{1,3}[.])?[0-9]{1,3}([^0-9]|$)' "$text"; then
       emit AP013 "$file" "$line" "private host reference in added content"
     fi
 
@@ -128,8 +161,8 @@ while IFS= read -r file; do
       if has 'addEventListener[[:space:]]*\(' "$text"; then
         emit AP005 "$file" "$line" "listener registration: check matching cleanup"
       fi
-      if has 'postMessage[[:space:]]*\(' "$text"; then
-        emit AP006 "$file" "$line" "cross-window message: verify target origin and received source/origin/schema"
+      if has 'postMessage[[:space:]]*\(|addEventListener[^;]*message|onmessage[[:space:]]*=' "$text"; then
+        emit AP006 "$file" "$line" "message boundary: verify target origin and received source/origin/schema"
       fi
       if has 'process[.]env[.][A-Z0-9_]+[[:space:]]*\|\|' "$text"; then
         emit AP007 "$file" "$line" "environment fallback: verify safe default and override semantics"
@@ -143,15 +176,16 @@ while IFS= read -r file; do
       if is_test_path "$file" && has '([.](only|skip)[[:space:]]*\(|debugger[;[:space:]]|console[.](log|debug)[[:space:]]*\()' "$text"; then
         emit AP011 "$file" "$line" "test focus, skip, debugger, or console output needs review"
       fi
-      if has "postMessage[[:space:]]*\\([^)]*,[[:space:]]*[\"']\\*[\"']" "$text"; then
-        emit AP012 "$file" "$line" "wildcard target origin exposes a cross-window message"
-      fi
     fi
 
     if is_workflow_or_shell "$file" && has '(curl|wget)[^|]*[|][[:space:]]*(sh|bash)|eval[[:space:]]+.*[$][(]' "$text"; then
       emit AP014 "$file" "$line" "workflow/shell downloads or evaluates remote content"
     fi
   done < <(added_lines "$file")
+  while IFS= read -r wildcard_line; do
+    [ -n "$wildcard_line" ] || continue
+    emit AP012 "$file" "$wildcard_line" "wildcard target origin exposes a cross-window message"
+  done < <(wildcard_postmessage_line "$file")
 done <<< "$CHANGED"
 
 echo "[summary] signals=$signals suppressed=$suppressed range=$RANGE"

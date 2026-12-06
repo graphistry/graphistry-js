@@ -33,13 +33,21 @@ const parsed = JSON.parse(payload);
 const unchecked: any = parsed;
 setTimeout(() => {}, 1);
 window.addEventListener("message", onMessage);
+window.addEventListener("message", onMessageWithoutOriginCheck);
 window.postMessage(payload, "https://example.invalid");
 const flag = process.env.FLAG || "default";
 fetch(url);
 new Function("return input");
 window.postMessage(payload, "*");
+window.postMessage(
+  payload,
+  "*"
+);
 JS
 printf 'const endpoint = "%s%s";\n' 'https://svc.' 'internal/' >> projects/js-upload-api/src/AbstractClient.ts
+printf 'const privateIp = "%s%s";\n' 'http://10.2' '.3.4' >> projects/js-upload-api/src/AbstractClient.ts
+printf 'const privateName = "%s%s";\n' 'http://service.' 'lan/' >> projects/js-upload-api/src/AbstractClient.ts
+printf 'const publicName = "%s";\n' 'https://example.com' >> projects/js-upload-api/src/AbstractClient.ts
 printf 'const apiToken = "%s";\n' "$(printf 'ghp_%024d' 123)" >> projects/js-upload-api/src/AbstractClient.ts
 printf 'describe.%s(temporary, fn);\n' only >> tests/probe.test.js
 printf 'console.%s("temporary");\n' log >> tests/probe.test.js
@@ -54,6 +62,10 @@ for code in AP001 AP002 AP003 AP004 AP005 AP006 AP007 AP008 AP009 AP010 AP011 AP
 done
 [[ "$OUT" == *"[suppressed AP003]"* ]] || fail "expected the path-scoped AP003 suppression"
 [[ "$OUT" == *"plans/task/notes.md"* ]] || fail "expected the committed local-plan path signal"
+[[ "$(grep -c '\[review AP012\]' <<< "$OUT")" -ge 2 ]] || fail "expected single-line and multiline wildcard signals"
+[[ "$(grep -c 'private host reference' <<< "$OUT")" -ge 3 ]] || fail "expected private suffix and IP signals"
+[[ "$OUT" != *"publicName"* ]] || fail "public hostname should not trigger a private-host signal"
+[[ "$OUT" == *"message boundary: verify target origin"* ]] || fail "message listener lacked origin prompt"
 [[ "$OUT" == *"signals="* && "$OUT" == *"suppressed=1"* ]] || fail "expected summary counts"
 
 echo "[ok] anti-pattern scanner tests passed"
