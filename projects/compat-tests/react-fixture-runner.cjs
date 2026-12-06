@@ -146,13 +146,22 @@ async function waitForIdle() {
   const afterPageReload = connected.at(-1)[1];
   assert.notStrictEqual(afterPageReload.models.model, beforePageReload.models.model,
     'a legitimate same-iframe page reload installs a fresh Model');
+  const replacementViewPath = afterPageReload.models.view.getPath();
+  assert.ok(replacementViewPath && replacementViewPath.includes('viewsById'),
+    'the replacement Model exposes its reloaded view path');
+  const replacementViewId = replacementViewPath.at(-1);
+  const beforeReplacementPropSets = calls.length;
   render(isStrict ? React.createElement(React.StrictMode, null, element('s2', 'green', currentCallback)) : element('s2', 'green', currentCallback));
   await settle();
   await waitForIdle();
-  const afterReloadSets = calls.filter((message) => message.type === 'falcor-operation' && message.method === 'set')
-    .map((message) => JSON.stringify(message.jsonGraphEnvelope));
-  assert.ok(afterReloadSets.some((body) => body.includes('green')),
-    'prop updates after the same-iframe reload target the replacement Model');
+  const afterReloadSets = calls.slice(beforeReplacementPropSets)
+    .filter((message) => message.type === 'falcor-operation' && message.method === 'set');
+  assert.ok(afterReloadSets.some(({ jsonGraphEnvelope }) =>
+    (jsonGraphEnvelope.paths || []).some((path) => {
+      const value = path.reduce((node, part) => node && node[part], jsonGraphEnvelope.jsonGraph);
+      return path.includes(replacementViewId) && value && value.value === 'green';
+    })),
+  'prop updates after the same-iframe reload write green to the replacement Model view');
 
   if (checksLegacyRef) {
     const clearsBeforeEmpty = updateObservable.filter(([error, value]) => error === undefined && value === undefined).length;
