@@ -182,10 +182,12 @@ while IFS= read -r file; do
       emit AP014 "$file" "$line" "workflow/shell downloads or evaluates remote content"
     fi
   done < <(added_lines "$file")
-  while IFS= read -r wildcard_line; do
-    [ -n "$wildcard_line" ] || continue
-    emit AP012 "$file" "$wildcard_line" "wildcard target origin exposes a cross-window message"
-  done < <(wildcard_postmessage_line "$file")
+  if is_js_ts "$file"; then
+    while IFS= read -r wildcard_line; do
+      [ -n "$wildcard_line" ] || continue
+      emit AP012 "$file" "$wildcard_line" "wildcard target origin exposes a cross-window message"
+    done < <(wildcard_postmessage_line "$file")
+  fi
 done <<< "$CHANGED"
 
 echo "[summary] signals=$signals suppressed=$suppressed range=$RANGE"
