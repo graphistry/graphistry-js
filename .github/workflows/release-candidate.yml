@@ -50,7 +50,7 @@ jobs:
           elif [[ "$GITHUB_HEAD_REF" =~ ^release/([0-9]+\.[0-9]+\.[0-9]+)([-/].*)?$ ]]; then
             candidate="${BASH_REMATCH[1]}"
           else
-            candidate="$(node -p 'require("./lerna.json").version || ""')"
+            candidate="$(node -p 'require("./projects/js-upload-api/package.json").version || ""')"
           fi
           [[ -n "$candidate" ]] || { echo "Candidate version is missing." >&2; exit 2; }
           baseline="$REQUESTED_BASELINE"

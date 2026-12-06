@@ -40,6 +40,7 @@ services:
       dockerfile: ./Dockerfile
     init: true
 
+  # Dockerfile installs the public packages from the root npm workspace lock.
   storybook:
     << : *production_opts
     image:  graphistry/graphistry-js:${APP_BUILD_TAG:-latest}

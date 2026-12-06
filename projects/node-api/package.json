@@ -32,10 +32,10 @@
     "build:tsc:esm": "npx tsc",
     "build:tsc:cjs": "npx tsc -p tsconfig.cjs.json && node scripts/postbuild-cjs.mjs",
     "watch": "npx tsc --watch",
-    "docs:build": "npx typedoc --sort static-first --sort visibility --sort alphabetical --includeVersion --hideGenerator --name '@graphistry/node-api' --sourcefile-url-prefix 'https://github.com/graphistry/graphistry-js/blob/master/projects/node-api/src/' --out docs --cleanOutputDir false src/index.ts",
-    "docs:watch": "npx typedoc --sort static-first --sort visibility --sort alphabetical --includeVersion --hideGenerator --name '@graphistry/node-api' --sourcefile-url-prefix 'https://github.com/graphistry/graphistry-js/blob/master/projects/node-api/src/' --out docs --cleanOutputDir false src/index.ts --watch",
+    "docs:build": "npx typedoc --sort static-first --sort visibility --sort alphabetical --includeVersion --hideGenerator --intentionallyNotExported ClientType --name '@graphistry/node-api' --sourcefile-url-prefix 'https://github.com/graphistry/graphistry-js/blob/master/projects/node-api/src/' --out docs --cleanOutputDir false src/index.ts",
+    "docs:watch": "npx typedoc --sort static-first --sort visibility --sort alphabetical --includeVersion --hideGenerator --intentionallyNotExported ClientType --name '@graphistry/node-api' --sourcefile-url-prefix 'https://github.com/graphistry/graphistry-js/blob/master/projects/node-api/src/' --out docs --cleanOutputDir false src/index.ts --watch",
     "docs:start": "npx live-server docs",
-    "docs:test": "npx typedoc --treatWarningsAsErrors --emit none --listInvalidSymbolLinks --sort static-first --sort visibility --sort alphabetical --includeVersion --hideGenerator --name '@graphistry/node-api' --sourcefile-url-prefix 'https://github.com/graphistry/graphistry-js/blob/master/projects/node-api/src/' src/index.ts",
+    "docs:test": "npx typedoc --treatWarningsAsErrors --emit none --listInvalidSymbolLinks --sort static-first --sort visibility --sort alphabetical --includeVersion --hideGenerator --intentionallyNotExported ClientType --name '@graphistry/node-api' --sourcefile-url-prefix 'https://github.com/graphistry/graphistry-js/blob/master/projects/node-api/src/' src/index.ts",
     "lock:fix": "npm i --package-lock-only",
     "test": "npm run lint && npm run docs:test",
     "lint": "eslint .",
@@ -77,8 +77,5 @@
   "dependencies": {
     "@graphistry/js-upload-api": "^5.1.8",
     "node-fetch-commonjs": "^3.2.4"
-  },
-  "overrides": {
-    "uuid": "11.1.1"
   }
 }

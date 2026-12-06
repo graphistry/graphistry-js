@@ -12,7 +12,7 @@ Docker Compose v2 (`docker compose`; Node.js 22+ and npm 11):
 and
 
 ```bash
-docker compose run --rm --entrypoint=/usr/local/bin/node graphistry-js ./node_modules/lerna/dist/cli.js run lint
+docker compose run --rm graphistry-js npm run lint
 ```
 
 # Docs
@@ -47,21 +47,26 @@ docker compose build
 ./docs-build/jsdocs  # jsdocs
 ```
 
-# Example package build setup for `client-api` / `client-api-react`
+# Local package development
 
-Terminal A
- - `cd projects/client-api`
- - `npm link @graphistry/client-api`
- - `npm run build:esm:min:full:watch`
+The four published packages are npm workspaces. Install once from the repository root; npm links their declared internal dependencies automatically, so no `npm link` setup is needed.
 
-Terminal B
- - `cd projects/client-api-react`
- - `npm link @graphistry/client-api-react`
- - `npm link @graphistry/client-api`
- - `npm run build:rollup-watch`
+```bash
+npm ci
+npm run build
+npm run lint
+```
 
-Terminal C
- - Use the packed Vite consumer smoke in `projects/compat-tests` to verify the built packages without manual links.
+For continuous rebuilds across all four packages, run `npm run dev`. To watch one package, run its command from the root, for example:
+
+```bash
+npm run dev:js-upload-api
+npm run dev:client-api
+npm run dev:client-api-react
+npm run dev:node-api
+```
+
+Private compatibility, e2e, RC, and node-api test projects remain isolated and keep their own lockfiles. To use the local node API from a private test project after installing its isolated dependencies, run `npm install --no-save --package-lock=false ../../projects/node-api` from that test project's directory.
 
 # Docker
 
@@ -114,11 +119,10 @@ You may want to run `docker rm graphistry-js-tmp` if a stale container
 
 ```bash
 apt get install jq
-npm install
-npm run bootstrap
+npm ci
 npm run build
 npm run lint
-( cd projects/client-api-react && ./node_modules/.bin/start-storybook -p 6006 )
+npm run storybook --workspace=@graphistry/client-api-react
 # => http://localhost:6006/
 ```
 
@@ -129,9 +133,9 @@ We use `package-lock.json` as part of aiding reproducibility
 Use Node.js 22 or later and npm 11. CI installs npm 11.6.2 for reproducible builds and lockfile checks.
 
 To regenerate:
-- go to a project or the root level
-- run `npm run lock:fix`
-- check in the updated `package-lock.json`
+- use the root `npm run lock:fix` for public workspace dependency changes
+- update an isolated private project's lock from that project's directory
+- check in the root lockfile and any intentionally changed private lockfiles
 
 
 ## GitHub Actions security
@@ -144,14 +148,14 @@ To regenerate:
 
 Use Node.js 22, 24 or 26 for supported development and production runtimes. Node.js 20 is end of life; CI keeps it as a non-blocking best-effort canary only. CI pins npm 11.6.2 and has three tiers:
 
-1. **Tier 1 — pull request CI**: clean install of every lockfile, package lint/build/unit tests on Node 22/26, property tests, packed artifact checks, the packed Node API runtime matrix on Node 22/24/26, a non-blocking Node 20 canary, the React 16.14/17/18 StrictMode/19 matrix, browser stub tests, and CJS/ESM/TypeScript/Vite consumer builds. The offline differential compares the candidate with the baseline (latest published, currently 5.1.8).
+1. **Tier 1 — pull request CI**: clean install of the root workspace lockfile and every isolated private lockfile, package lint/build/unit tests on Node 22/26, property tests, packed artifact checks, the packed Node API runtime matrix on Node 22/24/26, a non-blocking Node 20 canary, the React 16.14/17/18 StrictMode/19 matrix, browser stub tests, and CJS/ESM/TypeScript/Vite consumer builds. The offline differential compares the candidate with the baseline (latest published, currently 5.1.9).
 2. **Tier 2 — release candidate**: `release-candidate.yml` builds the four tarballs once, tests the same artifact against the published baseline, runs the React 17/18 StrictMode/19 and CRA live rows in Chromium, and runs the public-Hub browser harness in Chromium, Firefox, and WebKit. In that harness, E1–E7 are explicitly skipped because no React wrapper is mounted; H1–H9 report the packed offline differential result; H10 is live. Browser install or TLS errors FAIL in every environment. Publishing stays behind `npm-release` approval.
 3. **Tier 3 — post-merge/nightly**: `nightly-live.yml` runs the low-rate public-hub smoke against master; after an approved publish the release workflow installs the published candidate and checks Node CJS/ESM exports.
 
 Commands and locations:
 
 - `npm --prefix projects/client-api run test:unit` and `npm --prefix projects/client-api run test:unit:property` — unit and fast-check property coverage.
-- `projects/compat-tests/run-packed-differential.sh <pack-dir>` — compare packed candidate bundles with the baseline (latest published, currently 5.1.8). It resolves the baseline from `npm view @graphistry/client-api version`; set `BASELINE_VERSION` to reproduce another published baseline. `npm --prefix projects/compat-tests run test:differential` runs the extracted-bundle comparison when its five `A5_*` input paths are supplied.
+- `projects/compat-tests/run-packed-differential.sh <pack-dir>` — compare packed candidate bundles with the baseline (latest published, currently 5.1.9). It resolves the baseline from `npm view @graphistry/client-api version`; set `BASELINE_VERSION` to reproduce another published baseline. `npm --prefix projects/compat-tests run test:differential` runs the extracted-bundle comparison when its five `A5_*` input paths are supplied.
 - `npm --prefix projects/compat-tests run test:react-matrix` — packed React compatibility matrix; set `A5_REACT_FIXTURE` for one fixture. `npm --prefix projects/compat-tests run test:packed` runs the packed consumer smoke.
 - `npm --prefix projects/client-api-e2e run test:e2e:browser` — two-origin browser security tests.
 - `projects/rc-tests/run-live.mjs` — live public-hub rows; `tools/rc-test.sh <ref> https://hub.graphistry.com <candidate-version>` builds, packs and runs the release harness on dgx-spark.

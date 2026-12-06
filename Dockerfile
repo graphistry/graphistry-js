@@ -13,45 +13,15 @@ RUN --mount=target=/var/lib/apt/lists,type=cache,sharing=locked \
     && apt-get install -y jq \
     && jq --version
 
-COPY lerna.json package.json package-lock.json ./
+COPY package.json package-lock.json ./
+COPY projects/js-upload-api/package.json /opt/graphistry-js/projects/js-upload-api/package.json
+COPY projects/client-api/package.json /opt/graphistry-js/projects/client-api/package.json
+COPY projects/client-api-react/package.json /opt/graphistry-js/projects/client-api-react/package.json
+COPY projects/node-api/package.json /opt/graphistry-js/projects/node-api/package.json
 RUN --mount=type=cache,target=/usr/src/app/.npm \
     npm set cache /usr/src/app/.npm \
-    && echo "=== Installing build tools ===" \
-    && npm ci --omit=dev
-COPY \
-    projects/client-api/package.json \
-    projects/client-api/package-lock.json \
-    /opt/graphistry-js/projects/client-api/
-COPY \
-    projects/client-api-react/package.json \
-    projects/client-api-react/package-lock.json \
-    /opt/graphistry-js/projects/client-api-react/
-COPY \
-    projects/js-upload-api/package.json \
-    projects/js-upload-api/package-lock.json \
-    /opt/graphistry-js/projects/js-upload-api/
-COPY \
-    projects/node-api/package.json \
-    projects/node-api/package-lock.json \
-    /opt/graphistry-js/projects/node-api/
-
-# Rebuild esbuild due to exec format err: https://github.com/evanw/esbuild/issues/1223
-
-
-RUN --mount=type=cache,target=/usr/src/app/.npm\
-    echo "=== Installing public package dependencies ===" \
-    && npm --prefix projects/js-upload-api ci \
-    && npm --prefix projects/client-api ci \
-    && npm --prefix projects/client-api-react ci \
-    && npm --prefix projects/node-api ci \
-    && ( cd projects/js-upload-api && npm link ) \
-    && ( cd projects/client-api && npm link '@graphistry/js-upload-api' ) \
-    && ( cd projects/client-api-react && npm link '@graphistry/client-api' ) \
-    && ( cd projects/node-api && npm link '@graphistry/js-upload-api' ) \
-    && ( cd projects/client-api && npm rebuild esbuild ) \
-    && ( cd projects/client-api-react && npm rebuild esbuild ) \
-    && ( cd projects/js-upload-api && npm rebuild esbuild ) \
-    && ( cd projects/node-api && npm rebuild esbuild )
+    && echo "=== Installing root workspace dependencies ===" \
+    && npm ci
 
 # Shared src
 COPY \
@@ -130,6 +100,3 @@ COPY --from=base_node \
     /opt/graphistry-js/projects/node-api
 RUN  echo "== Final node client" \
     && find /opt/graphistry-js/projects/node-api
-
-RUN (cd projects/js-upload-api && npm link) \
-    && (cd projects/node-api && npm link '@graphistry/js-upload-api')

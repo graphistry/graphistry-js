@@ -48,5 +48,4 @@ jobs:
         run: npm install --global npm@11.6.2
 
       - name: audit project
-        working-directory: "projects/${{ matrix.project }}"
-        run: npm audit --omit=dev --audit-level=high
+        run: npm audit --workspace="@graphistry/${{ matrix.project }}" --omit=dev --audit-level=high

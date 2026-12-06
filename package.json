@@ -9,18 +9,20 @@
   "description": "Libraries for embedding, controlling, and reacting to Graphistry visualizations",
   "main": "",
   "scripts": {
-    "lerna": "lerna",
-    "bootstrap": "lerna bootstrap",
-    "deploy": "lerna publish",
-    "build": "lerna run build",
-    "build:umd": "lerna run build:umd",
-    "build:prod": "lerna run build:prod",
-    "build:examples": "lerna run build:examples",
-    "lint": "lerna run lint",
-    "clean": "lerna clean && lerna run clean && npm run clean:artifacts && npm run clean:install",
-    "clean:artifacts": "rm -rf dist && rm -rf docs && rm -rf docs-build",
+    "build": "npm run build --workspace=@graphistry/js-upload-api && npm run build --workspace=@graphistry/client-api && npm run build --workspace=@graphistry/client-api-react && npm run build --workspace=@graphistry/node-api",
+    "build:umd": "npm run build:umd --workspaces --if-present",
+    "build:prod": "npm run build:prod --workspaces --if-present",
+    "build:examples": "npm run build:examples --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "clean": "npm run clean --workspaces --if-present && npm run clean:artifacts && npm run clean:install",
+    "clean:artifacts": "rm -rf dist docs docs-build",
     "clean:install": "rm -rf node_modules",
-    "lock:fix": "npm i --package-lock-only"
+    "lock:fix": "npm install --package-lock-only",
+    "dev": "npm run build && npm-run-all --parallel dev:js-upload-api dev:client-api dev:client-api-react dev:node-api",
+    "dev:js-upload-api": "npm run watch --workspace=@graphistry/js-upload-api",
+    "dev:client-api": "npm run build:link:watch --workspace=@graphistry/client-api",
+    "dev:client-api-react": "npm run build:rollup-watch --workspace=@graphistry/client-api-react",
+    "dev:node-api": "npm run watch --workspace=@graphistry/node-api"
   },
   "repository": {
     "type": "git",
@@ -32,14 +34,18 @@
     "url": "https://github.com/graphistry/graphistry-js/issues"
   },
   "homepage": "https://github.com/graphistry/graphistry-js#readme",
-  "devDependencies": {
-    "eslint": "7.32.0",
-    "lerna": "^6.5.1"
-  },
   "overrides": {
-    "nx": {
-      "js-yaml": "4.3.2"
-    },
-    "@parcel/watcher": "^2.4.1"
+    "@graphistry/falcor-socket-datasource@2.11.3": {
+      "uuid": "11.1.1"
+    }
+  },
+  "workspaces": [
+    "projects/js-upload-api",
+    "projects/client-api",
+    "projects/client-api-react",
+    "projects/node-api"
+  ],
+  "devDependencies": {
+    "npm-run-all": "^4.1.5"
   }
 }

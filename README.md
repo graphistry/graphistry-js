@@ -28,6 +28,8 @@ See [DEVELOP.md](DEVELOP.md) for local testing and the protected release workflo
 
 Dev guide for contributors: [DEVELOP.md](./DEVELOP.md)
 
+For local development, run `npm ci` and `npm run build` from the repository root. The published packages are npm workspaces and link to each other automatically; see the [developer guide](./DEVELOP.md) for watch commands.
+
 <br><br>
 
 # Graphistry - Visual Graph Intelligence

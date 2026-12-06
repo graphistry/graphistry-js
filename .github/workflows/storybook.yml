@@ -10,7 +10,7 @@ on:
       "projects/client-api-react/examples/**",
       "projects/client-api-react/src/stories/**",
       "projects/client-api-react/package.json",
-      "projects/client-api-react/package-lock.json",
+      "package-lock.json",
       "projects/client-api-react/eslintrc",
       "projects/node-api/src/**",
       "projects/node-api/package.json",
