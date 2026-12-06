@@ -4,6 +4,15 @@ import PropTypes from 'prop-types';
 //See corresponding issue in index.js
 const panelNames = ['filters', 'exclusions', 'scene', 'labels', 'layout'];
 
+const legacyAxisPropType = (props, propName, componentName) => {
+    const value = props[propName];
+    if (value === undefined || value === null || (typeof value === 'object' && !Array.isArray(value)
+        && ['x', 'y', 'z'].some((key) => key in value))) {
+        return null;
+    }
+    return new Error(`Invalid prop ${propName} supplied to ${componentName}; expected legacy { x, y, z } axis object.`);
+};
+
 // react prop name :: [ react type, default name, maybe alt JS updateSetting prop, maybe alt JS method ]
 const bindingsTable = {
 	
@@ -15,6 +24,8 @@ const bindingsTable = {
     pointStrokeWidth:		[ PropTypes.number,      'defaultPointStrokeWidth',   undefined,      undefined],
     neighborhoodHighlight:  [ PropTypes.string,      'defaultNeighborhoodHighlight', undefined,   undefined],
     neighborhoodHighlightHops:  [ PropTypes.number,      'defaultNeighborhoodHighlightHops', undefined, undefined],
+    neighbhorhoodHighlight: [PropTypes.string, undefined, 'neighbhorhoodHighlight', undefined],
+    neighbhorhoodHighlightHops: [PropTypes.number, undefined, 'neighbhorhoodHighlightHops', undefined],
     edgeCurvature:          [ PropTypes.number,      'defaultEdgeCurvature',      undefined,      undefined],
     edgeOpacity:			[ PropTypes.number,      'defaultEdgeOpacity',        undefined,      undefined],
     pointOpacity:			[ PropTypes.number,      'defaultPointOpacity',       undefined,      undefined],
@@ -85,7 +96,8 @@ const bindingsTable = {
     encodeAxis: [
         PropTypes.oneOfType([
             PropTypes.array,
-            PropTypes.shape({ rows: PropTypes.array.isRequired })
+            PropTypes.shape({ rows: PropTypes.array.isRequired }),
+            legacyAxisPropType
         ]),
         undefined,
         undefined,

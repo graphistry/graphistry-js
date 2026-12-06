@@ -1,6 +1,7 @@
 // Unit tests for the <Graphistry> embed URL and panel toggle helpers. Run with `npm run test:unit`
 // (bundles with esbuild, then runs in plain Node with assert; no test framework).
 import assert from 'assert';
+import PropTypes from 'prop-types';
 import { graphURL, panelToggle, createGraphName, cancelReplacedClientSubscriptions, URL_PARAM_NAMES } from '../src/embed.js';
 import { bindings, isShadowedIconAlias, REACT_SETTING_NAMES } from '../src/bindings.js';
 
@@ -84,10 +85,36 @@ test('public React setting and URL parameter name lists are frozen and match the
     for (const name of ['backgroundColor', 'encodePointIcon', 'encodePointIcons', 'encodeEdgeIcon', 'encodeEdgeIcons']) {
         assert.ok(REACT_SETTING_NAMES.includes(name), `${name} is public`);
     }
-    for (const internal of ['dataset', 'apiKey', 'onSelectionUpdate', 'defaultBackgroundColor', 'neighbhorhoodHighlight']) {
+    for (const name of ['neighbhorhoodHighlight', 'neighbhorhoodHighlightHops']) {
+        assert.ok(REACT_SETTING_NAMES.includes(name), `${name} remains available as a deprecated alias`);
+        const binding = bindings.find((candidate) => candidate.name === name);
+        assert.equal(binding?.jsName, name, `${name} routes through the warning-producing client-api alias`);
+    }
+    for (const internal of ['dataset', 'apiKey', 'onSelectionUpdate', 'defaultBackgroundColor']) {
         assert.ok(!REACT_SETTING_NAMES.includes(internal), `${internal} is excluded`);
     }
     assert.deepStrictEqual(URL_PARAM_NAMES, ['play', 'info', 'menu', 'splashAfter', 'dataset', 'type', 'controls', 'session', 'workbook']);
+});
+
+test('encodeAxis React prop validation accepts arrays, rows objects, and legacy x/y/z objects', () => {
+    const validator = bindings.find((binding) => binding.name === 'encodeAxis')?.reactType;
+    assert.ok(validator);
+    const errors = [];
+    const originalError = console.error;
+    console.error = (message) => errors.push(message);
+    try {
+        for (const value of [[{ x: 'degree' }], { rows: [{ x: 'degree' }] }, { x: 'degree', y: 'pagerank', z: 'betweenness' }]) {
+            PropTypes.resetWarningCache();
+            PropTypes.checkPropTypes({ encodeAxis: validator }, { encodeAxis: value }, 'prop', 'Graphistry');
+            assert.deepStrictEqual(errors, []);
+        }
+        PropTypes.resetWarningCache();
+        PropTypes.checkPropTypes({ encodeAxis: validator }, { encodeAxis: { axis: 'degree' } }, 'prop', 'Graphistry');
+        assert.equal(errors.length, 1);
+        assert.match(errors[0], /Failed prop type/);
+    } finally {
+        console.error = originalError;
+    }
 });
 
 test('singular and plural icon props map to the same Graphistry operators with singular precedence', () => {
