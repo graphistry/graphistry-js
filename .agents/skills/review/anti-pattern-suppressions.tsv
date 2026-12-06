@@ -1,4 +1,5 @@
 # CODE<TAB>path_regex<TAB>owner<TAB>expiry_yyyy-mm-dd<TAB>note
 # Keep suppressions narrow, owned, time-bounded, and justified.
+# AP003 entries retain public TypeScript signatures until a major-version migration.
 AP003	^projects/js-upload-api/src/AbstractClient\.ts$	lmeyerov	2027-06-05	Preserve the existing public/override TypeScript signatures; migrate any types in a major release.
 AP003	^projects/js-upload-api/src/ClientPKey\.ts$	lmeyerov	2027-06-05	Preserve the existing public TypeScript signature; migrate any types in a major release.
