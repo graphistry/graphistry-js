@@ -603,7 +603,17 @@ test('encodeAxis accepts row arrays and { rows } and rejects invalid shapes', as
     const a = connect(new FakeIframe(frame));
     await waitFor(() => a.states.length >= 1, 'state');
     const legacyRows = { x: 'degree', y: 'pagerank', z: 'betweenness' };
-    await runCommand(a.latest(), 'encodeAxis', legacyRows);
+    const warnings = [];
+    const originalWarn = console.warn;
+    console.warn = (message) => warnings.push(message);
+    try {
+        await runCommand(a.latest(), 'encodeAxis', legacyRows);
+    } finally {
+        console.warn = originalWarn;
+    }
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /deprecated/);
+    assert.match(warnings[0], /array of axis rows or \{ rows: \[\.\.\.\] \}/);
     const legacyEnvelope = lastSetOperation(frame).jsonGraphEnvelope;
     const legacyValue = legacyEnvelope.paths[0].reduce((node, part) => node && node[part], legacyEnvelope.jsonGraph);
     assert.deepStrictEqual(legacyValue.value.rows, legacyRows);

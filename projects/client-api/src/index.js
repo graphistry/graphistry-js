@@ -545,7 +545,7 @@ chainList.resetEdgeColor = resetEdgeColor;
 /**
  * @function encodeAxis
  * @description Add an axis to the graph
- * @param {Array<Object>|Object|undefined} axis - Axis rows, an object with a rows array or legacy x/y/z keys, or undefined to reset.
+ * @param {Array<Object>|Object|undefined} axis - Axis rows, an object with a rows array or deprecated legacy x/y/z keys, or undefined to reset.
  * @return {@link GraphistryState} A {@link GraphistryState} {@link Observable} that emits the result of the operation
  */
 export function encodeAxis(axis) {
@@ -563,6 +563,7 @@ export function encodeAxis(axis) {
             if (!isLegacyAxis) {
                 throw new TypeError('encodeAxis(axis) expects an array of axis rows, an object with a rows array, a legacy { x, y, z } object, or undefined to reset');
             }
+            console.warn('encodeAxis({ x, y, z }) is deprecated; use an array of axis rows or { rows: [...] } instead.');
             rows = axis;
         }
     } else {
