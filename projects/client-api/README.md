@@ -55,6 +55,10 @@ const G = require('@graphistry/client-api');
 const g = G.graphistryJS(elt);
 ```
 
+## Axis encoding
+
+`encodeAxis` accepts an array of axis rows or an object with a `rows` array. It also retains the legacy { x, y, z } object form. Pass `undefined` to reset the axis encoding; unsupported shapes throw an actionable `TypeError`.
+
 ## Dual usage modes
 
 The library exposes two calling conventions to choose from.

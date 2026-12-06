@@ -545,15 +545,35 @@ chainList.resetEdgeColor = resetEdgeColor;
 /**
  * @function encodeAxis
  * @description Add an axis to the graph
- * @param {Object}
+ * @param {Array<Object>|{rows: Array<Object>}|undefined} axis - Axis rows, an object containing axis rows, or undefined to reset.
  * @return {@link GraphistryState} A {@link GraphistryState} {@link Observable} that emits the result of the operation
  */
 export function encodeAxis(axis) {
+    let rows;
+    if (axis === undefined) {
+        rows = undefined;
+    } else if (Array.isArray(axis)) {
+        rows = axis;
+    } else if (axis !== null && typeof axis === 'object' && !Array.isArray(axis)) {
+        if ('rows' in axis && Array.isArray(axis.rows)) {
+            rows = axis.rows;
+        } else {
+            const keys = Object.keys(axis);
+            const isLegacyAxis = keys.some(key => ['x', 'y', 'z'].includes(key));
+            if (!isLegacyAxis) {
+                throw new TypeError('encodeAxis(axis) expects an array of axis rows, an object with a rows array, a legacy { x, y, z } object, or undefined to reset');
+            }
+            rows = axis;
+        }
+    } else {
+        throw new TypeError('encodeAxis(axis) expects an array of axis rows, an object with a rows array, a legacy { x, y, z } object, or undefined to reset');
+    }
+
     const value = $value(`encodings.point.axis`,
         {
             reset: axis === undefined, name: 'user_' + Math.random(),
             encodingType: 'axis', graphType: 'point', attribute: 'degree', variation: 'categorical',
-            rows: axis
+            rows
         });
 
     return makeSetter('view', value);

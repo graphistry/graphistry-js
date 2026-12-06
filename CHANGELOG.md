@@ -29,6 +29,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 ### Added
 
 * `node-api` exports the `ClientType` union for password and personal-key clients.
+* `client-api` validates `encodeAxis` row input and reports invalid shapes with a `TypeError`.
 * Added protocol, upload, and React lifecycle coverage for the corrected behavior.
 
 ### Infra
