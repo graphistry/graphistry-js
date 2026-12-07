@@ -156,6 +156,32 @@
       "id": "react.graphURL.special",
       "reason": "#208: graphURL encodes special characters in every iframe URL value.",
       "issue": "https://github.com/graphistry/graphistry-js/issues/208"
+    },
+    {
+      "id": "api.encodeAxis.1",
+      "reason": "#195: encodeAxis({ x, y, z }) is normalized to rows and emits the legacy-shape deprecation warning.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/195"
+    },
+    {
+      "id": "react.binding.encodeAxis",
+      "reason": "#195: encodeAxis({ x, y, z }) is normalized to rows and emits the legacy-shape deprecation warning.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/195"
     }
-  ]
+  ],
+  "baselines": {
+    "5.1.9": {
+      "entries": [
+        {
+          "id": "api.encodeAxis.1",
+          "reason": "#195: encodeAxis({ x, y, z }) is normalized to rows and emits the legacy-shape deprecation warning.",
+          "issue": "https://github.com/graphistry/graphistry-js/issues/195"
+        },
+        {
+          "id": "react.binding.encodeAxis",
+          "reason": "#195: encodeAxis({ x, y, z }) is normalized to rows and emits the legacy-shape deprecation warning.",
+          "issue": "https://github.com/graphistry/graphistry-js/issues/195"
+        }
+      ]
+    }
+  }
 }
