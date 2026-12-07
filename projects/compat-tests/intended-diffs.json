@@ -169,7 +169,7 @@
     },
     {
       "id": "react.binding-inventory",
-      "reason": "#196/#197: add singular icon aliases and corrected neighborhood setting props to the React binding inventory.",
+      "reason": "#196/#197: canonical binding inventory uses corrected neighborhood prop names and adds singular icon aliases; legacy misspellings remain supported through the deprecated alias path.",
       "issue": "https://github.com/graphistry/graphistry-js/issues/196"
     },
     {
@@ -181,6 +181,16 @@
       "id": "react.binding.encodeEdgeIcon",
       "reason": "#196: accept the singular encodeEdgeIcon alias and map it to encodeEdgeIcons.",
       "issue": "https://github.com/graphistry/graphistry-js/issues/196"
+    },
+    {
+      "id": "react.binding.neighbhorhoodHighlight",
+      "reason": "#197: deprecated misspelled React prop remains available as an alias and emits a warning while mapping to neighborhoodHighlight.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/197"
+    },
+    {
+      "id": "react.binding.neighbhorhoodHighlightHops",
+      "reason": "#197: deprecated misspelled React prop remains available as an alias and emits a warning while mapping to neighborhoodHighlightHops.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/197"
     }
   ],
   "baselines": {
@@ -198,7 +208,7 @@
         },
         {
           "id": "react.binding-inventory",
-          "reason": "#196/#197: add singular icon aliases and corrected neighborhood setting props to the React binding inventory.",
+          "reason": "#196/#197: canonical binding inventory uses corrected neighborhood prop names and adds singular icon aliases; legacy misspellings remain supported through the deprecated alias path.",
           "issue": "https://github.com/graphistry/graphistry-js/issues/196"
         },
         {
@@ -210,6 +220,16 @@
           "id": "react.binding.encodeEdgeIcon",
           "reason": "#196: accept the singular encodeEdgeIcon alias and map it to encodeEdgeIcons.",
           "issue": "https://github.com/graphistry/graphistry-js/issues/196"
+        },
+        {
+          "id": "react.binding.neighbhorhoodHighlight",
+          "reason": "#197: deprecated misspelled React prop remains available as an alias and emits a warning while mapping to neighborhoodHighlight.",
+          "issue": "https://github.com/graphistry/graphistry-js/issues/197"
+        },
+        {
+          "id": "react.binding.neighbhorhoodHighlightHops",
+          "reason": "#197: deprecated misspelled React prop remains available as an alias and emits a warning while mapping to neighborhoodHighlightHops.",
+          "issue": "https://github.com/graphistry/graphistry-js/issues/197"
         }
       ],
       "hubErrorSignatures": [
