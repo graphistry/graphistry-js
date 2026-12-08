@@ -475,16 +475,31 @@ test('encodeDefaultPointColor passes the variation and the mapping like encodePo
     a.sub.unsubscribe();
 });
 
-test('the neighborhoodHighlight settings are accepted, and the old misspelled names still work', async () => {
+test('correct neighborhood setting names and deprecated misspellings use identical paths', async () => {
     const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
     const a = connect(new FakeIframe(frame));
     await waitFor(() => a.states.length >= 1, 'state');
-    await runCommand(a.latest(), 'updateSetting', 'neighborhoodHighlight', 'incoming');
-    assert.ok(lastSet(frame).includes('"neighborhoodHighlight"'), lastSet(frame));
-    await runCommand(a.latest(), 'updateSetting', 'neighborhoodHighlightHops', 2);
-    assert.ok(lastSet(frame).includes('"neighborhoodHighlightHops"'), lastSet(frame));
-    await runCommand(a.latest(), 'updateSetting', 'neighbhorhoodHighlight', 'both');
-    assert.ok(lastSet(frame).includes('"neighborhoodHighlight"'), lastSet(frame));
+    const warnings = [];
+    const originalWarn = console.warn;
+    console.warn = (...args) => warnings.push(args.join(' '));
+    try {
+        await runCommand(a.latest(), 'updateSetting', 'neighborhoodHighlight', 'incoming');
+        const highlightPath = lastSetOperation(frame).jsonGraphEnvelope.paths[0];
+        await runCommand(a.latest(), 'updateSetting', 'neighbhorhoodHighlight', 'both');
+        const legacyHighlightPath = lastSetOperation(frame).jsonGraphEnvelope.paths[0];
+        assert.deepStrictEqual(legacyHighlightPath, highlightPath);
+
+        await runCommand(a.latest(), 'updateSetting', 'neighborhoodHighlightHops', 2);
+        const hopsPath = lastSetOperation(frame).jsonGraphEnvelope.paths[0];
+        await runCommand(a.latest(), 'updateSetting', 'neighbhorhoodHighlightHops', 4);
+        const legacyHopsPath = lastSetOperation(frame).jsonGraphEnvelope.paths[0];
+        assert.deepStrictEqual(legacyHopsPath, hopsPath);
+    } finally {
+        console.warn = originalWarn;
+    }
+    assert.equal(warnings.length, 2);
+    assert.match(warnings[0], /neighbhorhoodHighlight.*deprecated.*neighborhoodHighlight/);
+    assert.match(warnings[1], /neighbhorhoodHighlightHops.*deprecated.*neighborhoodHighlightHops/);
     a.sub.unsubscribe();
 });
 

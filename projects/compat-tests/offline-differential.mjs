@@ -242,8 +242,8 @@ function propValue(binding) {
     if (name === 'encodeAxis') return { x: 'degree', y: 'pagerank' };
     if (name === 'encodePointSize') return ['degree', { min: 1, max: 8 }];
     if (name === 'encodePointColor' || name === 'encodeEdgeColor') return ['kind', 'categorical', ['red', 'blue']];
-    if (name === 'encodePointIcons') return ['kind', { categorical: { fixed: { a: 'circle' } } }];
-    if (name === 'encodeEdgeIcons') return ['kind', { categorical: { fixed: { a: 'arrow' } } }];
+    if (name === 'encodePointIcons' || name === 'encodePointIcon') return ['kind', { categorical: { fixed: { a: 'circle' } } }];
+    if (name === 'encodeEdgeIcons' || name === 'encodeEdgeIcon') return ['kind', { categorical: { fixed: { a: 'arrow' } } }];
     if (name === 'filters') return ['point:degree > 0'];
     if (name === 'exclusions') return ['point:degree = 0'];
     if (name === 'filter') return 'point:degree > 0';
@@ -325,7 +325,18 @@ async function main() {
 
     const signature = (react) => react.bindings.map(({ name, nameDefault, jsName, jsCommand }) => ({ name, nameDefault, jsName, jsCommand }));
     compare('react.binding-inventory', signature(legacyReact), signature(candidateReact), differences);
-    assert.deepEqual(signature(legacyReact).map((x) => x.name).sort(), signature(candidateReact).map((x) => x.name).sort(), 'Every baseline binding must still exist.');
+    const legacyReactBindingNames = signature(legacyReact).map((x) => x.name);
+    const candidateReactBindingNames = signature(candidateReact).map((x) => x.name);
+    const deprecatedNeighborhoodAliases = ['neighbhorhoodHighlight', 'neighbhorhoodHighlightHops'];
+    const requiredLegacyBindingNames = legacyReactBindingNames.filter((name) => !deprecatedNeighborhoodAliases.includes(name));
+    for (const name of requiredLegacyBindingNames) {
+        assert.ok(candidateReactBindingNames.includes(name), `Baseline binding ${name} must remain supported.`);
+    }
+    for (const [singular, plural] of [['encodePointIcon', 'encodePointIcons'], ['encodeEdgeIcon', 'encodeEdgeIcons']]) {
+        assert.deepEqual(runProps(candidateReact, { [singular]: ['kind'] }, {}).commandKeys, [singular], `${singular} prop maps to a command`);
+        assert.deepEqual(runProps(candidateReact, { [plural]: ['kind'] }, {}).commandKeys, [plural], `${plural} prop maps to a command`);
+        assert.deepEqual(runProps(candidateReact, { [singular]: ['canonical'], [plural]: ['alias'] }, {}).commandKeys, [singular], `${singular} takes precedence when both aliases are present`);
+    }
     for (const binding of candidateReact.bindings) {
         const value = propValue(binding);
         const first = {

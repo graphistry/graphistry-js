@@ -152,6 +152,66 @@ async function waitForIdle() {
 
   }
 
+  const aliasesWarningsBefore = warnings.length;
+  const aliasCallsBefore = calls.length;
+  const iconSingular = ['kind', { categorical: { fixed: { a: 'star' } } }];
+  const iconPlural = ['kind', { categorical: { fixed: { a: 'flag' } } }];
+  const aliasProps = {
+    ...(apiRef ? { ref: apiRef } : {}),
+    graphistryHost: vizOrigin,
+    dataset: 'dataset-1',
+    session: 'alias-precedence',
+    encodePointIcon: iconSingular,
+    encodePointIcons: iconPlural,
+    neighborhoodHighlight: 'outgoing',
+    neighbhorhoodHighlight: 'none',
+    neighborhoodHighlightHops: 2,
+    neighbhorhoodHighlightHops: 1,
+    showLoadingIndicator: false,
+    onClientAPIConnected: currentCallback,
+    onUpdateObservableG: (error, value) => updateObservable.push([error, value])
+  };
+  render(React.createElement(Graphistry, aliasProps));
+  await settle();
+  await waitForIdle();
+  const canonicalWarnings = warnings.slice(aliasesWarningsBefore);
+  assert.ok(!canonicalWarnings.some((message) => /Setting "neighbhorhoodHighlight(?:Hops)?" is deprecated/.test(message)),
+    'canonical neighborhood props suppress deprecated alias warnings');
+  const countPathWrites = (messages, suffix) => messages
+    .filter((message) => message.type === 'falcor-operation' && message.method === 'set')
+    .flatMap((message) => message.jsonGraphEnvelope.paths || [])
+    .filter((path) => path.slice(4).join('.') === suffix).length;
+  const aliasInitialCalls = calls.slice(aliasCallsBefore);
+  assert.equal(countPathWrites(aliasInitialCalls, 'encodings.point.icon'), 1,
+    'the singular canonical icon prop wins over its plural alias at mount');
+  assert.equal(countPathWrites(aliasInitialCalls, 'scene.renderer.points.neighborhoodHighlight'), 1,
+    'the canonical neighborhood setting wins over its deprecated alias at mount');
+  assert.equal(countPathWrites(aliasInitialCalls, 'scene.renderer.points.neighborhoodHighlightHops'), 1,
+    'the canonical neighborhood hops setting wins over its deprecated alias at mount');
+
+  const callsBeforeUnmask = calls.length;
+  const warningsBeforeUnmask = warnings.length;
+  render(React.createElement(Graphistry, {
+    ...aliasProps,
+    encodePointIcon: undefined,
+    neighborhoodHighlight: undefined,
+    neighborhoodHighlightHops: undefined
+  }));
+  await settle();
+  await waitForIdle();
+  const fallbackCalls = calls.slice(callsBeforeUnmask);
+  assert.equal(countPathWrites(fallbackCalls, 'encodings.point.icon'), 1,
+    'the plural icon alias reapplies after the singular prop is cleared');
+  assert.equal(countPathWrites(fallbackCalls, 'scene.renderer.points.neighborhoodHighlight'), 1,
+    'the deprecated neighborhood alias reapplies after the canonical prop is cleared');
+  assert.equal(countPathWrites(fallbackCalls, 'scene.renderer.points.neighborhoodHighlightHops'), 1,
+    'the deprecated neighborhood hops alias reapplies after the canonical prop is cleared');
+  const fallbackWarnings = warnings.slice(warningsBeforeUnmask);
+  assert.ok(fallbackWarnings.some((message) => message.includes('neighbhorhoodHighlight" is deprecated')),
+    'an unmasked deprecated neighborhood alias warns when it becomes active');
+  assert.ok(fallbackWarnings.some((message) => message.includes('neighbhorhoodHighlightHops" is deprecated')),
+    'an unmasked deprecated neighborhood hops alias warns when it becomes active');
+
   const clearsBeforeUnmount = updateObservable.filter(([error, value]) => error === undefined && value === undefined).length;
   if (root) act(() => { root.unmount(); });
   else act(() => { ReactDOM.unmountComponentAtNode(rootNode); });

@@ -7,8 +7,8 @@ import { graphistryJS, updateSetting, encodeAxis } from '@graphistry/client-api'
 import * as gAPI from '@graphistry/client-api';
 import { ajax, catchError, first, forkJoin, map, of, switchMap, tap } from '@graphistry/client-api';  // avoid explicit rxjs dep
 import { bg } from './bg';
-import { bindings, panelNames, calls } from './bindings.js';
-import { graphURL, panelToggle, createGraphName, cancelReplacedClientSubscriptions } from './embed.js';
+import { bindings, panelNames, calls, isFallbackAliasActive, isShadowedAlias, REACT_SETTING_NAMES } from './bindings.js';
+import { graphURL, panelToggle, createGraphName, cancelReplacedClientSubscriptions, URL_PARAM_NAMES } from './embed.js';
 import { Client as ClientBase, ClientPKey as ClientPKeyBase, selectionUpdates, subscribeLabels, playUpdates } from '@graphistry/client-api';
 
 export const Client = ClientBase;
@@ -242,8 +242,11 @@ function propsToCommands({ g, props, prevState, axesMap, tolerateLoadErrors }) {
 
     const commands = {};
     bindings.forEach(({ name, jsName, jsCommand }) => {
+        if (isShadowedAlias(name, props)) return;
         const val = props[name];
-        if (prevState[name] !== val) {
+        if (val === undefined && isFallbackAliasActive(name, props)) return;
+        const wasShadowed = isShadowedAlias(name, prevState);
+        if (prevState[name] !== val || (wasShadowed && val !== undefined)) {
             if (jsCommand) {
                 console.debug('js cmd', jsCommand);
                 if (!gAPI[jsCommand]) {
@@ -667,4 +670,4 @@ const Graphistry = forwardRef((rawProps, ref) => {
 Graphistry.propTypes = propTypes;
 Graphistry.defaultProps = defaultProps;
 
-export { Graphistry, ETLUploader };
+export { Graphistry, ETLUploader, REACT_SETTING_NAMES, URL_PARAM_NAMES };

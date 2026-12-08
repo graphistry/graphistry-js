@@ -1,7 +1,9 @@
 // Unit tests for the <Graphistry> embed URL and panel toggle helpers. Run with `npm run test:unit`
 // (bundles with esbuild, then runs in plain Node with assert; no test framework).
 import assert from 'assert';
-import { graphURL, panelToggle, createGraphName, cancelReplacedClientSubscriptions } from '../src/embed.js';
+import PropTypes from 'prop-types';
+import { graphURL, panelToggle, createGraphName, cancelReplacedClientSubscriptions, URL_PARAM_NAMES } from '../src/embed.js';
+import { bindings, isFallbackAliasActive, isShadowedAlias, isShadowedIconAlias, REACT_SETTING_NAMES } from '../src/bindings.js';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -74,6 +76,81 @@ test('togglePanel opens a named panel and closes the open one when it becomes fa
         assert.strictEqual(panelToggle(undefined, 'nope', panels), null);
     } finally {
         console.warn = warn;
+    }
+});
+
+test('public React setting and URL parameter name lists are frozen and match their source tables', () => {
+    assert.ok(Object.isFrozen(REACT_SETTING_NAMES));
+    assert.ok(Object.isFrozen(URL_PARAM_NAMES));
+    assert.equal(new Set(REACT_SETTING_NAMES).size, REACT_SETTING_NAMES.length, 'React setting names have no duplicates');
+    assert.deepStrictEqual(REACT_SETTING_NAMES, bindings.map(({ name }) => name), 'React setting names match the binding source table 1-to-1');
+    assert.equal(new Set(URL_PARAM_NAMES).size, URL_PARAM_NAMES.length, 'URL parameter names have no duplicates');
+    for (const name of ['backgroundColor', 'encodePointIcon', 'encodePointIcons', 'encodeEdgeIcon', 'encodeEdgeIcons']) {
+        assert.ok(REACT_SETTING_NAMES.includes(name), `${name} is public`);
+    }
+    for (const name of ['neighbhorhoodHighlight', 'neighbhorhoodHighlightHops']) {
+        assert.ok(REACT_SETTING_NAMES.includes(name), `${name} remains available as a deprecated alias`);
+        const binding = bindings.find((candidate) => candidate.name === name);
+        assert.equal(binding?.jsName, name, `${name} routes through the warning-producing client-api alias`);
+    }
+    for (const internal of ['dataset', 'apiKey', 'onSelectionUpdate', 'defaultBackgroundColor']) {
+        assert.ok(!REACT_SETTING_NAMES.includes(internal), `${internal} is excluded`);
+    }
+    assert.deepStrictEqual(URL_PARAM_NAMES, ['play', 'info', 'menu', 'splashAfter', 'dataset', 'type', 'controls', 'session', 'workbook']);
+});
+
+test('encodeAxis React prop validation accepts arrays, rows objects, and legacy x/y/z objects', () => {
+    const validator = bindings.find((binding) => binding.name === 'encodeAxis')?.reactType;
+    assert.ok(validator);
+    const errors = [];
+    const originalError = console.error;
+    console.error = (message) => errors.push(message);
+    try {
+        for (const value of [
+            undefined, null, [], [{ x: 'degree' }], { rows: [{ x: 'degree' }] },
+            { x: 1 }, { y: 1 }, { z: 1 }, { x: 'degree', y: 'pagerank', z: 'betweenness' }
+        ]) {
+            PropTypes.resetWarningCache();
+            PropTypes.checkPropTypes({ encodeAxis: validator }, { encodeAxis: value }, 'prop', 'Graphistry');
+            assert.deepStrictEqual(errors, [], `accepted axis input ${String(value)}`);
+        }
+        for (const value of [{}, { axis: 'degree' }]) {
+            PropTypes.resetWarningCache();
+            PropTypes.checkPropTypes({ encodeAxis: validator }, { encodeAxis: value }, 'prop', 'Graphistry');
+            assert.equal(errors.length, 1);
+            assert.match(errors[0], /Failed prop type/);
+            errors.length = 0;
+        }
+    } finally {
+        console.error = originalError;
+    }
+});
+
+test('singular and plural icon props map to the same Graphistry operators with singular precedence', () => {
+    for (const [singular, plural, operator] of [
+        ['encodePointIcon', 'encodePointIcons', 'encodePointIcons'],
+        ['encodeEdgeIcon', 'encodeEdgeIcons', 'encodeEdgeIcons']
+    ]) {
+        for (const name of [singular, plural]) {
+            assert.equal(bindings.find((binding) => binding.name === name)?.jsCommand, operator, `${name} maps to ${operator}`);
+        }
+        assert.equal(isShadowedIconAlias(plural, { [singular]: ['kind'], [plural]: ['other'] }), true,
+            `${singular} wins when both names are supplied`);
+        assert.equal(isShadowedIconAlias(plural, { [plural]: ['kind'] }), false,
+            `${plural} remains usable on its own`);
+        assert.equal(isFallbackAliasActive(singular, { [plural]: ['kind'] }), true,
+            `${singular} defers reset when ${plural} remains active`);
+    }
+    for (const [canonical, deprecated] of [
+        ['neighborhoodHighlight', 'neighbhorhoodHighlight'],
+        ['neighborhoodHighlightHops', 'neighbhorhoodHighlightHops']
+    ]) {
+        assert.equal(isShadowedAlias(deprecated, { [canonical]: 'outgoing', [deprecated]: 'none' }), true,
+            `${canonical} wins over deprecated ${deprecated}`);
+        assert.equal(isShadowedAlias(deprecated, { [deprecated]: 'none' }), false,
+            `deprecated ${deprecated} remains usable on its own`);
+        assert.equal(isFallbackAliasActive(canonical, { [deprecated]: 'none' }), true,
+            `${canonical} defers reset when deprecated ${deprecated} remains active`);
     }
 });
 

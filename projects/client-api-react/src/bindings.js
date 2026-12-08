@@ -4,6 +4,15 @@ import PropTypes from 'prop-types';
 //See corresponding issue in index.js
 const panelNames = ['filters', 'exclusions', 'scene', 'labels', 'layout'];
 
+const legacyAxisPropType = (props, propName, componentName) => {
+    const value = props[propName];
+    if (value === undefined || value === null || (typeof value === 'object' && !Array.isArray(value)
+        && ['x', 'y', 'z'].some((key) => key in value))) {
+        return null;
+    }
+    return new Error(`Invalid prop ${propName} supplied to ${componentName}; expected legacy { x, y, z } axis object.`);
+};
+
 // react prop name :: [ react type, default name, maybe alt JS updateSetting prop, maybe alt JS method ]
 const bindingsTable = {
 	
@@ -15,6 +24,8 @@ const bindingsTable = {
     pointStrokeWidth:		[ PropTypes.number,      'defaultPointStrokeWidth',   undefined,      undefined],
     neighborhoodHighlight:  [ PropTypes.string,      'defaultNeighborhoodHighlight', undefined,   undefined],
     neighborhoodHighlightHops:  [ PropTypes.number,      'defaultNeighborhoodHighlightHops', undefined, undefined],
+    neighbhorhoodHighlight: [PropTypes.string, undefined, 'neighbhorhoodHighlight', undefined],
+    neighbhorhoodHighlightHops: [PropTypes.number, undefined, 'neighbhorhoodHighlightHops', undefined],
     edgeCurvature:          [ PropTypes.number,      'defaultEdgeCurvature',      undefined,      undefined],
     edgeOpacity:			[ PropTypes.number,      'defaultEdgeOpacity',        undefined,      undefined],
     pointOpacity:			[ PropTypes.number,      'defaultPointOpacity',       undefined,      undefined],
@@ -83,12 +94,25 @@ const bindingsTable = {
     ],
 
     encodeAxis: [
-        PropTypes.object,
+        PropTypes.oneOfType([
+            PropTypes.array,
+            PropTypes.shape({ rows: PropTypes.array.isRequired }),
+            legacyAxisPropType
+        ]),
         undefined,
         undefined,
         'encodeAxis'
     ],
 
+    encodePointIcon: [
+        PropTypes.oneOfType([
+            PropTypes.string,
+            PropTypes.array
+        ]),
+        undefined,
+        undefined,
+        'encodePointIcons'
+    ],
     encodePointIcons:  [
         PropTypes.oneOfType([
             PropTypes.string,
@@ -97,6 +121,15 @@ const bindingsTable = {
         'encodeDefaultPointIcons',
         undefined,
         'encodePointIcons'
+    ],
+    encodeEdgeIcon: [
+        PropTypes.oneOfType([
+            PropTypes.string,
+            PropTypes.array
+        ]),
+        undefined,
+        undefined,
+        'encodeEdgeIcons'
     ],
     encodeEdgeIcons:  [
         PropTypes.oneOfType([
@@ -132,3 +165,28 @@ const calls = bindings.map(b => b.jsCommand).filter(Boolean).concat([
 ])
 
 export { bindings, panelNames, calls };
+
+const bindingPrecedence = Object.freeze({
+    encodePointIcons: 'encodePointIcon',
+    encodeEdgeIcons: 'encodeEdgeIcon',
+    neighbhorhoodHighlight: 'neighborhoodHighlight',
+    neighbhorhoodHighlightHops: 'neighborhoodHighlightHops'
+});
+
+const fallbackAliases = Object.freeze(
+    Object.fromEntries(Object.entries(bindingPrecedence).map(([alias, preferred]) => [preferred, alias]))
+);
+
+export const REACT_SETTING_NAMES = Object.freeze(Object.keys(bindingsTable));
+
+export function isShadowedAlias(name, props) {
+    const preferredName = bindingPrecedence[name];
+    return preferredName !== undefined && props[preferredName] !== undefined;
+}
+
+export function isFallbackAliasActive(name, props) {
+    const aliasName = fallbackAliases[name];
+    return aliasName !== undefined && props[aliasName] !== undefined;
+}
+
+export const isShadowedIconAlias = isShadowedAlias;
