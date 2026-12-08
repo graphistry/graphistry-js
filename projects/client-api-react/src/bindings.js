@@ -168,12 +168,25 @@ export { bindings, panelNames, calls };
 
 const bindingPrecedence = Object.freeze({
     encodePointIcons: 'encodePointIcon',
-    encodeEdgeIcons: 'encodeEdgeIcon'
+    encodeEdgeIcons: 'encodeEdgeIcon',
+    neighbhorhoodHighlight: 'neighborhoodHighlight',
+    neighbhorhoodHighlightHops: 'neighborhoodHighlightHops'
 });
+
+const fallbackAliases = Object.freeze(
+    Object.fromEntries(Object.entries(bindingPrecedence).map(([alias, preferred]) => [preferred, alias]))
+);
 
 export const REACT_SETTING_NAMES = Object.freeze(Object.keys(bindingsTable));
 
-export function isShadowedIconAlias(name, props) {
+export function isShadowedAlias(name, props) {
     const preferredName = bindingPrecedence[name];
     return preferredName !== undefined && props[preferredName] !== undefined;
 }
+
+export function isFallbackAliasActive(name, props) {
+    const aliasName = fallbackAliases[name];
+    return aliasName !== undefined && props[aliasName] !== undefined;
+}
+
+export const isShadowedIconAlias = isShadowedAlias;
