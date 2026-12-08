@@ -158,6 +158,16 @@
       "issue": "https://github.com/graphistry/graphistry-js/issues/208"
     },
     {
+      "id": "api.encodeAxis.1",
+      "reason": "#195: encodeAxis({ x, y, z }) is normalized to rows and emits the legacy-shape deprecation warning.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/195"
+    },
+    {
+      "id": "react.binding.encodeAxis",
+      "reason": "#195: encodeAxis({ x, y, z }) is normalized to rows and emits the legacy-shape deprecation warning.",
+      "issue": "https://github.com/graphistry/graphistry-js/issues/195"
+    },
+    {
       "id": "api.updateSetting.5",
       "reason": "#197: retain the misspelled neighborhoodHighlight alias and warn while resolving the corrected model path.",
       "issue": "https://github.com/graphistry/graphistry-js/issues/197"
@@ -196,6 +206,16 @@
   "baselines": {
     "5.1.9": {
       "entries": [
+        {
+          "id": "api.encodeAxis.1",
+          "reason": "#195: encodeAxis({ x, y, z }) is normalized to rows and emits the legacy-shape deprecation warning.",
+          "issue": "https://github.com/graphistry/graphistry-js/issues/195"
+        },
+        {
+          "id": "react.binding.encodeAxis",
+          "reason": "#195: encodeAxis({ x, y, z }) is normalized to rows and emits the legacy-shape deprecation warning.",
+          "issue": "https://github.com/graphistry/graphistry-js/issues/195"
+        },
         {
           "id": "api.updateSetting.5",
           "reason": "#197: retain the misspelled neighborhoodHighlight alias and warn while resolving the corrected model path.",
