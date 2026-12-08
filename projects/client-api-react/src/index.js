@@ -7,6 +7,7 @@ import { graphistryJS, updateSetting, encodeAxis } from '@graphistry/client-api'
 import * as gAPI from '@graphistry/client-api';
 import { ajax, catchError, concatMap, first, forkJoin, map, of, shareReplay, switchMap, tap } from '@graphistry/client-api';  // avoid explicit rxjs dep
 import { bg } from './bg';
+import { caughtCommand } from './command-error.js';
 import { bindings, panelNames, calls, isFallbackAliasActive, isShadowedAlias, REACT_SETTING_NAMES } from './bindings.js';
 import { graphURL, panelToggle, createGraphName, cancelReplacedClientSubscriptions, URL_PARAM_NAMES } from './embed.js';
 import { Client as ClientBase, ClientPKey as ClientPKeyBase, selectionUpdates, subscribeLabels, playUpdates } from '@graphistry/client-api';
@@ -226,17 +227,6 @@ const ETLUploader = (props) => {
 };
 
 
-function catchGError({ tolerateLoadErrors, g, msg, payload }) {
-    return catchError(err => {
-        console.error(msg, payload, err);
-        if (tolerateLoadErrors) {
-            return of(g.updateStateWithResult({ msg, err }));
-        }
-        throw err;
-    });
-}
-
-
 function propsToCommands({ g, props, prevState, axesMap, tolerateLoadErrors, initial = false, hasExplicitBackgroundColor = true }) {
 
     const commands = {};
@@ -251,27 +241,31 @@ function propsToCommands({ g, props, prevState, axesMap, tolerateLoadErrors, ini
         if (val === undefined && isFallbackAliasActive(name, props)) return;
         const wasShadowed = isShadowedAlias(name, prevState);
         if (prevState[name] !== val || (wasShadowed && val !== undefined)) {
-            if (jsCommand) {
-                console.debug('js cmd', jsCommand);
-                if (!gAPI[jsCommand]) {
-                    throw new Error(`Resolved operator ${jsCommand} not in GraphistryJS; GraphistryJS<>GraphistryReac version mismatch?`);
-                }
-
-            }
-            commands[name] =
-                of(g).pipe(
-                    !jsCommand ? updateSetting(jsName, val) : gAPI[jsCommand](val),
-                    catchGError({
-                        tolerateLoadErrors,
-                        g,
-                        msg: `Error running GraphistryJS command`,
-                        payload: { g, name, jsName, jsCommand, val, tolerateLoadErrors }
-                    }));
+            commands[name] = caughtCommand({
+                g,
+                createOperator: () => {
+                    if (!jsCommand) return updateSetting(jsName, val);
+                    console.debug('js cmd', jsCommand);
+                    if (!gAPI[jsCommand]) {
+                        throw new Error('Resolved operator ' + jsCommand + ' not in GraphistryJS; GraphistryJS<>GraphistryReac version mismatch?');
+                    }
+                    return gAPI[jsCommand](val);
+                },
+                tolerateLoadErrors,
+                msg: 'Error running GraphistryJS command',
+                payload: { g, name, jsName, jsCommand, val, tolerateLoadErrors }
+            });
         }
     });
     if (props.axes && !axesMap.has(props.axes)) {
         axesMap.set(props.axes, true);
-        commands['axes'] = of(g).pipe(encodeAxis(props.axes));
+        commands['axes'] = caughtCommand({
+            g,
+            createOperator: () => encodeAxis(props.axes),
+            tolerateLoadErrors,
+            msg: 'Error running GraphistryJS command',
+            payload: { g, name: 'axes', val: props.axes, tolerateLoadErrors }
+        });
     }
 
     // false or unset closes the panel that was open (it used to throw on the false value)
@@ -279,15 +273,13 @@ function propsToCommands({ g, props, prevState, axesMap, tolerateLoadErrors, ini
     if (toggle) {
         const { panelName, isEnabling } = toggle;
         const propName = panelNameToPropName(panelName);
-        commands[propName] =
-            of(g).pipe(
-                gAPI.togglePanel(panelName, isEnabling),
-                catchGError({
-                    tolerateLoadErrors,
-                    g,
-                    msg: `Error toggling panel`,
-                    payload: { g, panelName, propName, props, tolerateLoadErrors }
-                }));
+        commands[propName] = caughtCommand({
+            g,
+            createOperator: () => gAPI.togglePanel(panelName, isEnabling),
+            tolerateLoadErrors,
+            msg: 'Error toggling panel',
+            payload: { g, panelName, propName, props, tolerateLoadErrors }
+        });
     }
     console.debug('togglePanel', { togglePanel: props.togglePanel, toggle, commands });
 
@@ -311,7 +303,8 @@ function snapshotProps(props) {
     return snapshot;
 }
 
-function applyLatestProps({ g, propsRef, initialization, axesMap }) {
+function applyLatestProps({ g, propsRef, initialization, axesMap, isActive }) {
+    if (!isActive()) return of(g);
     const latestProps = propsRef.current;
     const propsToApply = { ...latestProps };
     ['filters', 'exclusions'].forEach(name => {
@@ -336,7 +329,7 @@ function applyLatestProps({ g, propsRef, initialization, axesMap }) {
     initialization.appliedProps = snapshotProps(latestProps);
     return forkJoin(commands).pipe(
         map(hits => g.updateStateWithResult(hits)),
-        concatMap(updatedG => applyLatestProps({ g: updatedG, propsRef, initialization, axesMap }))
+        concatMap(updatedG => applyLatestProps({ g: updatedG, propsRef, initialization, axesMap, isActive }))
     );
 }
 
@@ -381,7 +374,9 @@ function handleUpdates({ g, gRef, isFirstRun, axesMap, props, inFlight }) {
             return;
         }
 
-        const commands = propsToCommands({ g, props, prevState, axesMap });
+        const commands = propsToCommands({
+            g, props, prevState, axesMap, tolerateLoadErrors: props.tolerateLoadErrors
+        });
 
         if (Object.keys(commands).length) {
             console.debug('dispatched all updating settings', commands);
@@ -420,11 +415,14 @@ function generateIframeRef({
     const subRef = useRef(null);
     const propsRef = useRef(props);
     const explicitBackgroundColorRef = useRef(hasExplicitBackgroundColor);
+    const lifecycleRef = useRef(null);
     propsRef.current = props;
     explicitBackgroundColorRef.current = hasExplicitBackgroundColor;
 
     return useCallback(iframe => {
         if (iframe && url) {
+            const lifecycle = { active: true };
+            lifecycleRef.current = lifecycle;
             console.debug('@generateIframeRef callback', { iframe, url });
             let loaded = false;
             setLoading(true);
@@ -474,7 +472,8 @@ function generateIframeRef({
                                     const commandResults = Object.keys(commands).length ? forkJoin(commands) : of([]);
                                     initialization.results = commandResults.pipe(
                                         concatMap(hits => applyLatestProps({
-                                            g: g.updateStateWithResult(hits), propsRef, initialization, axesMap
+                                            g: g.updateStateWithResult(hits), propsRef, initialization, axesMap,
+                                            isActive: () => lifecycle.active
                                         })),
                                         tap({
                                             error: () => {
@@ -523,6 +522,8 @@ function generateIframeRef({
             const cleanup = () => {
                 // React 19 ref cleanup: the iframe was detached (unmount or a new URL)
                 console.debug('iframe unmounted!', iframe);
+                lifecycle.active = false;
+                if (lifecycleRef.current === lifecycle) lifecycleRef.current = null;
                 gRef.current = null;
                 setG(null);
                 cancelReplacedClientSubscriptions(inFlight.current, null);
@@ -539,6 +540,8 @@ function generateIframeRef({
         } else {
             // before React 19 a detached ref is called with null instead of running the cleanup
             console.debug('no iframe', typeof (iframe), { iframe, url });
+            if (lifecycleRef.current) lifecycleRef.current.active = false;
+            lifecycleRef.current = null;
             gRef.current = null;
             setG(null);
             cancelReplacedClientSubscriptions(inFlight.current, null);

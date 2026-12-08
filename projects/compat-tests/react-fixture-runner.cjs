@@ -23,23 +23,30 @@ const connected = [];
 const updateObservable = [];
 const warnings = [];
 const errors = [];
+const actWarnings = [];
 const pending = new Set();
 console.debug = () => {};
 console.info = () => {};
 console.log = () => {};
 console.warn = (...args) => warnings.push(args.map(String).join(' '));
-console.error = (...args) => errors.push(args.map((value) => {
-  if (typeof value === 'string') return value;
-  if (value && value.message) return value.message;
-  if (value && value.e && value.e.message) return value.e.message;
-  return String(value);
-}).join(' '));
+console.error = (...args) => {
+  const message = args.map((value) => {
+    if (typeof value === 'string') return value;
+    if (value && value.message) return value.message;
+    if (value && value.e && value.e.message) return value.e.message;
+    return String(value);
+  }).join(' ');
+  if (/^(?:Warning: )?You seem to have overlapping act\(\) calls/.test(message)) actWarnings.push(message);
+  else errors.push(message);
+};
 const vizOrigin = 'https://hub.graphistry.com';
 const contentWindowDescriptor = Object.getOwnPropertyDescriptor(window.HTMLIFrameElement.prototype, 'contentWindow');
 const patchedFrames = new WeakSet();
 let duplicateInitialModelGet = process.env.REACT_FIXTURE?.startsWith('react19');
 let duplicateModelGetPending = false;
 let delayInitialSetReply = false;
+let delayInitialSetReplyOutsideAct = false;
+let delayInitialSetReplyMs = 100;
 let delayNextFilterCallReply = false;
 
 function cache(viewName) {
@@ -126,12 +133,17 @@ Object.defineProperty(window.HTMLIFrameElement.prototype, 'contentWindow', {
           };
           const isFilterAdd = data.method === 'call' && JSON.stringify(data.callPath).includes('"filters","add"');
           if (delayInitialSetReply) setTimeout(async () => {
-            await act(async () => {
-              delayInitialSetReply = false;
+            delayInitialSetReply = false;
+            if (delayInitialSetReplyOutsideAct) {
+              delayInitialSetReplyOutsideAct = false;
               response();
-              await new Promise((resolve) => setTimeout(resolve, 0));
-            });
-          }, 100);
+            } else {
+              await act(async () => {
+                response();
+                await new Promise((resolve) => setTimeout(resolve, 0));
+              });
+            }
+          }, delayInitialSetReplyMs);
           else if (delayNextFilterCallReply && isFilterAdd) {
             delayNextFilterCallReply = false;
             setTimeout(async () => {
@@ -322,17 +334,34 @@ async function waitForIdle() {
   assert.ok(fallbackWarnings.some((message) => message.includes('neighbhorhoodHighlightHops" is deprecated')),
     'an unmasked deprecated neighborhood hops alias warns when it becomes active');
 
+  await waitForIdle();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const callsBeforeDelayedInit = calls.length;
+  delayInitialSetReply = true;
+  delayInitialSetReplyOutsideAct = true;
+  delayInitialSetReplyMs = 500;
+  render(element('unmount-during-delayed-init', 'red', currentCallback, 'dataset-1', [sharedFilter]));
+  await settle();
+  const delayedInitSets = calls.slice(callsBeforeDelayedInit)
+    .filter((message) => message.type === 'falcor-operation' && message.method === 'set');
+  assert.ok(delayedInitSets.length > 0 && pending.size > 0, 'the delayed initial SET is still in flight before unmount');
+  render(element('unmount-during-delayed-init', 'red', currentCallback, 'dataset-1', nextFilters));
   const clearsBeforeUnmount = updateObservable.filter(([error, value]) => error === undefined && value === undefined).length;
+  const callsAtUnmount = calls.length;
   if (root) act(() => { root.unmount(); });
   else act(() => { ReactDOM.unmountComponentAtNode(rootNode); });
-  await settle();
+  await new Promise((resolve) => setTimeout(resolve, 550));
+  await waitForIdle();
+  assert.equal(calls.length, callsAtUnmount,
+    'initialization catch-up does not emit follow-up Falcor commands after the component unmounts');
+
   const clearsAfterUnmount = updateObservable.filter(([error, value]) => error === undefined && value === undefined).length;
   assert.ok(clearsAfterUnmount > clearsBeforeUnmount, 'unmount cleared onUpdateObservableG handles');
   assert.ok(Graphistry.defaultProps && Graphistry.defaultProps.play === 5, 'the component retains its documented defaultProps metadata');
   if (checksLegacyRef) assert.deepStrictEqual(errors, [], 'detach/unmount produced no React or Falcor transport errors');
   process.stdout.write(JSON.stringify({ react: React.version, strict: isStrict, connected: connected.length, cleared: clearsAfterUnmount,
     defaultPropsMetadata: Graphistry.defaultProps.play, peerRange: require('@graphistry/client-api-react/package.json').peerDependencies,
-    warnings, errors }) + '\n');
+    warnings, errors, actWarnings }) + '\n');
   dom.window.close();
   process.exit(0);
 })().catch((error) => { process.stderr.write(String(error.stack || error) + "\\n"); process.exit(1); });

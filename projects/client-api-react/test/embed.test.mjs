@@ -4,6 +4,8 @@ import assert from 'assert';
 import PropTypes from 'prop-types';
 import { graphURL, panelToggle, createGraphName, cancelReplacedClientSubscriptions, URL_PARAM_NAMES } from '../src/embed.js';
 import { bindings, isFallbackAliasActive, isShadowedAlias, isShadowedIconAlias, REACT_SETTING_NAMES } from '../src/bindings.js';
+import { caughtCommand } from '../src/command-error.js';
+import { forkJoin, map, of } from '@graphistry/client-api';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -152,6 +154,31 @@ test('singular and plural icon props map to the same Graphistry operators with s
         assert.equal(isFallbackAliasActive(canonical, { [deprecated]: 'none' }), true,
             `${canonical} defers reset when deprecated ${deprecated} remains active`);
     }
+});
+
+
+test('synchronous operator creation errors are tolerated without dropping sibling commands', async () => {
+    const logged = [];
+    const originalError = console.error;
+    console.error = (...args) => logged.push(args);
+    let siblingApplied = false;
+    const g = { updateStateWithResult: (value) => ({ ...value, tolerated: true }) };
+    const result = await new Promise((resolve, reject) => forkJoin({
+        invalid: caughtCommand({
+            g,
+            createOperator: () => { throw new TypeError('invalid axis shape'); },
+            tolerateLoadErrors: true,
+            msg: 'Error running GraphistryJS command',
+            payload: { name: 'axes' }
+        }),
+        sibling: of(g).pipe(map(() => { siblingApplied = true; return 'background-applied'; }))
+    }).subscribe({ next: resolve, error: reject }));
+    console.error = originalError;
+    assert.equal(siblingApplied, true);
+    assert.equal(result.invalid.tolerated, true);
+    assert.equal(result.sibling, 'background-applied');
+    assert.equal(logged.length, 1);
+    assert.equal(logged[0][0], 'Error running GraphistryJS command');
 });
 
 let failed = 0;
