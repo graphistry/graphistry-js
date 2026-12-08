@@ -45,7 +45,7 @@ document.addEventListener(&quot;DOMContentLoaded&quot;, function () {
         .subscribe();
 
 });
-</code></pre><h2>Uploads</h2><p>You can also use the library to configure &amp; upload visualization data, and get back dataset IDs to embed as a live visualization:</p><pre class="prettyprint source lang-javascript"><code>import { Client, Dataset, File, EdgeFile, NodeFile } from '@graphistry/client-api';
+</code></pre><h2>Axis encoding</h2><p><code>encodeAxis</code> accepts an array of axis rows or an object with a <code>rows</code> array. It still accepts the legacy <code>{ x, y, z }</code> object for compatibility, but emits a deprecation warning; migrate to an array or <code>{ rows: [...] }</code>. Pass <code>undefined</code> or <code>null</code> to reset the axis encoding; unsupported shapes throw an actionable <code>TypeError</code>.</p><h2>Uploads</h2><p>You can also use the library to configure &amp; upload visualization data, and get back dataset IDs to embed as a live visualization:</p><pre class="prettyprint source lang-javascript"><code>import { Client, Dataset, File, EdgeFile, NodeFile } from '@graphistry/client-api';
 
 //defaults: 'https', 'hub.graphistry.com', 'https://hub.graphistry.com'
 const client = new Client('my_username', 'my_password');
