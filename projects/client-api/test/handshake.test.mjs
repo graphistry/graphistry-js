@@ -629,7 +629,41 @@ test('encodeAxis accepts row arrays and { rows } and rejects invalid shapes', as
     const wrappedValue = wrappedEnvelope.paths[0].reduce((node, part) => node && node[part], wrappedEnvelope.jsonGraph);
     assert.deepStrictEqual(wrappedValue.value.rows, rows);
     assert.deepStrictEqual(wrappedEnvelope.paths[0], directEnvelope.paths[0]);
-    for (const invalid of [null, false, 1, 'degree', {}, { rows: 'degree' }, { axis: 'degree' }]) {
+    await runCommand(a.latest(), 'encodeAxis', []);
+    const emptyEnvelope = lastSetOperation(frame).jsonGraphEnvelope;
+    const emptyValue = emptyEnvelope.paths[0].reduce((node, part) => node && node[part], emptyEnvelope.jsonGraph);
+    assert.deepStrictEqual(emptyValue.value.rows, []);
+    assert.equal(emptyValue.value.reset, false);
+
+    const nullProtoWrapped = Object.assign(Object.create(null), { rows });
+    await runCommand(a.latest(), 'encodeAxis', nullProtoWrapped);
+    const nullProtoEnvelope = lastSetOperation(frame).jsonGraphEnvelope;
+    const nullProtoValue = nullProtoEnvelope.paths[0].reduce((node, part) => node && node[part], nullProtoEnvelope.jsonGraph);
+    assert.deepStrictEqual(nullProtoValue.value.rows, rows);
+
+    const nullProtoLegacy = Object.assign(Object.create(null), { x: 'degree' });
+    const nullProtoWarnings = [];
+    console.warn = (message) => nullProtoWarnings.push(message);
+    try {
+        await runCommand(a.latest(), 'encodeAxis', nullProtoLegacy);
+    } finally {
+        console.warn = originalWarn;
+    }
+    assert.equal(nullProtoWarnings.length, 1);
+    assert.match(nullProtoWarnings[0], /deprecated/);
+    const nullProtoLegacyEnvelope = lastSetOperation(frame).jsonGraphEnvelope;
+    const nullProtoLegacyValue = nullProtoLegacyEnvelope.paths[0].reduce((node, part) => node && node[part], nullProtoLegacyEnvelope.jsonGraph);
+    assert.deepStrictEqual(nullProtoLegacyValue.value.rows, [nullProtoLegacy]);
+
+    for (const resetInput of [undefined, null]) {
+        await runCommand(a.latest(), 'encodeAxis', resetInput);
+        const resetEnvelope = lastSetOperation(frame).jsonGraphEnvelope;
+        const resetValue = resetEnvelope.paths[0].reduce((node, part) => node && node[part], resetEnvelope.jsonGraph);
+        assert.equal(resetValue.value.reset, true);
+        assert.equal(resetValue.value.rows, undefined);
+    }
+
+    for (const invalid of [false, 1, 'degree', {}, { rows: null }, { rows: 'degree' }, { axis: 'degree' }]) {
         assert.throws(() => encodeAxis(invalid), {
             name: 'TypeError',
             message: /expects an array of axis rows, an object with a rows array/

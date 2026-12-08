@@ -545,34 +545,35 @@ chainList.resetEdgeColor = resetEdgeColor;
 /**
  * @function encodeAxis
  * @description Add an axis to the graph
- * @param {Array<Object>|Object|undefined} axis - Axis rows, an object with a rows array or deprecated legacy x/y/z keys, or undefined to reset.
+ * @param {Array<Object>|Object|null|undefined} axis - Axis rows, an object with a rows array or deprecated legacy x/y/z keys, or null/undefined to reset.
  * @return {@link GraphistryState} A {@link GraphistryState} {@link Observable} that emits the result of the operation
  */
 export function encodeAxis(axis) {
+    const isReset = axis === undefined || axis === null;
     let rows;
-    if (axis === undefined) {
+    if (isReset) {
         rows = undefined;
     } else if (Array.isArray(axis)) {
         rows = axis;
-    } else if (axis !== null && typeof axis === 'object' && !Array.isArray(axis)) {
+    } else if (typeof axis === 'object') {
         if ('rows' in axis && Array.isArray(axis.rows)) {
             rows = axis.rows;
         } else {
             const keys = Object.keys(axis);
             const isLegacyAxis = keys.some(key => ['x', 'y', 'z'].includes(key));
             if (!isLegacyAxis) {
-                throw new TypeError('encodeAxis(axis) expects an array of axis rows, an object with a rows array, a legacy { x, y, z } object, or undefined to reset');
+                throw new TypeError('encodeAxis(axis) expects an array of axis rows, an object with a rows array, a legacy { x, y, z } object, or null/undefined to reset');
             }
             console.warn('encodeAxis({ x, y, z }) is deprecated; use an array of axis rows or { rows: [...] } instead.');
             rows = [axis];
         }
     } else {
-        throw new TypeError('encodeAxis(axis) expects an array of axis rows, an object with a rows array, a legacy { x, y, z } object, or undefined to reset');
+        throw new TypeError('encodeAxis(axis) expects an array of axis rows, an object with a rows array, a legacy { x, y, z } object, or null/undefined to reset');
     }
 
     const value = $value(`encodings.point.axis`,
         {
-            reset: axis === undefined, name: 'user_' + Math.random(),
+            reset: isReset, name: 'user_' + Math.random(),
             encodingType: 'axis', graphType: 'point', attribute: 'degree', variation: 'categorical',
             rows
         });

@@ -109,7 +109,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 ## Axis encoding
 
-`encodeAxis` accepts an array of axis rows or an object with a `rows` array. It still accepts the legacy `{ x, y, z }` object for compatibility, but emits a deprecation warning; migrate to an array or `{ rows: [...] }`. Pass `undefined` to reset the axis encoding; unsupported shapes throw an actionable `TypeError`.
+`encodeAxis` accepts an array of axis rows or an object with a `rows` array. It still accepts the legacy `{ x, y, z }` object for compatibility, but emits a deprecation warning; migrate to an array or `{ rows: [...] }`. Pass `undefined` or `null` to reset the axis encoding; unsupported shapes throw an actionable `TypeError`.
 
 ## Uploads
 
