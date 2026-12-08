@@ -29,6 +29,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 ### Added
 
+* Invalid `encodeAxis` shapes now raise an actionable `TypeError` before a Falcor write.
 * `node-api` exports the `ClientType` union for password and personal-key clients.
 * Added frozen `REACT_SETTING_NAMES` and `URL_PARAM_NAMES` exports and singular icon prop aliases; deprecated neighborhood setting misspellings now warn.
 * Added protocol, upload, and React lifecycle coverage for the corrected behavior.

@@ -52,29 +52,28 @@ meaning or an authorized change; test counterexamples for scope, conditions, tim
 
 ### Claude subagent artifact names
 
-Claude Code subagent Write can reject Markdown basenames beginning with `report`, `summary`,
-`findings`, or `analysis`, case-insensitively
-([Claude Code #44657](https://github.com/anthropics/claude-code/issues/44657)).
-Apply this naming guidance in task prompts and check that expected artifacts exist before using them. Every delegated artifact must reach disk. Put these rules in each spawn prompt, including
-prompts a subagent writes for its own workers:
-1. Give Markdown files a subagent may write a descriptive prefix such as `worker-` (e.g.
-   `worker-findings-parser.md`); update task prompts and their readers together.
-2. If Write rejects a file anyway, return its content and intended path, as the error asks.
-3. The receiver Writes returned content verbatim, only inside the artifact directory it delegated;
-   it reports any path outside it instead of writing it. A receiver that is also a subagent and is
-   rejected forwards the content upward the same way.
-4. Each receiver verifies an expected artifact exists and is nonempty before using or reporting it.
-   A forwarder instead reports the path as pending and may use the content it holds; the writer
-   verifies. Recover a missing artifact by rule 3 or a rerun, never by skipping it.
-Never route around a rejection: no renamed retry, shell, or other writing tool.
+Claude Code can reject Markdown files written by a subagent when their basenames begin with
+`report`, `summary`, `findings`, or `analysis` (case-insensitive). Give delegated artifacts a
+descriptive prefix such as `worker-`, and update the task prompt and every reader together.
+
+- Include the naming rule and intended artifact path in every delegation prompt, including nested
+  delegations.
+- If the writer rejects a path, it returns the content and intended path. Do not retry under a
+  different name or route around the rejection with another write method.
+- The receiver writes returned content verbatim only inside the artifact directory it owns. It
+  reports any path outside that directory instead of writing there.
+- The writer verifies that each expected artifact exists and is nonempty before it is used or
+  reported. A forwarder may pass the content upward while marking the artifact pending; the
+  responsible writer completes the write or reruns the task.
 
 ### Outcome ownership
 
-Plan the agreed outcome across its applicable lifecycle; do not narrow it to match completed work.
-Close small, direct gaps in the same theme. Record required-outcome deferrals beside the step as
-`**user_decision**: <quote>`, with owner and due point; existing decisions remain valid, but issue
-status alone is not a decision. Create follow-up issues or PRs only when authorized.
-Proof must demonstrate the required outcome; a captured failure does not pass it.
+Plan the agreed user outcome across the lifecycle that applies; do not reduce it to the work already
+implemented. Close small, direct gaps in the same theme at shared boundaries. A required deferral
+needs the user's recorded decision, an owner, and a due point beside the step. Existing user
+decisions remain valid, but issue status or a documented failure is not a decision. Create a follow-up
+issue or PR only when authorized. Acceptance evidence must prove the required outcome, not merely
+record an unsuccessful attempt.
 
 ## Template
 
@@ -112,15 +111,28 @@ Proof must demonstrate the required outcome; a captured failure does not pass it
 
 ## Quick Reference
 ```bash
-# Reload plan
+# Reload the owned plan
 cat plans/[task_name]/plan.md
 
-# Local validation before pushing
-npm run lint && npm run build  # GraphistryJS root sweep; inspect package scripts for focused checks
+# Install and run the GraphistryJS workspace checks from the repository root
+npm ci
+npm run lint
+npm run build
 
-# CI monitoring
+# Run package tests only when the package defines the selected script
+npm test --workspace=@graphistry/js-upload-api
+npm run test:unit --workspace=@graphistry/client-api
+npm run test:unit --workspace=@graphistry/client-api-react
+
+# Run repository-specific checks when the change needs them
+tools/check-version-agnostic.sh
+npm run docs:test --workspace=@graphistry/node-api
+
 gh pr checks [PR] --watch
 ```
+
+Inspect the root and package scripts before selecting a command; a workspace package may not define
+every test, lint, build, or documentation script.
 
 ## Status Legend
 - TODO: Not started
