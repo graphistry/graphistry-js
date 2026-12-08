@@ -5,8 +5,9 @@ import shallowEqual from 'shallowequal';
 
 import { graphistryJS, updateSetting, encodeAxis } from '@graphistry/client-api';
 import * as gAPI from '@graphistry/client-api';
-import { ajax, catchError, first, forkJoin, map, of, switchMap, tap } from '@graphistry/client-api';  // avoid explicit rxjs dep
+import { ajax, catchError, concatMap, first, forkJoin, map, of, shareReplay, switchMap, tap } from '@graphistry/client-api';  // avoid explicit rxjs dep
 import { bg } from './bg';
+import { caughtCommand } from './command-error.js';
 import { bindings, panelNames, calls, isFallbackAliasActive, isShadowedAlias, REACT_SETTING_NAMES } from './bindings.js';
 import { graphURL, panelToggle, createGraphName, cancelReplacedClientSubscriptions, URL_PARAM_NAMES } from './embed.js';
 import { Client as ClientBase, ClientPKey as ClientPKeyBase, selectionUpdates, subscribeLabels, playUpdates } from '@graphistry/client-api';
@@ -117,7 +118,6 @@ const defaultProps = {
     iframeStyle: {},
     iframeProps: {},
     allowFullScreen: true,
-    backgroundColor: '#333339',
     play: 5,
     showInfo: true,
     showMenu: true,
@@ -227,47 +227,45 @@ const ETLUploader = (props) => {
 };
 
 
-function catchGError({ tolerateLoadErrors, g, msg, payload }) {
-    return catchError(err => {
-        console.error(msg, payload, err);
-        if (tolerateLoadErrors) {
-            return of(g.updateStateWithResult({ msg, err }));
-        }
-        throw err;
-    });
-}
-
-
-function propsToCommands({ g, props, prevState, axesMap, tolerateLoadErrors }) {
+function propsToCommands({ g, props, prevState, axesMap, tolerateLoadErrors, initial = false, hasExplicitBackgroundColor = true }) {
 
     const commands = {};
     bindings.forEach(({ name, jsName, jsCommand }) => {
         if (isShadowedAlias(name, props)) return;
         const val = props[name];
+        // Additive filter APIs require arrays; an omitted prop means no operation.
+        if ((name === "filters" || name === "exclusions") && val === undefined) return;
+        if (name === 'backgroundColor' && (
+            val === null || val === false || val === '' || (initial && !hasExplicitBackgroundColor)
+        )) return;
         if (val === undefined && isFallbackAliasActive(name, props)) return;
         const wasShadowed = isShadowedAlias(name, prevState);
         if (prevState[name] !== val || (wasShadowed && val !== undefined)) {
-            if (jsCommand) {
-                console.debug('js cmd', jsCommand);
-                if (!gAPI[jsCommand]) {
-                    throw new Error(`Resolved operator ${jsCommand} not in GraphistryJS; GraphistryJS<>GraphistryReac version mismatch?`);
-                }
-
-            }
-            commands[name] =
-                of(g).pipe(
-                    !jsCommand ? updateSetting(jsName, val) : gAPI[jsCommand](val),
-                    catchGError({
-                        tolerateLoadErrors,
-                        g,
-                        msg: `Error running GraphistryJS command`,
-                        payload: { g, name, jsName, jsCommand, val, tolerateLoadErrors }
-                    }));
+            commands[name] = caughtCommand({
+                g,
+                createOperator: () => {
+                    if (!jsCommand) return updateSetting(jsName, val);
+                    console.debug('js cmd', jsCommand);
+                    if (!gAPI[jsCommand]) {
+                        throw new Error('Resolved operator ' + jsCommand + ' not in GraphistryJS; GraphistryJS<>GraphistryReac version mismatch?');
+                    }
+                    return gAPI[jsCommand](val);
+                },
+                tolerateLoadErrors,
+                msg: 'Error running GraphistryJS command',
+                payload: { g, name, jsName, jsCommand, val, tolerateLoadErrors }
+            });
         }
     });
     if (props.axes && !axesMap.has(props.axes)) {
         axesMap.set(props.axes, true);
-        commands['axes'] = of(g).pipe(encodeAxis(props.axes));
+        commands['axes'] = caughtCommand({
+            g,
+            createOperator: () => encodeAxis(props.axes),
+            tolerateLoadErrors,
+            msg: 'Error running GraphistryJS command',
+            payload: { g, name: 'axes', val: props.axes, tolerateLoadErrors }
+        });
     }
 
     // false or unset closes the panel that was open (it used to throw on the false value)
@@ -275,15 +273,13 @@ function propsToCommands({ g, props, prevState, axesMap, tolerateLoadErrors }) {
     if (toggle) {
         const { panelName, isEnabling } = toggle;
         const propName = panelNameToPropName(panelName);
-        commands[propName] =
-            of(g).pipe(
-                gAPI.togglePanel(panelName, isEnabling),
-                catchGError({
-                    tolerateLoadErrors,
-                    g,
-                    msg: `Error toggling panel`,
-                    payload: { g, panelName, propName, props, tolerateLoadErrors }
-                }));
+        commands[propName] = caughtCommand({
+            g,
+            createOperator: () => gAPI.togglePanel(panelName, isEnabling),
+            tolerateLoadErrors,
+            msg: 'Error toggling panel',
+            payload: { g, panelName, propName, props, tolerateLoadErrors }
+        });
     }
     console.debug('togglePanel', { togglePanel: props.togglePanel, toggle, commands });
 
@@ -294,6 +290,47 @@ function propsToCommands({ g, props, prevState, axesMap, tolerateLoadErrors }) {
     */
     console.debug('commands', commands);
     return commands;
+}
+
+function snapshotProps(props) {
+    const snapshot = {};
+    bindings.forEach(({ name }) => { snapshot[name] = props[name]; });
+    panelNames.forEach(panelName => {
+        const propName = panelNameToPropName(panelName);
+        snapshot[propName] = props[propName];
+    });
+    snapshot.togglePanel = props.togglePanel;
+    return snapshot;
+}
+
+function applyLatestProps({ g, propsRef, initialization, axesMap, isActive }) {
+    if (!isActive()) return of(g);
+    const latestProps = propsRef.current;
+    const propsToApply = { ...latestProps };
+    ['filters', 'exclusions'].forEach(name => {
+        const current = latestProps[name];
+        const previous = initialization.appliedProps[name];
+        if (Array.isArray(current) && Array.isArray(previous)) {
+            const additions = current.filter(value => !previous.includes(value));
+            propsToApply[name] = additions.length ? additions : previous;
+        }
+    });
+    const commands = propsToCommands({
+        g,
+        props: propsToApply,
+        prevState: initialization.appliedProps,
+        axesMap,
+        tolerateLoadErrors: latestProps.tolerateLoadErrors
+    });
+    if (!Object.keys(commands).length) return of(g);
+
+    // Advance the baseline before issuing the pass. The next pass checks the latest render again,
+    // so prop changes that arrive while these commands are in flight are serialized after them.
+    initialization.appliedProps = snapshotProps(latestProps);
+    return forkJoin(commands).pipe(
+        map(hits => g.updateStateWithResult(hits)),
+        concatMap(updatedG => applyLatestProps({ g: updatedG, propsRef, initialization, axesMap, isActive }))
+    );
 }
 
 function handleUpdates({ g, gRef, isFirstRun, axesMap, props, inFlight }) {
@@ -337,7 +374,9 @@ function handleUpdates({ g, gRef, isFirstRun, axesMap, props, inFlight }) {
             return;
         }
 
-        const commands = propsToCommands({ g, props, prevState, axesMap });
+        const commands = propsToCommands({
+            g, props, prevState, axesMap, tolerateLoadErrors: props.tolerateLoadErrors
+        });
 
         if (Object.keys(commands).length) {
             console.debug('dispatched all updating settings', commands);
@@ -354,16 +393,18 @@ function handleUpdates({ g, gRef, isFirstRun, axesMap, props, inFlight }) {
     }, [
         ...Object.values(currState),
         ...Object.values(prevState),
-        g
+        g,
+        isFirstRun
     ]);
 }
 
 
 function generateIframeRef({
     setLoading, setLoadingMessage, setG, gRef, setGSub, setGObs, setGErr, setFirstRun,
-    url, props, inFlight,
+    url, props, inFlight, initializationsByModel,
     axesMap,
-    tolerateLoadErrors
+    tolerateLoadErrors,
+    hasExplicitBackgroundColor
 }) {
 
     console.debug('@generateIframeRef', { url, props, axesMap, tolerateLoadErrors });
@@ -373,10 +414,15 @@ function generateIframeRef({
     // an effect cleanup: StrictMode runs those on its simulated unmount without calling the ref again.
     const subRef = useRef(null);
     const propsRef = useRef(props);
+    const explicitBackgroundColorRef = useRef(hasExplicitBackgroundColor);
+    const lifecycleRef = useRef(null);
     propsRef.current = props;
+    explicitBackgroundColorRef.current = hasExplicitBackgroundColor;
 
     return useCallback(iframe => {
         if (iframe && url) {
+            const lifecycle = { active: true };
+            lifecycleRef.current = lifecycle;
             console.debug('@generateIframeRef callback', { iframe, url });
             let loaded = false;
             setLoading(true);
@@ -389,9 +435,12 @@ function generateIframeRef({
                         (g) => of(g).pipe(
                             tap((g) => {
                                 console.debug('new graphistryJS2', g);
+                                const model = g.models && g.models.model ? g.models.model : g;
+                                if (!initializationsByModel.current.has(model)) setFirstRun(true);
                                 gRef.current = g;
                                 // client-api emits again only for a new page state (a reload into another
-                                // session) and releases the previous one, so g follows every emission
+                                // session) and releases the previous one, so g follows every emission.
+                                // Each new Model is gated until its initial settings and prop catch-up finish.
                                 setG(g);
                                 if (!loaded) {
                                     console.debug('iframe loader taking over', g)
@@ -403,20 +452,45 @@ function generateIframeRef({
                             }),
                             switchMap((g) => {
                                 console.debug('new graphistryJS3', g);
-                                const currentProps = propsRef.current;
-                                const commands = propsToCommands({
-                                    g, props: currentProps, prevState: {}, axesMap,
-                                    tolerateLoadErrors: currentProps.tolerateLoadErrors
-                                });
-                                if (Object.keys(commands).length) {
-                                    console.debug('created all iframe init settings commands', commands);
-                                    return forkJoin(commands)
-                                        .pipe(
-                                            tap((hits) => { console.debug('new iframe commands all returned', { hits }); }),
-                                            map(hits => g.updateStateWithResult(hits)))
+                                const model = g.models && g.models.model ? g.models.model : g;
+                                const modelInitializations = initializationsByModel.current;
+                                let initialization = modelInitializations.get(model);
+                                if (!initialization) {
+                                    const currentProps = propsRef.current;
+                                    const commands = propsToCommands({
+                                        g, props: currentProps, prevState: {}, axesMap,
+                                        tolerateLoadErrors: currentProps.tolerateLoadErrors,
+                                        initial: true,
+                                        hasExplicitBackgroundColor: explicitBackgroundColorRef.current
+                                    });
+                                    if (Object.keys(commands).length) {
+                                        console.debug('created all iframe init settings commands', commands);
+                                    } else {
+                                        console.debug('new iframe with no commands');
+                                    }
+                                    initialization = { appliedProps: snapshotProps(currentProps) };
+                                    const commandResults = Object.keys(commands).length ? forkJoin(commands) : of([]);
+                                    initialization.results = commandResults.pipe(
+                                        concatMap(hits => applyLatestProps({
+                                            g: g.updateStateWithResult(hits), propsRef, initialization, axesMap,
+                                            isActive: () => lifecycle.active
+                                        })),
+                                        tap({
+                                            error: () => {
+                                                if (modelInitializations.get(model) === initialization) {
+                                                    modelInitializations.delete(model);
+                                                }
+                                            }
+                                        }),
+                                        // Keep the one per-Model settings pass alive when an outer switchMap
+                                        // replaces this emission with another result for the same Model.
+                                        shareReplay({ bufferSize: 1, refCount: false })
+                                    );
+                                    modelInitializations.set(model, initialization);
+                                } else {
+                                    console.debug('joining initial settings already in flight for this Model', model);
                                 }
-                                console.debug('new iframe with no commands');
-                                return of(g.updateStateWithResult([]))
+                                return initialization.results
                             }),
                             catchError(exn => {
                                 console.error('error in iframe initialization', exn);
@@ -448,6 +522,8 @@ function generateIframeRef({
             const cleanup = () => {
                 // React 19 ref cleanup: the iframe was detached (unmount or a new URL)
                 console.debug('iframe unmounted!', iframe);
+                lifecycle.active = false;
+                if (lifecycleRef.current === lifecycle) lifecycleRef.current = null;
                 gRef.current = null;
                 setG(null);
                 cancelReplacedClientSubscriptions(inFlight.current, null);
@@ -464,6 +540,8 @@ function generateIframeRef({
         } else {
             // before React 19 a detached ref is called with null instead of running the cleanup
             console.debug('no iframe', typeof (iframe), { iframe, url });
+            if (lifecycleRef.current) lifecycleRef.current.active = false;
+            lifecycleRef.current = null;
             gRef.current = null;
             setG(null);
             cancelReplacedClientSubscriptions(inFlight.current, null);
@@ -475,6 +553,8 @@ function generateIframeRef({
             setGObs(null);
             return undefined;
         }
+    // `propsRef` tracks fresh render values so inline iframeStyle/iframeProps objects do not
+    // replace this callback ref or restart the GraphistryJS ready/init handshake.
     }, [ url ]);
 }
 
@@ -485,6 +565,8 @@ const Graphistry = forwardRef((rawProps, ref) => {
     // them inside the component so omitted and explicitly undefined props keep
     // the same behavior across supported React versions.
     const props = { ...defaultProps, ...rawProps };
+    const hasExplicitBackgroundColor = rawProps.backgroundColor !== undefined;
+    if (!hasExplicitBackgroundColor) props.backgroundColor = '#333339';
     Object.keys(defaultProps).forEach((key) => {
         if (rawProps[key] === undefined) props[key] = defaultProps[key];
     });
@@ -517,6 +599,7 @@ const Graphistry = forwardRef((rawProps, ref) => {
 
     const [axesMap] = useState(new WeakMap());
     const inFlight = useRef(new Map());
+    const initializationsByModel = useRef(new WeakMap());
 
     const [isFirstRun, setFirstRun] = useState(true);
     handleUpdates({ g, gRef, isFirstRun, axesMap, props, inFlight });
@@ -617,9 +700,10 @@ const Graphistry = forwardRef((rawProps, ref) => {
     //Initial frame load and settings
     const iframeRef = generateIframeRef({
         setLoading, setLoadingMessage, setG, gRef, setGSub, setGObs, setGErr, setFirstRun,
-        url, props, inFlight,
+        url, props, inFlight, initializationsByModel,
         axesMap,
-        tolerateLoadErrors
+        tolerateLoadErrors,
+        hasExplicitBackgroundColor
     });
 
     const children = [
