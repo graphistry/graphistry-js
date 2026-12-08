@@ -11,3 +11,5 @@ assert.equal(typeof Client, 'function');
 assert.equal(typeof NodeClient, 'function');
 assert.equal(new NodeClient('user', 'password').version, require('@graphistry/node-api/package.json').version);
 console.log('packed ESM imports PASS');
+const client = await import('@graphistry/client-api/dist/index.full.esm.min.js');
+assert.equal(typeof client.encodeAxis, 'function');

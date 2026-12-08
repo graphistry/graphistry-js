@@ -26,7 +26,7 @@ console.debug = () => {};
 console.info = () => {};
 const messageListeners = () => Array.from(listeners.values()).reduce((a, b) => a + b, 0);
 
-const { graphistryJS, labelUpdates, selectionUpdates, updateSetting } = await import('../src/index.js');
+const { graphistryJS, labelUpdates, selectionUpdates, updateSetting, encodeAxis } = await import('../src/index.js');
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -449,10 +449,8 @@ async function runCommand(g, name, ...args) {
         }
     }), 1000, `${name} callback`);
 }
-const lastSet = (frame) => {
-    const sets = frame.operations().filter(({ data }) => data.method === 'set');
-    return sets.length ? JSON.stringify(sets[sets.length - 1].data.jsonGraphEnvelope) : '';
-};
+const lastSetOperation = (frame) => frame.operations().filter(({ data }) => data.method === 'set').at(-1)?.data;
+const lastSet = (frame) => JSON.stringify(lastSetOperation(frame)?.jsonGraphEnvelope || {});
 
 test('encodeDefaultPointSize sets the default point size encoding', async () => {
     const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
@@ -599,6 +597,81 @@ test('resetIcons and resetColor without a graph type reset points and edges; res
     assert.deepStrictEqual(resets(), ['edge.icon:true']);
     a.sub.unsubscribe();
 });
+
+test('encodeAxis accepts row arrays and { rows } and rejects invalid shapes', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    const legacyRows = { x: 'degree', y: 'pagerank', z: 'betweenness' };
+    const warnings = [];
+    const originalWarn = console.warn;
+    console.warn = (message) => warnings.push(message);
+    try {
+        await runCommand(a.latest(), 'encodeAxis', legacyRows);
+    } finally {
+        console.warn = originalWarn;
+    }
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /deprecated/);
+    assert.match(warnings[0], /array of axis rows or \{ rows: \[\.\.\.\] \}/);
+    const legacyEnvelope = lastSetOperation(frame).jsonGraphEnvelope;
+    const legacyValue = legacyEnvelope.paths[0].reduce((node, part) => node && node[part], legacyEnvelope.jsonGraph);
+    assert.deepStrictEqual(legacyValue.value.rows, [legacyRows]);
+
+    const rows = [{ x: 'degree', y: 'pagerank' }];
+    await runCommand(a.latest(), 'encodeAxis', rows);
+    const directEnvelope = lastSetOperation(frame).jsonGraphEnvelope;
+    const directValue = directEnvelope.paths[0].reduce((node, part) => node && node[part], directEnvelope.jsonGraph);
+    assert.deepStrictEqual(directValue.value.rows, rows);
+
+    await runCommand(a.latest(), 'encodeAxis', { rows });
+    const wrappedEnvelope = lastSetOperation(frame).jsonGraphEnvelope;
+    const wrappedValue = wrappedEnvelope.paths[0].reduce((node, part) => node && node[part], wrappedEnvelope.jsonGraph);
+    assert.deepStrictEqual(wrappedValue.value.rows, rows);
+    assert.deepStrictEqual(wrappedEnvelope.paths[0], directEnvelope.paths[0]);
+    await runCommand(a.latest(), 'encodeAxis', []);
+    const emptyEnvelope = lastSetOperation(frame).jsonGraphEnvelope;
+    const emptyValue = emptyEnvelope.paths[0].reduce((node, part) => node && node[part], emptyEnvelope.jsonGraph);
+    assert.deepStrictEqual(emptyValue.value.rows, []);
+    assert.equal(emptyValue.value.reset, false);
+
+    const nullProtoWrapped = Object.assign(Object.create(null), { rows });
+    await runCommand(a.latest(), 'encodeAxis', nullProtoWrapped);
+    const nullProtoEnvelope = lastSetOperation(frame).jsonGraphEnvelope;
+    const nullProtoValue = nullProtoEnvelope.paths[0].reduce((node, part) => node && node[part], nullProtoEnvelope.jsonGraph);
+    assert.deepStrictEqual(nullProtoValue.value.rows, rows);
+
+    const nullProtoLegacy = Object.assign(Object.create(null), { x: 'degree' });
+    const nullProtoWarnings = [];
+    console.warn = (message) => nullProtoWarnings.push(message);
+    try {
+        await runCommand(a.latest(), 'encodeAxis', nullProtoLegacy);
+    } finally {
+        console.warn = originalWarn;
+    }
+    assert.equal(nullProtoWarnings.length, 1);
+    assert.match(nullProtoWarnings[0], /deprecated/);
+    const nullProtoLegacyEnvelope = lastSetOperation(frame).jsonGraphEnvelope;
+    const nullProtoLegacyValue = nullProtoLegacyEnvelope.paths[0].reduce((node, part) => node && node[part], nullProtoLegacyEnvelope.jsonGraph);
+    assert.deepStrictEqual(nullProtoLegacyValue.value.rows, [nullProtoLegacy]);
+
+    for (const resetInput of [undefined, null]) {
+        await runCommand(a.latest(), 'encodeAxis', resetInput);
+        const resetEnvelope = lastSetOperation(frame).jsonGraphEnvelope;
+        const resetValue = resetEnvelope.paths[0].reduce((node, part) => node && node[part], resetEnvelope.jsonGraph);
+        assert.equal(resetValue.value.reset, true);
+        assert.equal(resetValue.value.rows, undefined);
+    }
+
+    for (const invalid of [false, 1, 'degree', {}, { rows: null }, { rows: 'degree' }, { axis: 'degree' }]) {
+        assert.throws(() => encodeAxis(invalid), {
+            name: 'TypeError',
+            message: /expects an array of axis rows, an object with a rows array/
+        });
+    }
+    a.sub.unsubscribe();
+});
+
 
 let failed = 0;
 for (const { name, fn } of tests) {

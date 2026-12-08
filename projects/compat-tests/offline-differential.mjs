@@ -25,10 +25,10 @@ const candidateVersion = process.env.CANDIDATE_VERSION || 'unknown';
 if (!baselineVersion) throw new Error('Set BASELINE_VERSION to the resolved published baseline.');
 const allowlistPath = resolve(dirname(fileURLToPath(import.meta.url)), 'intended-diffs.json');
 const allowlist = JSON.parse(readFileSync(allowlistPath, 'utf8'));
-const expectedFixes = allowlist.baseline === baselineVersion
-    ? Object.fromEntries(allowlist.entries.map(({ id, reason }) => [id, reason]))
-    : {};
-console.log(`Differential baseline=${baselineVersion} candidate=${candidateVersion} allowlist=${allowlist.baseline === baselineVersion ? 'matched' : 'empty (baseline changed)'}`);
+const baselineAllowlist = allowlist.baselines?.[baselineVersion]
+    || (allowlist.baseline === baselineVersion ? allowlist : undefined);
+const expectedFixes = Object.fromEntries((baselineAllowlist?.entries || []).map(({ id, reason }) => [id, reason]));
+console.log(`Differential baseline=${baselineVersion} candidate=${candidateVersion} allowlist=${baselineAllowlist ? 'matched' : 'empty (baseline changed)'}`);
 
 function sorted(value) {
     if (value === undefined) return { __a5Undefined: true };
