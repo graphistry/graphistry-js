@@ -9,6 +9,7 @@ export const parameters = {
     },
   },
   docs: {
-    theme: theme
+    theme: theme,
+    codePanel: true,
   }
 }

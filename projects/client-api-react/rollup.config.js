@@ -1,11 +1,10 @@
 import { babel } from '@rollup/plugin-babel';
-import external from 'rollup-plugin-peer-deps-external';
 import del from 'rollup-plugin-delete';
-import pkg from './package.json';
+import pkg from './package.json' with { type: 'json' };
 import commonjs from '@rollup/plugin-commonjs';
 import { nodeResolve } from '@rollup/plugin-node-resolve';
 import replace from '@rollup/plugin-replace';
-import { terser } from "rollup-plugin-terser";
+import terser from '@rollup/plugin-terser';
 
 const globals = {
     'react': 'React',
@@ -13,6 +12,10 @@ const globals = {
     'prop-types': 'PropTypes'
 };
 const name = "Graphistry";
+const peerDependencies = Object.keys(pkg.peerDependencies || {});
+const isPeerExternal = (id) => peerDependencies.some(
+    (dependency) => id === dependency || id.startsWith(`${dependency}/`)
+);
 const replaceNodeEnvStr = defaultNodeEnv => `typeof process !== 'undefined' && process.env && process.env.NODE_ENV ? process.env.NODE_ENV : "${defaultNodeEnv}"`;
 
 export default {
@@ -29,7 +32,6 @@ export default {
         nodeResolve({
             extensions: [".js"],
         }),
-        external(),
         babel({
             exclude: 'node_modules/**',
             babelHelpers: 'bundled' 
@@ -37,5 +39,5 @@ export default {
         commonjs(),
         del({ targets: ['dist/*'] }),
     ],
-    external: Object.keys(pkg.peerDependencies || {}),
+    external: isPeerExternal,
 };

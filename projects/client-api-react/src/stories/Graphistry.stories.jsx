@@ -42,24 +42,22 @@ export const NoSplashScreen = {
   render: (args) => <Graphistry {...defaultSettings} {...args} showSplashScreen={false} />,
 };
 
-export const OnClientAPIConnected = {
-  render: (args) => {
-    const [loaded, setLoaded] = useState(false);
+const OnClientAPIConnectedRender = (args) => {
+  const [loaded, setLoaded] = useState(false);
 
-    return (
-      <div>
-        {loaded ? '...loaded!' : 'not loaded...'}
-        <Graphistry
-          {...defaultSettings}
-          {...args}
-          onClientAPIConnected={() => {
-            setLoaded(true);
-          }}
-        />
-      </div>
-    );
-  },
+  return (
+    <div>
+      {loaded ? '...loaded!' : 'not loaded...'}
+      <Graphistry
+        {...defaultSettings}
+        {...args}
+        onClientAPIConnected={() => setLoaded(true)}
+      />
+    </div>
+  );
 };
+
+export const OnClientAPIConnected = { render: OnClientAPIConnectedRender };
 
 export const OnSelectionUpdate = {
   render: (args) => {
