@@ -1,7 +1,7 @@
 import PropTypes from 'prop-types';
 import React, { createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { Graphistry } from '@graphistry/client-api-react';
-import { playUpdates, selectionUpdates, subscribeLabels } from '@graphistry/client-api';
+import { Graphistry, playUpdates, selectionUpdates, subscribeLabels } from '@graphistry/client-api-react';
+import { graphURL } from './embed.js';
 
 const OUTSIDE_PROVIDER = Symbol('outside GraphistryProvider');
 const GraphistryContext = createContext(OUTSIDE_PROVIDER);
@@ -12,14 +12,31 @@ const GraphistryContext = createContext(OUTSIDE_PROVIDER);
  * accepted frame origin. This provider intentionally does not create a second messaging channel.
  */
 export const GraphistryProvider = forwardRef(function GraphistryProvider(
-    { children, onClientAPIConnected, ...graphistryProps }, ref
+    { children, onClientAPIConnected, onClientAPIDisconnected, ...graphistryProps }, ref
 ) {
-    const [graph, setGraph] = useState(null);
+    const graphKey = graphURL({
+        graphistryHost: graphistryProps.graphistryHost ?? 'https://hub.graphistry.com',
+        play: graphistryProps.play ?? 5,
+        showInfo: graphistryProps.showInfo ?? true,
+        showMenu: graphistryProps.showMenu ?? true,
+        showSplashScreen: graphistryProps.showSplashScreen ?? false,
+        dataset: graphistryProps.dataset,
+        type: graphistryProps.type ?? 'vgraph',
+        controls: graphistryProps.controls ?? '',
+        session: graphistryProps.session,
+        workbook: graphistryProps.workbook,
+        queryParamExtra: graphistryProps.queryParamExtra
+    });
+    const [connected, setConnected] = useState({ key: graphKey, graph: null });
+    const graph = connected.key === graphKey ? connected.graph : null;
     const handleConnected = useCallback((nextGraph) => {
-        setGraph(nextGraph);
+        setConnected({ key: graphKey, graph: nextGraph });
         if (onClientAPIConnected) onClientAPIConnected(nextGraph);
-    }, [onClientAPIConnected]);
-    const handleDisconnected = useCallback(() => setGraph(null), []);
+    }, [graphKey, onClientAPIConnected]);
+    const handleDisconnected = useCallback(() => {
+        setConnected({ key: graphKey, graph: null });
+        if (onClientAPIDisconnected) onClientAPIDisconnected();
+    }, [graphKey, onClientAPIDisconnected]);
 
     return (
         <GraphistryContext.Provider value={graph}>
@@ -121,5 +138,6 @@ export function useFilters() {
 
 GraphistryProvider.propTypes = {
     children: PropTypes.node,
-    onClientAPIConnected: PropTypes.func
+    onClientAPIConnected: PropTypes.func,
+    onClientAPIDisconnected: PropTypes.func
 };

@@ -69,6 +69,9 @@ async function installFreshApp(source, cwd) {
 
 run('npm', ['run', 'test:react-matrix'], resolve(repo, 'projects/compat-tests'));
 await installFreshApp(resolve(repo, 'projects/compat-tests/fixtures/vite'), resolve(work, 'vite'));
+const clientApiAudit = JSON.parse(await readFile(resolve(work, 'vite/client-api-copy-audit.json'), 'utf8'));
+assert.equal(clientApiAudit.copyCount, 1, 'Vite hooks + root import one client-api implementation');
+assert.deepEqual(clientApiAudit.standaloneClientApi, [], 'hooks import client-api helpers through the root package');
 run('npm', ['run', 'test:packed'], resolve(repo, 'projects/compat-tests'));
 console.log('Fresh tarball consumers PASS: CJS, ESM, TypeScript, React 16.14/17/18 StrictMode/19, and Vite.');
 console.log('Vite has a freshly generated lockfile and npm ls reports a single React version.');

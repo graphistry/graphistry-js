@@ -2,6 +2,7 @@ import type * as React from 'react';
 import type { GraphistryState } from '@graphistry/client-api';
 
 export { Client, ClientPKey } from '@graphistry/client-api';
+export { selectionUpdates, subscribeLabels, playUpdates } from '@graphistry/client-api';
 
 export type GraphistrySettingName =
     | 'backgroundColor' | 'labelOpacity' | 'labelColor' | 'labelBackground'

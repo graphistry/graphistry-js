@@ -495,7 +495,12 @@ function generateIframeRef({
                             }),
                             catchError(exn => {
                                 console.error('error in iframe initialization', exn);
-                                return of(g.updateStateWithResult(exn));
+                                setGErr(exn);
+                                gRef.current = null;
+                                setG(null);
+                                const onClientAPIDisconnected = propsRef.current.onClientAPIDisconnected;
+                                if (onClientAPIDisconnected) onClientAPIDisconnected();
+                                return of();
                             })
                         )
                     ),
@@ -777,4 +782,4 @@ Graphistry.displayName = 'Graphistry';
 Graphistry.propTypes = propTypes;
 Graphistry.defaultProps = defaultProps;
 
-export { Graphistry, ETLUploader, REACT_SETTING_NAMES, URL_PARAM_NAMES };
+export { Graphistry, ETLUploader, REACT_SETTING_NAMES, URL_PARAM_NAMES, selectionUpdates, subscribeLabels, playUpdates };

@@ -1517,13 +1517,66 @@ chainList.updateZoom = updateZoom;
  *     })
  *     .subscribe();
  */
+function sameSelectionOptions(left, right) {
+    return left && right && left.withColumns === right.withColumns && left.pageSize === right.pageSize;
+}
+
+function combinedSelectionOptions(streams) {
+    let withColumns = false;
+    let pageSize = 0;
+    for (const options of streams.values()) {
+        withColumns = withColumns || options.withColumns;
+        pageSize = Math.max(pageSize, options.pageSize);
+    }
+    return { withColumns, pageSize };
+}
+
+function syncSelectionPathSubscription(g, streamKey, options, rebootToken) {
+    const path = '.selection.labels';
+    const paths = g.selectionPathSubscriptions || (g.selectionPathSubscriptions = new Map());
+    let state = paths.get(path);
+    if (!state) {
+        state = { streams: new Map(), sentOptions: undefined, lastRebootToken: undefined };
+        paths.set(path, state);
+    }
+    state.streams.set(streamKey, options);
+    const nextOptions = combinedSelectionOptions(state.streams);
+    const rebooted = rebootToken !== undefined && state.lastRebootToken !== rebootToken;
+    if (rebootToken !== undefined) state.lastRebootToken = rebootToken;
+    if (rebooted || !sameSelectionOptions(state.sentOptions, nextOptions)) {
+        const { contentWindow } = g.iFrame;
+        const { targetOrigin = '*' } = g;
+        contentWindow.postMessage({ type: 'graphistry-subscribe', agent: 'graphistryjs', path, options: nextOptions }, targetOrigin);
+        state.sentOptions = nextOptions;
+    }
+}
+
+function releaseSelectionPathSubscription(g, streamKey) {
+    const paths = g.selectionPathSubscriptions;
+    const path = '.selection.labels';
+    const state = paths && paths.get(path);
+    if (!state) return;
+    state.streams.delete(streamKey);
+    const { contentWindow } = g.iFrame;
+    const { targetOrigin = '*' } = g;
+    if (!state.streams.size) {
+        contentWindow.postMessage({ type: 'graphistry-unsubscribe', agent: 'graphistryjs', path }, targetOrigin);
+        paths.delete(path);
+        return;
+    }
+    const nextOptions = combinedSelectionOptions(state.streams);
+    if (!sameSelectionOptions(state.sentOptions, nextOptions)) {
+        contentWindow.postMessage({ type: 'graphistry-subscribe', agent: 'graphistryjs', path, options: nextOptions }, targetOrigin);
+        state.sentOptions = nextOptions;
+    }
+}
+
 export function selectionUpdates(g, {withColumns=false, pageSize=1000} = {}) {
     if (!(g.subscriptionAPIVersion >= 1)) {
         return throwError(() => new Error('selectionUpdates is not available the currently embedded graphistry viz.'));
     }
 
     const { contentWindow } = g.iFrame;
-    const { targetOrigin = '*' } = g;
 
     const selectionPath = ".selection.labels";
     // subscribe now and again each time the page in the frame boots (it starts without subscriptions)
@@ -1531,15 +1584,18 @@ export function selectionUpdates(g, {withColumns=false, pageSize=1000} = {}) {
     const cacheKey = JSON.stringify([withColumns, pageSize]);
     if (selectionStreams.has(cacheKey)) return selectionStreams.get(cacheKey);
 
-    const stream = merge(of('Initialize selectionUpdates stream'), frameReboots(g))
+    let registered = false;
+    const stream = merge(of(undefined), frameReboots(g))
         .pipe(
-            tap(() => {
-                console.debug('postMessage subscription', '@client-api.selectionUpdates');
-                contentWindow.postMessage({ type: 'graphistry-subscribe', agent: 'graphistryjs', path: selectionPath, options: { pageSize, withColumns } }, targetOrigin);
+            tap((rebootToken) => {
+                registered = true;
+                syncSelectionPathSubscription(g, cacheKey, { withColumns, pageSize }, rebootToken);
             }),
             finalize(() => {
-                console.debug('postMessage unsubscribe', '@client-api.selectionUpdates');
-                contentWindow.postMessage({ type: 'graphistry-unsubscribe', agent: 'graphistryjs', path: selectionPath }, targetOrigin);
+                if (registered) {
+                    registered = false;
+                    releaseSelectionPathSubscription(g, cacheKey);
+                }
             }),
             switchMap(() =>
                 frameMessages(contentWindow, g.expectedOrigin).pipe(
@@ -1784,7 +1840,7 @@ export function playUpdates(g) {
     return g.playUpdatesStream || (g.playUpdatesStream = framePathUpdates(g, '.labels').pipe(
         pairwise(),
         filter(([{ simulating: prevSim }, { simulating: currSim }]) => prevSim && !currSim),
-        shareReplay({ bufferSize: 1, refCount: true })
+        share()
     ));
 }
 
