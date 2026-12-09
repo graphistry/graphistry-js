@@ -37,3 +37,7 @@ and built artifacts. The current published baseline is 5&#46;1&#46;8. The runner
 `updateSetting`, and `updateZoom` export, every React binding and panel transition, and a graphURL
 matrix. It fails on unapproved differences; expected behavior changes are pinned to #208 fixes in
 the report.
+
+## Reference apps
+
+`fixtures/vanilla-ts` is a browser-only TypeScript example using `@graphistry/client-api` with an explicit expected iframe origin. `fixtures/vite` is a React 18 + Vite + TypeScript example using the `@graphistry/client-api-react/hooks` subpath. The `consumer-smoke.mjs` CI job installs the just-built package tarballs into fresh copies of both apps, type-checks them, and runs their production Vite builds. The Next.js server-auth example remains deferred until the session design is approved.

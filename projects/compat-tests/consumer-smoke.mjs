@@ -59,16 +59,15 @@ async function installFreshApp(source, cwd) {
     });
     const manifest = JSON.parse(await readFile(resolve(cwd, 'package.json'), 'utf8'));
     const expectedReactVersion = manifest.dependencies?.react;
-    assert.ok(expectedReactVersion, `${cwd} must declare its expected React version`);
     manifest.dependencies = { ...(manifest.dependencies || {}), ...Object.fromEntries(Object.entries(packageTarballs).map(([name, file]) => [name, `file:${file}`])) };
     await writeFile(resolve(cwd, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
     run('npm', ['install', '--no-audit', '--no-fund', '--legacy-peer-deps'], cwd);
-    verifySingleReact(cwd, expectedReactVersion);
+    if (expectedReactVersion) verifySingleReact(cwd, expectedReactVersion);
     run('npm', ['run', 'build'], cwd);
 }
 
 run('npm', ['run', 'test:react-matrix'], resolve(repo, 'projects/compat-tests'));
-await installFreshApp(resolve(repo, 'projects/compat-tests/fixtures/vite'), resolve(work, 'vite'));
+await installFreshApp(resolve(repo, 'projects/compat-tests/fixtures/vanilla-ts'), resolve(work, 'vanilla-ts'));
+await installFreshApp(resolve(repo, 'projects/compat-tests/fixtures/vite'), resolve(work, 'react-vite-ts'));
 run('npm', ['run', 'test:packed'], resolve(repo, 'projects/compat-tests'));
-console.log('Fresh tarball consumers PASS: CJS, ESM, TypeScript, React 16.14/17/18 StrictMode/19, and Vite.');
-console.log('Vite has a freshly generated lockfile and npm ls reports a single React version.');
+console.log('Fresh tarball consumers PASS: CJS, ESM, TypeScript, React 16.14/17/18 StrictMode/19, vanilla TS, and React/Vite/TS.');
