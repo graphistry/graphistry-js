@@ -172,7 +172,9 @@ export class Privacy {
             if (error instanceof GraphistryHttpError) {
                 const body = error.response as { message?: string } | undefined;
                 console.error(`Privacy.upload error: ${body?.message}`);
-                throw new Error('Privacy upload failed');
+                const wrappedError = new Error('Privacy upload failed');
+                (wrappedError as Error & { cause?: unknown }).cause = error;
+                throw wrappedError;
             }
             throw error;
         }

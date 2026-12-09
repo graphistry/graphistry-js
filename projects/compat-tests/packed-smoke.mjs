@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { existsSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -55,6 +56,32 @@ for (const kind of ['cjs', 'esm']) {
     await copyFile(join(here, 'packed', 's4-types.ts'), join(consumer, 's4-types.ts'));
     const nodeManifest = JSON.parse(await readFile(join(consumer, 'node_modules/@graphistry/node-api/package.json'), 'utf8'));
     assert.equal(nodeManifest.dependencies?.['node-fetch-commonjs'], undefined, 'node-api package must not depend on node-fetch-commonjs');
+    const pathResolver = join(consumer, 'resolve-client-api-paths.mjs');
+    await writeFile(pathResolver, [
+        "import assert from 'node:assert/strict';",
+        "import { createRequire } from 'node:module';",
+        "import { readdirSync } from 'node:fs';",
+        "import { dirname, join, resolve, sep } from 'node:path';",
+        "import { fileURLToPath } from 'node:url';",
+        "const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), 'node_modules/@graphistry/client-api');",
+        "const packageRequire = createRequire(import.meta.url);",
+        "function packageFiles(prefix) {",
+        "    return readdirSync(join(packageRoot, prefix), { withFileTypes: true }).flatMap((entry) => {",
+        "        const relative = join(prefix, entry.name);",
+        "        return entry.isDirectory() ? packageFiles(relative) : [relative];",
+        "    });",
+        "}",
+        "for (const directory of ['dist', 'src']) {",
+        "    for (const relative of packageFiles(directory)) {",
+        "        const specifier = '@graphistry/client-api/' + relative.split(sep).join('/');",
+        "        const expected = resolve(packageRoot, relative);",
+        "        assert.equal(packageRequire.resolve(specifier), expected, 'require resolves ' + relative + ' to itself');",
+        "        assert.equal(fileURLToPath(import.meta.resolve(specifier)), expected, 'import resolves ' + relative + ' to itself');",
+        "    }",
+        "}",
+        "console.log('Packed client-api dist/src path identity PASS');"
+    ].join('\n'));
+    run('node', [pathResolver], consumer);
     const clientManifest = JSON.parse(await readFile(join(consumer, 'node_modules/@graphistry/client-api/package.json'), 'utf8'));
     const reactManifest = JSON.parse(await readFile(join(consumer, 'node_modules/@graphistry/client-api-react/package.json'), 'utf8'));
     assert.equal(reactManifest.peerDependencies.react, '>=16.8.6', 'React peer floor must remain backward compatible');
