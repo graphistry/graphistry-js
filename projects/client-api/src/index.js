@@ -1501,6 +1501,43 @@ export function updateZoom(level) {
 }
 chainList.updateZoom = updateZoom;
 
+// Protocol streams are shared by iframe WindowProxy, not GraphistryState: every graph update
+// clones that state object, while contentWindow identifies the lifetime of the actual frame.
+const frameProtocolStreams = new WeakMap();
+const frameSelectionStreams = new WeakMap();
+
+function frameProtocolUpdates(g, path, options) {
+    const { contentWindow } = g.iFrame;
+    let streams = frameProtocolStreams.get(contentWindow);
+    if (!streams) {
+        streams = new Map();
+        frameProtocolStreams.set(contentWindow, streams);
+    }
+    const key = `${path}:${options ? JSON.stringify(options) : ''}`;
+    if (!streams.has(key)) {
+        const { targetOrigin = '*' } = g;
+        const subscribe = { type: 'graphistry-subscribe', agent: 'graphistryjs', path };
+        if (options) subscribe.options = options;
+        streams.set(key, merge(of(`Initialize ${path} stream`), frameReboots(g))
+            .pipe(
+                tap(() => {
+                    console.debug('postMessage subscription', path);
+                    contentWindow.postMessage(subscribe, targetOrigin);
+                }),
+                finalize(() => {
+                    console.debug('postMessage unsubscribe', path);
+                    contentWindow.postMessage({ type: 'graphistry-unsubscribe', agent: 'graphistryjs', path }, targetOrigin);
+                }),
+                switchMap(() => frameMessages(contentWindow, g.expectedOrigin).pipe(
+                    filter((o) => o && o.type === 'graphistry-sub-update' && o.path === path),
+                    map((o) => o.data)
+                )),
+                share()
+            ));
+    }
+    return streams.get(key);
+}
+
 /**
  * Get or create an {@link Observable} stream of all selection updates from the visualization.
  * UNSTABLE: This API is subject to change in future versions.
@@ -1522,40 +1559,30 @@ export function selectionUpdates(g, {withColumns=false, pageSize=1000} = {}) {
         return throwError(() => new Error('selectionUpdates is not available the currently embedded graphistry viz.'));
     }
 
+    const options = { withColumns: Boolean(withColumns), pageSize };
     const { contentWindow } = g.iFrame;
-    const { targetOrigin = '*' } = g;
-
-    const selectionPath = ".selection.labels";
-    // subscribe now and again each time the page in the frame boots (it starts without subscriptions)
-    return g.selectionStream || (g.selectionStream = merge(of('Initialize selectionUpdates stream'), frameReboots(g))
-        .pipe(
-            tap(() => {
-                console.debug('postMessage subscription', '@client-api.selectionUpdates');
-                contentWindow.postMessage({ type: 'graphistry-subscribe', agent: 'graphistryjs', path: selectionPath, options: { pageSize, withColumns } }, targetOrigin);
-            }),
-            finalize(() => {
-                console.debug('postMessage unsubscribe', '@client-api.selectionUpdates');
-                contentWindow.postMessage({ type: 'graphistry-unsubscribe', agent: 'graphistryjs', path: selectionPath }, targetOrigin);
-            }),
-            switchMap(() =>
-                frameMessages(contentWindow, g.expectedOrigin).pipe(
-                    filter(o => o && o.type === 'graphistry-sub-update' && o.path === selectionPath),
-                    map(o => o.data),
-                    distinctUntilChanged(
-                        (
-                            { point: prevPoint, edge: prevEdge },
-                            { point: currPoint, edge: currEdge }
-                        ) => prevPoint.length === currPoint.length
-                            && prevEdge.length === currEdge.length
-                            && prevPoint.every((val, index) => val === currPoint[index])
-                            && prevEdge.every((val, index) => val === currEdge[index])
-                    ),
-                    // Not written into the model cache: setCache would replace the whole client cache,
-                    // including the workbook and view references later commands use.
-                    shareReplay({ bufferSize: 1, refCount: true })
-                ),
-            )
+    let streams = frameSelectionStreams.get(contentWindow);
+    if (!streams) {
+        streams = new Map();
+        frameSelectionStreams.set(contentWindow, streams);
+    }
+    const key = JSON.stringify(options);
+    if (!streams.has(key)) {
+        const selectionPath = ".selection.labels";
+        streams.set(key, frameProtocolUpdates(g, selectionPath, options).pipe(
+            distinctUntilChanged(
+                (
+                    { point: prevPoint, edge: prevEdge },
+                    { point: currPoint, edge: currEdge }
+                ) => prevPoint.length === currPoint.length
+                    && prevEdge.length === currEdge.length
+                    && prevPoint.every((val, index) => val === currPoint[index])
+                    && prevEdge.every((val, index) => val === currEdge[index])
+            ),
+            shareReplay({ bufferSize: 1, refCount: true })
         ));
+    }
+    return streams.get(key);
 }
 
 /**
@@ -1633,27 +1660,7 @@ export function labelUpdates(g={}) {
                 shareReplay({ bufferSize: 1, refCount: true }),
             );
     } else {
-        const { contentWindow } = g.iFrame;
-        const { targetOrigin = '*' } = g;
-
-        // subscribe now and again each time the page in the frame boots (it starts without subscriptions)
-        src = merge(of('value'), frameReboots(g)).pipe(
-            tap(() => {
-                console.debug('postMessage subscription', '@client-api.labelUpdates');
-                contentWindow.postMessage({ type: 'graphistry-subscribe', agent: 'graphistryjs', path: LABELS_PATH }, targetOrigin);
-            }),
-            finalize(() => {
-                console.debug('postMessage subscription', '@client-api.labelUpdates');
-                contentWindow.postMessage({ type: 'graphistry-unsubscribe', agent: 'graphistryjs', path: LABELS_PATH }, targetOrigin);
-            }),
-            switchMap(() =>
-                frameMessages(contentWindow, g.expectedOrigin).pipe(
-                    filter(o => o && o.type === 'graphistry-sub-update' && o.path === LABELS_PATH),
-                    map(o => o.data),
-                )
-            ),
-            shareReplay({ bufferSize: 1, refCount: true }),
-        );
+        src = frameProtocolUpdates(g, LABELS_PATH);
     }
     
     return g.labelsStream || (g.labelsStream  = src.pipe(
@@ -1772,30 +1779,20 @@ export function playUpdates(g) {
     }
 
     const { contentWindow } = g.iFrame;
-    const { targetOrigin = '*' } = g;
+    const streams = frameProtocolStreams.get(contentWindow);
+    const key = '.play-complete';
+    if (streams && streams.has(key)) return streams.get(key);
 
-    const selectionPath = ".labels";
-    // subscribe now and again each time the page in the frame boots (it starts without subscriptions)
-    return (merge(of('Initialize playUpdates stream'), frameReboots(g))
-        .pipe(
-            tap(() => {
-                console.debug('postMessage subscription', '@client-api.playUpdate');
-                contentWindow.postMessage({ type: 'graphistry-subscribe', agent: 'graphistryjs', path: selectionPath }, targetOrigin);
-            }),
-            finalize(() => {
-                console.debug('postMessage unsubscribe', '@client-api.playUpdate');
-                contentWindow.postMessage({ type: 'graphistry-unsubscribe', agent: 'graphistryjs', path: selectionPath }, targetOrigin);
-            }),
-            switchMap(() =>
-                frameMessages(contentWindow, g.expectedOrigin).pipe(
-                    filter(o => o && o.type === 'graphistry-sub-update' && o.path === selectionPath),
-                    map(o => o.data),
-                    pairwise(),
-                    filter(([{ simulating: prevSim }, { simulating: currSim }]) => prevSim && !currSim),
-                    shareReplay({ bufferSize: 1, refCount: true })
-                ),
-            )
-        ));
+    const completion = frameProtocolUpdates(g, '.labels').pipe(
+        pairwise(),
+        filter(([{ simulating: prevSim }, { simulating: currSim }]) => prevSim && !currSim),
+        share()
+    );
+    // Cache the derived stream as well as the protocol stream so late callers do not replay a
+    // completion that happened before they subscribed.
+    const registry = frameProtocolStreams.get(contentWindow);
+    registry.set(key, completion);
+    return completion;
 }
 
 // A message posted by the page in this graph's frame. Every frame on the page posts to the same

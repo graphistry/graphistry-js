@@ -26,7 +26,7 @@ console.debug = () => {};
 console.info = () => {};
 const messageListeners = () => Array.from(listeners.values()).reduce((a, b) => a + b, 0);
 
-const { graphistryJS, labelUpdates, selectionUpdates, updateSetting, encodeAxis } = await import('../src/index.js');
+const { graphistryJS, labelUpdates, selectionUpdates, playUpdates, updateSetting, encodeAxis } = await import('../src/index.js');
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -92,9 +92,13 @@ class FakeFrame {
         this.toParent({ type: 'init', agent: 'graphistryjs', cache: this.cache(), subscriptionAPIVersion: 1 });
     }
     // label updates reach the parent only while it is subscribed, like the viz page
-    labels(labels) {
+    labels(labels, simulating = false) {
         if (!(this.subscriptions['.labels'] > 0)) return;
-        this.toParent({ type: 'graphistry-sub-update', agent: 'graphistryjs', path: '.labels', data: { labels, simulating: false } });
+        this.toParent({ type: 'graphistry-sub-update', agent: 'graphistryjs', path: '.labels', data: { labels, simulating } });
+    }
+    selection(point, edge = []) {
+        if (!(this.subscriptions['.selection.labels'] > 0)) return;
+        this.toParent({ type: 'graphistry-sub-update', agent: 'graphistryjs', path: '.selection.labels', data: { point, edge } });
     }
     receive(data, targetOrigin) {
         this.received.push({ data, targetOrigin });
@@ -257,6 +261,64 @@ test('selection updates from another frame are ignored', async () => {
     await tick(30);
     assert.deepStrictEqual(seen, ['1,2']);
     sub.unsubscribe();
+    a.sub.unsubscribe();
+});
+
+test('same-option selection subscribers share a ref-counted stream across GraphistryState clones', async () => {
+    const frame = new FakeFrame({ workbook: 'w-shared', view: 'v-shared' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    const clone = a.latest().clone();
+    const seenA = [];
+    const seenB = [];
+    const subA = selectionUpdates(a.latest()).subscribe((value) => seenA.push(value.point.join(',')));
+    const countMessages = (type) => frame.received.filter(({ data }) => data.type === type && data.path === '.selection.labels').length;
+    await waitFor(() => countMessages('graphistry-subscribe') === 1, 'one shared selection subscribe');
+
+    frame.selection([1]);
+    await waitFor(() => seenA.length === 1, 'first subscriber receives update');
+    const subB = selectionUpdates(clone).subscribe((value) => seenB.push(value.point.join(',')));
+    await waitFor(() => seenB.length === 1, 'late sibling receives the current selection');
+    assert.equal(countMessages('graphistry-subscribe'), 1, 'late sibling reuses the same upstream');
+    subA.unsubscribe();
+    assert.equal(countMessages('graphistry-unsubscribe'), 0, 'one sibling leaving keeps the shared upstream alive');
+    frame.selection([2]);
+    await waitFor(() => seenB.length === 2, 'remaining sibling receives update');
+    subB.unsubscribe();
+    await waitFor(() => countMessages('graphistry-unsubscribe') === 1, 'last sibling releases upstream');
+    a.sub.unsubscribe();
+});
+
+test('selection options use separate streams and late play subscribers receive only future completions', async () => {
+    const frame = new FakeFrame({ workbook: 'w-options', view: 'v-options' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    const basic = selectionUpdates(a.latest()).subscribe(() => {});
+    const detailed = selectionUpdates(a.latest().clone(), { withColumns: true, pageSize: 25 }).subscribe(() => {});
+    const selectionSubscribes = frame.received.filter(({ data }) => data.type === 'graphistry-subscribe' && data.path === '.selection.labels');
+    assert.equal(selectionSubscribes.length, 2, 'different option sets have independent protocol subscriptions');
+    assert.deepStrictEqual(selectionSubscribes.map(({ data }) => data.options), [
+        { withColumns: false, pageSize: 1000 }, { withColumns: true, pageSize: 25 }
+    ]);
+    basic.unsubscribe();
+    detailed.unsubscribe();
+
+    const firstCompletions = [];
+    const firstPlay = playUpdates(a.latest()).subscribe((value) => firstCompletions.push(value));
+    await waitFor(() => frame.subscriptions['.labels'] === 1, 'play subscription');
+    frame.labels([], true);
+    frame.labels([], false);
+    await waitFor(() => firstCompletions.length === 1, 'first play completion');
+    firstPlay.unsubscribe();
+
+    const lateCompletions = [];
+    const latePlay = playUpdates(a.latest().clone()).subscribe((value) => lateCompletions.push(value));
+    await tick(15);
+    assert.equal(lateCompletions.length, 0, 'late subscriber does not replay a completion from before subscription');
+    frame.labels([], true);
+    frame.labels([], false);
+    await waitFor(() => lateCompletions.length === 1, 'future play completion reaches late subscriber');
+    latePlay.unsubscribe();
     a.sub.unsubscribe();
 });
 

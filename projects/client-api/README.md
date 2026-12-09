@@ -13,12 +13,14 @@ The `rxjs` version is an unpinned peer dependency:
 
 ## Docs
 
-`selectionUpdates` requires the server feature flag `flag_unsafe_jsapi_export_row`; without it, the server rejects the subscription and no updates arrive.
+`selectionUpdates` requires the server feature flag `flag_unsafe_jsapi_export_row`; without it, the server rejects the subscription and no updates arrive. Subscribers for the same iframe and option set share one upstream subscription, including when they hold cloned `GraphistryState` values. Different `{ withColumns, pageSize }` option sets use separate subscriptions; they are not merged. The shared selection stream keeps its latest value while at least one subscriber is connected.
 
 1. To use this interactions API, call GraphistryJS with an IFrame containing a graphistry vizualization
 1. See [client-api](projects/client-api/README.md) ([interactive storybook docs](https://graphistry.github.io/graphistry-js/?path=/story/graphistry-vanilla-js))
 1. Refer to the Graphistry class for a list of the methods currently supported. More on the way!
 1. Refer to example in GraphistryJS
+
+`playUpdates` subscribers share the iframe's labels protocol stream. A new subscriber waits for the next simulation completion; it does not receive a completion that happened before it subscribed.
 
 See also the [@graphistry/client-api-react React docs](../client-api-react)
 
