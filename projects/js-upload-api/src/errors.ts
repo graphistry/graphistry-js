@@ -22,7 +22,7 @@ export class GraphistryApiError extends Error {
     constructor(message: string, options: GraphistryApiErrorOptions) {
         super(message);
         Object.setPrototypeOf(this, new.target.prototype);
-        this.name = new.target.name;
+        this.name = 'GraphistryApiError';
         this.kind = options.kind;
         this.url = options.url;
         this.status = options.status;
@@ -36,6 +36,7 @@ export class GraphistryApiError extends Error {
 export class GraphistryHttpError extends GraphistryApiError {
     constructor(message: string, options: Omit<GraphistryApiErrorOptions, 'kind'>) {
         super(message, { ...options, kind: 'http' });
+        this.name = 'GraphistryHttpError';
     }
 }
 
@@ -43,6 +44,7 @@ export class GraphistryHttpError extends GraphistryApiError {
 export class GraphistryNetworkError extends GraphistryApiError {
     constructor(url: string, cause: unknown) {
         super(`Graphistry request failed before receiving a response (${url})`, { kind: 'network', url, cause });
+        this.name = 'GraphistryNetworkError';
     }
 }
 
@@ -50,6 +52,7 @@ export class GraphistryNetworkError extends GraphistryApiError {
 export class GraphistryTimeoutError extends GraphistryApiError {
     constructor(url: string, timeoutMs: number) {
         super(`Graphistry request timed out after ${timeoutMs} ms (${url})`, { kind: 'timeout', url, timeoutMs });
+        this.name = 'GraphistryTimeoutError';
     }
 }
 
@@ -57,6 +60,7 @@ export class GraphistryTimeoutError extends GraphistryApiError {
 export class GraphistryAbortError extends GraphistryApiError {
     constructor(url: string, cause?: unknown) {
         super(`Graphistry request was aborted (${url})`, { kind: 'abort', url, cause });
+        this.name = 'GraphistryAbortError';
     }
 }
 
@@ -64,6 +68,7 @@ export class GraphistryAbortError extends GraphistryApiError {
 export class GraphistryResponseError extends GraphistryApiError {
     constructor(url: string, status: number | undefined, cause: unknown) {
         super(`Unexpected non-JSON response from ${url} (HTTP ${status})`, { kind: 'response', url, status, cause });
+        this.name = 'GraphistryResponseError';
     }
 }
 
@@ -71,5 +76,6 @@ export class GraphistryResponseError extends GraphistryApiError {
 export class GraphistryAuthError extends GraphistryApiError {
     constructor(message: string, options: Omit<GraphistryApiErrorOptions, 'kind'>) {
         super(message, { ...options, kind: 'auth' });
+        this.name = 'GraphistryAuthError';
     }
 }
