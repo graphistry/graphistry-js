@@ -3,7 +3,6 @@
     <head>
         <meta charset="UTF-8">
         <title>Graphistry Client API Demo</title>
-        <link rel="stylesheet" type="text/css" href="/static/app-assets/vendors/css/prism.css">
         <style>
             body {
                 height: 100%;
@@ -99,6 +98,11 @@
         document.addEventListener("DOMContentLoaded", function () {
 
             var viz = document.getElementById('viz');
+            var docsPath = window.location.pathname.match(/^(.*)\/static\/js-docs(?:\/|$)/);
+            var graphistryHost = docsPath
+                ? window.location.origin + docsPath[1]
+                : 'https://hub.graphistry.com';
+            viz.src = graphistryHost + '/graph/graph.html?dataset=Miserables&play=1000';
             console.log('DOMContentLoaded', viz);
 
             GraphistryJS(viz)
@@ -385,6 +389,6 @@
             </table>
         </div>
         <div id="labels"></div>
-        <iframe id="viz" src="https://hub.graphistry.com/graph/graph.html?dataset=Miserables&play=1000" allowfullscreen></iframe>
+        <iframe id="viz" src="about:blank" allowfullscreen></iframe>
     </body>
 </html>

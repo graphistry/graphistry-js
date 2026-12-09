@@ -260,3 +260,41 @@ jobs:
         env:
           A5_PACK_DIR: ${{ runner.temp }}/a5-packages
         run: node projects/compat-tests/node-runtime-smoke.mjs
+  docs-airgap:
+    name: Docs air-gap browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: projects/client-api-e2e/package-lock.json
+      - name: Build documentation exactly as Storybook deployment does
+        run: |
+          docker compose build
+          ./tools/storybook.sh
+          ./tools/jsdocs.sh
+          ./tools/node-tsdocs.sh
+          ./tools/examples.sh
+      - name: Install Playwright test dependencies
+        run: |
+          cd projects/client-api-e2e
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Scan generated static resources and absolute URLs
+        run: node tools/check-docs-airgap-static.mjs
+      - name: Run prefixed-path air-gap browser matrix
+        env:
+          DOCS_AIRGAP_EVIDENCE_DIR: ${{ runner.temp }}/docs-airgap-screenshots
+        run: npm --prefix projects/client-api-e2e run test:docs-airgap
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: docs-airgap-screenshots
+          path: ${{ runner.temp }}/docs-airgap-screenshots/
+          if-no-files-found: warn
+          retention-days: 7
