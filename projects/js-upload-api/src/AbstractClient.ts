@@ -188,7 +188,8 @@ export abstract class AbstractClient {
         }
 
         try {
-            const request = Promise.resolve().then(() => this.fetch(url, { ...init, signal: controller.signal }));
+            const fetchImpl = this.fetch;
+            const request = Promise.resolve().then(() => fetchImpl(url, { ...init, signal: controller.signal }));
             return await Promise.race([request, abortPromise]);
         } catch (error) {
             if (error instanceof GraphistryApiError) throw error;

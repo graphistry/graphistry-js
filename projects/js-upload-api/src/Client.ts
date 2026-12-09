@@ -3,6 +3,15 @@ import type { RequestOptions } from './types.js';
 import { GraphistryAuthError, GraphistryHttpError } from './errors.js';
 
 
+function asAuthError(error: unknown): unknown {
+    if (error instanceof GraphistryHttpError) {
+        return new GraphistryAuthError('Auth token failure', {
+            url: error.url, status: error.status, response: error.response, cause: error
+        });
+    }
+    return error;
+}
+
 const AUTH_API_ENDPOINT = 'api/v2/auth/token/generate';
 
 /**
@@ -176,12 +185,7 @@ export class Client extends AbstractClient {
         try {
             response = await this.readJson(response, AUTH_API_ENDPOINT);
         } catch (error) {
-            if (error instanceof GraphistryHttpError) {
-                throw new GraphistryAuthError('Auth token failure', {
-                    url: error.url, status: error.status, response: error.response, cause: error
-                });
-            }
-            throw error;
+            throw asAuthError(error);
         }
 
         const tok : string = response.token;
@@ -219,7 +223,14 @@ export class Client extends AbstractClient {
             this.getBaseHeaders(),
             `${protocol}://${host}/`
         );
-        response = await this.readJson(response, AUTH_API_ENDPOINT);
+        try {
+            response = await this.readJson(response, AUTH_API_ENDPOINT);
+        } catch (error) {
+            throw asAuthError(error);
+        }
+        if (!response.token) {
+            throw new GraphistryAuthError('Auth token failure', { url: AUTH_API_ENDPOINT, status: 200, response });
+        }
         return response.token;
     }
 }
