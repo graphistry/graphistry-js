@@ -99,6 +99,29 @@ for (const kind of ['cjs', 'esm']) {
     assert.ok(existsSync(join(consumer, 'node_modules/@graphistry/client-api', clientManifest['jsnext:main'])));
     assert.ok(existsSync(join(consumer, 'node_modules/@graphistry/client-api-react', reactManifest.module)));
     run('node', [join(consumer, kind === 'cjs' ? 'index.cjs' : 'index.mjs')], tmpdir());
+    if (kind === 'cjs') {
+        const audit = [
+            "const assert = require('node:assert/strict');",
+            "const { createRequire } = require('node:module');",
+            "const { readFileSync } = require('node:fs');",
+            "const packageRequire = createRequire(process.cwd() + '/package.json');",
+            "const rootSpecifier = '@graphistry/client-api-react';",
+            "const hooksSpecifier = '@graphistry/client-api-react/hooks';",
+            "const rootEntry = packageRequire.resolve(rootSpecifier);",
+            "const hooksEntry = packageRequire.resolve(hooksSpecifier);",
+            "const root = packageRequire(rootSpecifier);",
+            "const hooks = packageRequire(hooksSpecifier);",
+            "assert.equal(typeof root.Graphistry, 'object', 'Graphistry is the React forwardRef component');",
+            "assert.equal(typeof hooks.GraphistryProvider, 'object');",
+            "assert.ok(require.cache[rootEntry] && require.cache[hooksEntry], 'one resolved CJS root and hooks entry');",
+            "const marker = 'selectionUpdates is not available the currently embedded graphistry viz.';",
+            "const markerCount = [rootEntry, hooksEntry].reduce((total, file) => total + readFileSync(file, 'utf8').split(marker).length - 1, 0);",
+            "assert.equal(markerCount, 1, 'one CJS client-api implementation marker across root and hooks');",
+            "assert.equal(Object.keys(require.cache).some((file) => file.includes('/node_modules/@graphistry/client-api/dist/')), false, 'hooks do not load a second client-api package');",
+            "console.log('Packed CJS root + hooks single client-api copy PASS');"
+        ].join('\n');
+        run('node', ['-e', audit], consumer);
+    }
     run('node', [join(consumer, 'node-api-fetch.mjs'), kind], tmpdir());
     run(join(consumer, 'node_modules/.bin/tsc'), [
         '--noEmit', '--moduleResolution', 'node', '--module', 'commonjs',

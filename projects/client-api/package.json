@@ -52,14 +52,13 @@
     "lock:fix": "npm i --package-lock-only",
     "prebuild:docs": "rimraf docs",
     "lint": "eslint src",
-    "test:unit": "esbuild test/handshake.test.mjs --bundle --platform=node --format=esm --external:@graphistry/falcor-socket-datasource --outfile=build/handshake.test.mjs && node build/handshake.test.mjs && npm run test:selection-updates",
+    "test:unit": "esbuild test/handshake.test.mjs --bundle --platform=node --format=esm --external:@graphistry/falcor-socket-datasource --outfile=build/handshake.test.mjs && node build/handshake.test.mjs",
     "test:unit:property": "esbuild test/property.test.mjs --bundle --platform=node --format=esm --outfile=build/property.test.mjs && node build/property.test.mjs",
     "clean": "npm run clean:install && npm run clean:build && npm run clean:docs",
     "clean:install": "rimraf node_modules",
     "clean:build": "rimraf dist es libs",
     "clean:docs": "rimraf docs jsdocs",
-    "build:types": "mkdir -p dist && cp types/index.d.ts dist/index.d.ts && cp types/index.d.mts dist/index.d.mts",
-    "test:selection-updates": "esbuild test/selection-updates.test.mjs --bundle --platform=node --format=esm --external:rxjs --external:@graphistry/falcor-model-rxjs --external:@graphistry/falcor-socket-datasource --outfile=build/selection-updates.test.mjs && node build/selection-updates.test.mjs"
+    "build:types": "mkdir -p dist && cp types/index.d.ts dist/index.d.ts && cp types/index.d.mts dist/index.d.mts"
   },
   "repository": {
     "type": "git",

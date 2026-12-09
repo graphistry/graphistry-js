@@ -6,6 +6,14 @@ import { graphURL } from './embed.js';
 const OUTSIDE_PROVIDER = Symbol('outside GraphistryProvider');
 const GraphistryContext = createContext(OUTSIDE_PROVIDER);
 
+function effectiveGraphKey(graph, requestedKey) {
+    const frame = graph && graph.iFrame;
+    const effectiveKey = frame && (
+        frame.src || (typeof frame.getAttribute === 'function' && frame.getAttribute('src'))
+    );
+    return effectiveKey || requestedKey;
+}
+
 /**
  * Render a Graphistry visualization and make its connected client state available to descendants.
  * All iframe messaging remains owned by client-api's protocol-v1 connection, which pins the
@@ -27,14 +35,15 @@ export const GraphistryProvider = forwardRef(function GraphistryProvider(
         workbook: graphistryProps.workbook,
         queryParamExtra: graphistryProps.queryParamExtra
     });
-    const [connected, setConnected] = useState({ key: graphKey, graph: null });
-    const graph = connected.key === graphKey ? connected.graph : null;
+    const [connected, setConnected] = useState({ requestedKey: graphKey, key: null, graph: null });
+    const graph = connected.graph && (connected.requestedKey === graphKey || connected.key === graphKey) ? connected.graph : null;
     const handleConnected = useCallback((nextGraph) => {
-        setConnected({ key: graphKey, graph: nextGraph });
+        const key = effectiveGraphKey(nextGraph, graphKey);
+        setConnected({ requestedKey: graphKey, key, graph: nextGraph });
         if (onClientAPIConnected) onClientAPIConnected(nextGraph);
     }, [graphKey, onClientAPIConnected]);
     const handleDisconnected = useCallback(() => {
-        setConnected({ key: graphKey, graph: null });
+        setConnected({ requestedKey: graphKey, key: null, graph: null });
         if (onClientAPIDisconnected) onClientAPIDisconnected();
     }, [graphKey, onClientAPIDisconnected]);
 

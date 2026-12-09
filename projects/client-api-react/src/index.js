@@ -495,12 +495,7 @@ function generateIframeRef({
                             }),
                             catchError(exn => {
                                 console.error('error in iframe initialization', exn);
-                                setGErr(exn);
-                                gRef.current = null;
-                                setG(null);
-                                const onClientAPIDisconnected = propsRef.current.onClientAPIDisconnected;
-                                if (onClientAPIDisconnected) onClientAPIDisconnected();
-                                return of();
+                                return of(g.updateStateWithResult(exn));
                             })
                         )
                     ),
@@ -518,10 +513,6 @@ function generateIframeRef({
                 next(v) { console.debug('iframe init sub hit', v); },
                 error(e) { 
                     setGErr(e);
-                    gRef.current = null;
-                    setG(null);
-                    const onClientAPIDisconnected = propsRef.current.onClientAPIDisconnected;
-                    if (onClientAPIDisconnected) onClientAPIDisconnected();
                     console.error('iframe init sub error', e);
                 },
                 complete() { console.debug('iframe init sub complete'); }

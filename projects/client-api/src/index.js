@@ -1517,85 +1517,25 @@ chainList.updateZoom = updateZoom;
  *     })
  *     .subscribe();
  */
-function sameSelectionOptions(left, right) {
-    return left && right && left.withColumns === right.withColumns && left.pageSize === right.pageSize;
-}
-
-function combinedSelectionOptions(streams) {
-    let withColumns = false;
-    let pageSize = 0;
-    for (const options of streams.values()) {
-        withColumns = withColumns || options.withColumns;
-        pageSize = Math.max(pageSize, options.pageSize);
-    }
-    return { withColumns, pageSize };
-}
-
-function syncSelectionPathSubscription(g, streamKey, options, rebootToken) {
-    const path = '.selection.labels';
-    const paths = g.selectionPathSubscriptions || (g.selectionPathSubscriptions = new Map());
-    let state = paths.get(path);
-    if (!state) {
-        state = { streams: new Map(), sentOptions: undefined, lastRebootToken: undefined };
-        paths.set(path, state);
-    }
-    state.streams.set(streamKey, options);
-    const nextOptions = combinedSelectionOptions(state.streams);
-    const rebooted = rebootToken !== undefined && state.lastRebootToken !== rebootToken;
-    if (rebootToken !== undefined) state.lastRebootToken = rebootToken;
-    if (rebooted || !sameSelectionOptions(state.sentOptions, nextOptions)) {
-        const { contentWindow } = g.iFrame;
-        const { targetOrigin = '*' } = g;
-        contentWindow.postMessage({ type: 'graphistry-subscribe', agent: 'graphistryjs', path, options: nextOptions }, targetOrigin);
-        state.sentOptions = nextOptions;
-    }
-}
-
-function releaseSelectionPathSubscription(g, streamKey) {
-    const paths = g.selectionPathSubscriptions;
-    const path = '.selection.labels';
-    const state = paths && paths.get(path);
-    if (!state) return;
-    state.streams.delete(streamKey);
-    const { contentWindow } = g.iFrame;
-    const { targetOrigin = '*' } = g;
-    if (!state.streams.size) {
-        contentWindow.postMessage({ type: 'graphistry-unsubscribe', agent: 'graphistryjs', path }, targetOrigin);
-        paths.delete(path);
-        return;
-    }
-    const nextOptions = combinedSelectionOptions(state.streams);
-    if (!sameSelectionOptions(state.sentOptions, nextOptions)) {
-        contentWindow.postMessage({ type: 'graphistry-subscribe', agent: 'graphistryjs', path, options: nextOptions }, targetOrigin);
-        state.sentOptions = nextOptions;
-    }
-}
-
 export function selectionUpdates(g, {withColumns=false, pageSize=1000} = {}) {
     if (!(g.subscriptionAPIVersion >= 1)) {
         return throwError(() => new Error('selectionUpdates is not available the currently embedded graphistry viz.'));
     }
 
     const { contentWindow } = g.iFrame;
+    const { targetOrigin = '*' } = g;
 
     const selectionPath = ".selection.labels";
     // subscribe now and again each time the page in the frame boots (it starts without subscriptions)
-    const selectionStreams = g.selectionStreams || (g.selectionStreams = new Map());
-    const cacheKey = JSON.stringify([withColumns, pageSize]);
-    if (selectionStreams.has(cacheKey)) return selectionStreams.get(cacheKey);
-
-    let registered = false;
-    const stream = merge(of(undefined), frameReboots(g))
+    return g.selectionStream || (g.selectionStream = merge(of('Initialize selectionUpdates stream'), frameReboots(g))
         .pipe(
-            tap((rebootToken) => {
-                registered = true;
-                syncSelectionPathSubscription(g, cacheKey, { withColumns, pageSize }, rebootToken);
+            tap(() => {
+                console.debug('postMessage subscription', '@client-api.selectionUpdates');
+                contentWindow.postMessage({ type: 'graphistry-subscribe', agent: 'graphistryjs', path: selectionPath, options: { pageSize, withColumns } }, targetOrigin);
             }),
             finalize(() => {
-                if (registered) {
-                    registered = false;
-                    releaseSelectionPathSubscription(g, cacheKey);
-                }
+                console.debug('postMessage unsubscribe', '@client-api.selectionUpdates');
+                contentWindow.postMessage({ type: 'graphistry-unsubscribe', agent: 'graphistryjs', path: selectionPath }, targetOrigin);
             }),
             switchMap(() =>
                 frameMessages(contentWindow, g.expectedOrigin).pipe(
@@ -1615,9 +1555,7 @@ export function selectionUpdates(g, {withColumns=false, pageSize=1000} = {}) {
                     shareReplay({ bufferSize: 1, refCount: true })
                 ),
             )
-        );
-    selectionStreams.set(cacheKey, stream);
-    return stream;
+        ));
 }
 
 /**
@@ -1682,30 +1620,6 @@ export function subscribeSelections({ onChange, g }) {
  *      .pipe(map((g) => labelUpdates(g)))
  *     .subscribe()
  */
-function framePathUpdates(g, path, options) {
-    const streams = g.framePathStreams || (g.framePathStreams = new Map());
-    const cacheKey = JSON.stringify([path, options || null]);
-    if (streams.has(cacheKey)) return streams.get(cacheKey);
-
-    const { contentWindow } = g.iFrame;
-    const { targetOrigin = '*' } = g;
-    const stream = merge(of('value'), frameReboots(g)).pipe(
-        tap(() => contentWindow.postMessage({
-            type: 'graphistry-subscribe', agent: 'graphistryjs', path, ...(options ? { options } : {})
-        }, targetOrigin)),
-        finalize(() => contentWindow.postMessage({
-            type: 'graphistry-unsubscribe', agent: 'graphistryjs', path
-        }, targetOrigin)),
-        switchMap(() => frameMessages(contentWindow, g.expectedOrigin).pipe(
-            filter((event) => event && event.type === 'graphistry-sub-update' && event.path === path),
-            map((event) => event.data)
-        )),
-        shareReplay({ bufferSize: 1, refCount: true })
-    );
-    streams.set(cacheKey, stream);
-    return stream;
-}
-
 export function labelUpdates(g={}) {
     const LABELS_PATH = ".labels"
     var src;
@@ -1719,7 +1633,27 @@ export function labelUpdates(g={}) {
                 shareReplay({ bufferSize: 1, refCount: true }),
             );
     } else {
-        src = framePathUpdates(g, LABELS_PATH);
+        const { contentWindow } = g.iFrame;
+        const { targetOrigin = '*' } = g;
+
+        // subscribe now and again each time the page in the frame boots (it starts without subscriptions)
+        src = merge(of('value'), frameReboots(g)).pipe(
+            tap(() => {
+                console.debug('postMessage subscription', '@client-api.labelUpdates');
+                contentWindow.postMessage({ type: 'graphistry-subscribe', agent: 'graphistryjs', path: LABELS_PATH }, targetOrigin);
+            }),
+            finalize(() => {
+                console.debug('postMessage subscription', '@client-api.labelUpdates');
+                contentWindow.postMessage({ type: 'graphistry-unsubscribe', agent: 'graphistryjs', path: LABELS_PATH }, targetOrigin);
+            }),
+            switchMap(() =>
+                frameMessages(contentWindow, g.expectedOrigin).pipe(
+                    filter(o => o && o.type === 'graphistry-sub-update' && o.path === LABELS_PATH),
+                    map(o => o.data),
+                )
+            ),
+            shareReplay({ bufferSize: 1, refCount: true }),
+        );
     }
     
     return g.labelsStream || (g.labelsStream  = src.pipe(
@@ -1837,11 +1771,31 @@ export function playUpdates(g) {
         return throwError(() => new Error('playUpdates is not available the currently embedded graphistry viz.'));
     }
 
-    return g.playUpdatesStream || (g.playUpdatesStream = framePathUpdates(g, '.labels').pipe(
-        pairwise(),
-        filter(([{ simulating: prevSim }, { simulating: currSim }]) => prevSim && !currSim),
-        share()
-    ));
+    const { contentWindow } = g.iFrame;
+    const { targetOrigin = '*' } = g;
+
+    const selectionPath = ".labels";
+    // subscribe now and again each time the page in the frame boots (it starts without subscriptions)
+    return (merge(of('Initialize playUpdates stream'), frameReboots(g))
+        .pipe(
+            tap(() => {
+                console.debug('postMessage subscription', '@client-api.playUpdate');
+                contentWindow.postMessage({ type: 'graphistry-subscribe', agent: 'graphistryjs', path: selectionPath }, targetOrigin);
+            }),
+            finalize(() => {
+                console.debug('postMessage unsubscribe', '@client-api.playUpdate');
+                contentWindow.postMessage({ type: 'graphistry-unsubscribe', agent: 'graphistryjs', path: selectionPath }, targetOrigin);
+            }),
+            switchMap(() =>
+                frameMessages(contentWindow, g.expectedOrigin).pipe(
+                    filter(o => o && o.type === 'graphistry-sub-update' && o.path === selectionPath),
+                    map(o => o.data),
+                    pairwise(),
+                    filter(([{ simulating: prevSim }, { simulating: currSim }]) => prevSim && !currSim),
+                    shareReplay({ bufferSize: 1, refCount: true })
+                ),
+            )
+        ));
 }
 
 // A message posted by the page in this graph's frame. Every frame on the page posts to the same

@@ -77,9 +77,13 @@ export function App() {
 
 `useGraphistry()` returns `null` until the iframe connects and immediately when the embed URL changes. `useSelection()`, `useLabels()`, and
 `usePlayComplete()` subscribe to the current connected graph and release their subscriptions when
-the graph changes or the consuming component unmounts. Concurrent selection hooks share the `.selection.labels` path; their options are combined using the largest `pageSize` and `withColumns: true` when any subscriber requests columns. `useFilters()` returns bound filter and
+the graph changes or the consuming component unmounts. Keep one live `useSelection()` subscription per frame and mount it with the option set you need; multiple option sets are not independently subscribed in this release. `useFilters()` returns bound filter and
 exclusion commands; they return `undefined` until the client is connected. The provider keeps
 iframe setup and origin pinning in `@graphistry/client-api`; the hooks do not open their own
-`postMessage` channel. `onClientAPIDisconnected` is forwarded to `GraphistryProvider` and called when the iframe disconnects, is replaced, unmounts, or fails to initialize. The hook context is cleared before the callback runs.
+`postMessage` channel. The root `<Graphistry>` component accepts `onClientAPIDisconnected`;
+`GraphistryProvider` forwards the same prop. It runs for a real iframe detach, URL replacement,
+or unmount. It may run before `onClientAPIConnected` and may run twice across a detach sequence,
+so callbacks should be safe to repeat. Initialization-operation errors do not count as a disconnect.
+The hook context is cleared before the callback runs.
 
 The `/hooks` import is a `package.json` `exports` subpath. Use a Node/TypeScript resolver that honors package exports (such as `node16`, `nodenext`, or `bundler`); the import and require conditions map to the matching `.d.mts` and `.d.ts` declarations, and `typesVersions` preserves the `hooks` type path for compatible TypeScript resolvers.

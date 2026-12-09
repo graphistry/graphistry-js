@@ -77,9 +77,9 @@ try {
         await new Promise((resolve) => setTimeout(resolve, 100));
     });
     failOperations = false;
-    assert.ok(disconnects.includes('error'), 'Graphistry reports an initialization operation error as disconnect');
+    assert.equal(disconnects.includes('error'), false, 'an initialization operation error is not a real iframe disconnect');
     await act(async () => renderer.unmount());
 } finally {
     Object.assign(console, saved);
 }
-console.log('Real Graphistry disconnect callback on dataset replacement, init error and unmount PASS');
+console.log('Real Graphistry disconnect callback on dataset replacement and unmount; init error remains connected PASS');
