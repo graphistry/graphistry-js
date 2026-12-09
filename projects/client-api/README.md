@@ -143,3 +143,8 @@ console.info(`View at ${dataset.datasetID} at ${dataset.datasetURL}`);
 ```
 
 See additional examples in the `@graphistry/node-api` docs or API references here
+
+
+## TypeScript default imports
+
+The package provides a namespace default at runtime. The ESM declaration exposes it directly for modern ESM resolution. Legacy TypeScript `moduleResolution: node` uses the CommonJS declaration; use named imports (or `import * as Graphistry`) there, or enable `esModuleInterop` / `allowSyntheticDefaultImports` when writing a default import.

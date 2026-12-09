@@ -31,7 +31,9 @@ saveWorkbook(() => {});
 // @ts-expect-error do returns an Observable with legacy operators, not state helpers
 legacyDo.encodePointColor('degree');
 const operator = encodeAxis([{ attr: 'degree', axis: 'x' }]);
-const streamResult = stream.pipe(operator, encodePointColor('degree'));
+const streamResult = stream.pipe(operator);
+// @ts-expect-error operators emit plain state data without Graphistry chain helpers
+stream.pipe(operator, encodePointColor('degree'));
 const client = new Client('user', 'password');
 const dataset = new Dataset();
 const edgeFile = new EdgeFile();
