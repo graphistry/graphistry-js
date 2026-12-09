@@ -6,9 +6,6 @@ module.exports = {
     name: "@storybook/react-vite",
     options: {},
   },
-  docs: {
-    autodocs: true,
-  },
   async viteFinal(config) {
     return {
       ...config,

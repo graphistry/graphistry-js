@@ -34,7 +34,10 @@ import { interval, takeWhile } from 'rxjs';
 
 
 
-const basePath = graphistryHostForLocation(window.location);
+const basePath = graphistryHostForLocation(
+  window.location,
+  `${window.location.protocol}//${window.location.hostname}`
+);
 
 //const basePath = 'http://localhost';
 const lesMisPath = `${basePath}/graph/graph.html?dataset=Miserables`;

@@ -11,7 +11,7 @@ export default {
 };
 
 export const Empty = {};
-const graphistryHost = graphistryHostForLocation(window.location);
+const graphistryHost = graphistryHostForLocation(window.location, 'https://hub.graphistry.com');
 
 export const PredefinedDataset = {
   render: (args) => <Graphistry graphistryHost={graphistryHost} {...args} dataset="Miserables" showSplashScreen={true} />,

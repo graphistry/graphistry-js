@@ -26,10 +26,14 @@ export default {
 
 export const Empty = {};
 export const PredefinedDataset = {
-  render: (args) => <Graphistry graphistryHost={graphistryHost} {...args} dataset="Miserables" showSplashScreen={true} />,
+  render: (args) => <Graphistry graphistryHost={hubDefaultGraphistryHost} {...args} dataset="Miserables" showSplashScreen={true} />,
 };
 
-const graphistryHost = graphistryHostForLocation(window.location);
+const hubDefaultGraphistryHost = graphistryHostForLocation(window.location, 'https://hub.graphistry.com');
+const graphistryHost = graphistryHostForLocation(
+  window.location,
+  `${window.location.protocol}//${window.location.hostname}`
+);
 
 const defaultSettings = {
   dataset: 'Miserables',

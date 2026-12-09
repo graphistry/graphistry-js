@@ -12,6 +12,8 @@ on:
       "projects/client-api-react/package.json",
       "package-lock.json",
       "projects/client-api-react/eslintrc",
+      "projects/client-api-react/eslint.config.mjs",
+      "projects/client-api-react/rollup.config.js",
       "projects/node-api/src/**",
       "projects/node-api/package.json",
       "projects/node-api/README.md"

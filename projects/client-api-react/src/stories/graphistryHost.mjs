@@ -1,4 +1,5 @@
-export function graphistryHostForLocation({ hostname, protocol, host, pathname }) {
+export function graphistryHostForLocation(location, defaultHost) {
+  const { hostname, protocol, host, pathname } = location;
   if (hostname === 'github.com' || hostname === 'graphistry.github.io') {
     return 'https://hub.graphistry.com';
   }
@@ -8,5 +9,5 @@ export function graphistryHostForLocation({ hostname, protocol, host, pathname }
     return `${protocol}//${host}${pathPrefix}`;
   }
 
-  return `${protocol}//${hostname}`;
+  return defaultHost || `${protocol}//${hostname}`;
 }
