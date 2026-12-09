@@ -64,9 +64,25 @@ for (const fixture of fixtures) {
     await copyFile(resolve(source, 'package-lock.json'), resolve(cwd, 'package-lock.json'));
     await copyFile(resolve(here, 'react-fixture-runner.cjs'), resolve(cwd, 'test.cjs'));
     await copyFile(resolve(here, 'defaults-only.cjs'), resolve(cwd, 'defaults-only.cjs'));
+    if (fixture === 'react18-strict' || fixture === 'react19') {
+        await copyFile(resolve(here, 'packed/s5-types.tsx'), resolve(cwd, 's5-types.tsx'));
+    }
     await writeFile(resolve(cwd, 'Graphistry.cjs'), "module.exports = require('@graphistry/client-api-react');\n");
     run('npm', ['install', '--no-audit', '--no-fund', '--legacy-peer-deps'], cwd);
     verifySingleReact(cwd, expectedReactVersion);
+    if (fixture === 'react18-strict' || fixture === 'react19') {
+        run(resolve(cwd, 'node_modules/.bin/tsc'), [
+            '--noEmit', '--strict', '--skipLibCheck', 'false', '--jsx', 'react-jsx',
+            '--esModuleInterop', '--moduleResolution', 'node16', '--module', 'node16',
+            '--target', 'es2020', 's5-types.tsx'
+        ], cwd);
+        run(resolve(cwd, 'node_modules/.bin/tsc'), [
+            '--noEmit', '--strict', '--skipLibCheck', 'false', '--jsx', 'react-jsx',
+            '--esModuleInterop', '--moduleResolution', 'bundler', '--module', 'esnext',
+            '--target', 'es2020', 's5-types.tsx'
+        ], cwd);
+        console.log(`S5 TypeScript node16/bundler PASS (${fixture})`);
+    }
     run('npm', ['test'], cwd);
 }
 console.log(`Fresh tarball installs PASS: ${fixtures.join(', ')}; npm ls reports exactly one React version per app.`);
