@@ -19,4 +19,12 @@ export default [
       react: { version: 'detect' },
     },
   },
+  {
+    // Keep the tooling upgrade from changing runtime metadata or warning behavior.
+    files: ['src/index.js'],
+    rules: {
+      'react/display-name': 'off',
+      'react/prop-types': 'off',
+    },
+  },
 ];
