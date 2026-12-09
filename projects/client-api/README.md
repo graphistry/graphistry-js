@@ -24,6 +24,8 @@ See also the [@graphistry/client-api-react React docs](../client-api-react)
 
 ## Import
 
+The CommonJS `require` and ESM `import` conditions load separate bundles. Avoid mixing both module systems for this package in one process when class or singleton identity matters.
+
 Depending on the module format, you may use `import`, `require`, and `window.GraphistryModule`:
 
 ```javascript

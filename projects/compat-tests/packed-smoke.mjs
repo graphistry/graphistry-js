@@ -28,6 +28,9 @@ if (!process.env.A5_PACK_DIR) {
     }
 }
 const availableTarballs = new Set(readdirSync(packDir));
+const ts46Dir = join(work, 'typescript-4.6');
+await mkdir(ts46Dir);
+run('npm', ['install', '--no-audit', '--no-fund', '--cache', cache, '--prefix', ts46Dir, 'typescript@4.6.4'], work);
 for (const kind of ['cjs', 'esm']) {
     const consumer = join(work, kind);
     await mkdir(consumer);
@@ -47,6 +50,7 @@ for (const kind of ['cjs', 'esm']) {
     await copyFile(source, join(consumer, kind === 'cjs' ? 'index.cjs' : 'index.mjs'));
     await copyFile(join(here, 'packed', 'types.ts'), join(consumer, 'types.ts'));
     await copyFile(join(here, 'packed', 'client-api-types.ts'), join(consumer, 'client-api-types.ts'));
+    if (kind === 'esm') await copyFile(join(here, 'packed', 'client-api-esm-types.ts'), join(consumer, 'client-api-esm-types.ts'));
     const clientManifest = JSON.parse(await readFile(join(consumer, 'node_modules/@graphistry/client-api/package.json'), 'utf8'));
     const reactManifest = JSON.parse(await readFile(join(consumer, 'node_modules/@graphistry/client-api-react/package.json'), 'utf8'));
     assert.ok(existsSync(join(consumer, 'node_modules/@graphistry/client-api', clientManifest['jsnext:main'])));
@@ -68,6 +72,18 @@ for (const kind of ['cjs', 'esm']) {
         ], consumer);
         console.log(`client-api TypeScript ${resolution} resolution PASS (${kind})`);
     }
+    if (kind === 'esm') {
+        run(join(consumer, 'node_modules/.bin/tsc'), [
+            '--noEmit', '--strict', '--moduleResolution', 'node16', '--module', 'node16',
+            '--target', 'es2020', '--skipLibCheck', 'false', 'client-api-esm-types.ts'
+        ], consumer);
+        console.log('client-api ESM default TypeScript import PASS');
+    }
+    run(join(ts46Dir, 'node_modules/.bin/tsc'), [
+        '--noEmit', '--strict', '--moduleResolution', 'node', '--module', 'commonjs',
+        '--target', 'es2020', '--skipLibCheck', 'false', 'client-api-types.ts'
+    ], consumer);
+    console.log('client-api TypeScript 4.6 floor PASS (' + kind + ')');
 }
 process.env.A5_PACK_DIR = packDir;
 await import('./export-parity.mjs');
