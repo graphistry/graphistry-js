@@ -54,7 +54,8 @@
     "build:docs": "rimraf docs && jsdoc -c jsdoc-conf.json -R ./README.md -d docs",
     "prebuild:docs": "rimraf docs",
     "lint": "eslint src",
-    "test:unit": "esbuild test/embed.test.mjs --bundle --platform=node --format=esm --outfile=build/embed.test.mjs && node build/embed.test.mjs",
+    "test:unit": "esbuild test/embed.test.mjs --bundle --platform=node --format=esm --outfile=build/embed.test.mjs && node build/embed.test.mjs && npm run test:hooks",
+    "test:hooks": "esbuild test/hooks.test.mjs --bundle --loader:.js=jsx --platform=node --format=esm --external:react --external:react-dom --external:react-test-renderer --alias:@graphistry/client-api-react=./test/mock-graphistry.js --alias:@graphistry/client-api=./test/mock-client-api.js --outfile=build/hooks.test.mjs && node build/hooks.test.mjs",
     "storybook": "NODE_PATH=./node_modules storybook dev -p 6006",
     "build-storybook": "NODE_PATH=./node_modules storybook build --disable-telemetry -o docs-build",
     "build:types": "node scripts/build-types.mjs",
@@ -110,6 +111,7 @@
     "jsdoc-babel": "~0.5.0",
     "react": "17.0.2",
     "react-dom": "17.0.2",
+    "react-test-renderer": "17.0.2",
     "rimraf": "3.0.2",
     "rollup": "^4.70.0",
     "rollup-plugin-delete": "^3.0.2",
@@ -145,5 +147,10 @@
       }
     }
   },
-  "types": "./dist/index.d.ts"
+  "types": "./dist/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "hooks": ["dist/hooks.d.ts"]
+    }
+  }
 }

@@ -64,6 +64,7 @@ const propTypes = {
     play: PropTypes.oneOfType([PropTypes.number, PropTypes.bool]),
 
     onClientAPIConnected: PropTypes.func,
+    onClientAPIDisconnected: PropTypes.func,
 
     showInfo: PropTypes.bool,
     showMenu: PropTypes.bool,
@@ -512,6 +513,10 @@ function generateIframeRef({
                 next(v) { console.debug('iframe init sub hit', v); },
                 error(e) { 
                     setGErr(e);
+                    gRef.current = null;
+                    setG(null);
+                    const onClientAPIDisconnected = propsRef.current.onClientAPIDisconnected;
+                    if (onClientAPIDisconnected) onClientAPIDisconnected();
                     console.error('iframe init sub error', e);
                 },
                 complete() { console.debug('iframe init sub complete'); }
@@ -526,6 +531,8 @@ function generateIframeRef({
                 if (lifecycleRef.current === lifecycle) lifecycleRef.current = null;
                 gRef.current = null;
                 setG(null);
+                const onClientAPIDisconnected = propsRef.current.onClientAPIDisconnected;
+                if (onClientAPIDisconnected) onClientAPIDisconnected();
                 cancelReplacedClientSubscriptions(inFlight.current, null);
                 sub.unsubscribe();
                 if (subRef.current === sub) {
@@ -544,6 +551,8 @@ function generateIframeRef({
             lifecycleRef.current = null;
             gRef.current = null;
             setG(null);
+            const onClientAPIDisconnected = propsRef.current.onClientAPIDisconnected;
+            if (onClientAPIDisconnected) onClientAPIDisconnected();
             cancelReplacedClientSubscriptions(inFlight.current, null);
             if (subRef.current) {
                 subRef.current.unsubscribe();

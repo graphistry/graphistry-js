@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types';
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { Graphistry } from './index.js';
+import React, { createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { Graphistry } from '@graphistry/client-api-react';
 import { playUpdates, selectionUpdates, subscribeLabels } from '@graphistry/client-api';
 
 const OUTSIDE_PROVIDER = Symbol('outside GraphistryProvider');
@@ -11,22 +11,30 @@ const GraphistryContext = createContext(OUTSIDE_PROVIDER);
  * All iframe messaging remains owned by client-api's protocol-v1 connection, which pins the
  * accepted frame origin. This provider intentionally does not create a second messaging channel.
  */
-export function GraphistryProvider({ children, onClientAPIConnected, ...graphistryProps }) {
+export const GraphistryProvider = forwardRef(function GraphistryProvider(
+    { children, onClientAPIConnected, ...graphistryProps }, ref
+) {
     const [graph, setGraph] = useState(null);
     const handleConnected = useCallback((nextGraph) => {
         setGraph(nextGraph);
         if (onClientAPIConnected) onClientAPIConnected(nextGraph);
     }, [onClientAPIConnected]);
+    const handleDisconnected = useCallback(() => setGraph(null), []);
 
     return (
         <GraphistryContext.Provider value={graph}>
             <>
-                <Graphistry {...graphistryProps} onClientAPIConnected={handleConnected} />
+                <Graphistry
+                    {...graphistryProps}
+                    ref={ref}
+                    onClientAPIConnected={handleConnected}
+                    onClientAPIDisconnected={handleDisconnected}
+                />
                 {children}
             </>
         </GraphistryContext.Provider>
     );
-}
+});
 
 /** Return the connected GraphistryState, or null while the iframe is connecting. */
 export function useGraphistry() {

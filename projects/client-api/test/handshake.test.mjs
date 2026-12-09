@@ -26,10 +26,19 @@ console.debug = () => {};
 console.info = () => {};
 const messageListeners = () => Array.from(listeners.values()).reduce((a, b) => a + b, 0);
 
-const { graphistryJS, labelUpdates, selectionUpdates, updateSetting, encodeAxis } = await import('../src/index.js');
+const { graphistryJS, labelUpdates, selectionUpdates, playUpdates, updateSetting, encodeAxis } = await import('../src/index.js');
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
+
+test('selection subscriptions are cached by their wire options', () => {
+    const g = { subscriptionAPIVersion: 1, iFrame: { contentWindow: {} } };
+    const defaultStream = selectionUpdates(g);
+    assert.strictEqual(selectionUpdates(g, {}), defaultStream);
+    assert.notStrictEqual(selectionUpdates(g, { withColumns: true }), defaultStream);
+    assert.notStrictEqual(selectionUpdates(g, { pageSize: 50 }), defaultStream);
+    assert.strictEqual(selectionUpdates(g, { withColumns: true }), selectionUpdates(g, { withColumns: true, pageSize: 1000 }));
+});
 const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 async function waitFor(predicate, label, timeoutMs = 2000) {
     const deadline = Date.now() + timeoutMs;
@@ -180,6 +189,21 @@ test('after init, messages to the frame are sent to its origin, not to any origi
     assert.ok(afterReady.length > 0);
     assert.deepStrictEqual(afterReady.filter(({ targetOrigin }) => targetOrigin !== 'https://viz.test')
         .map(({ data }) => data.type), []);
+    a.sub.unsubscribe();
+});
+
+test('label and play siblings share the .labels transport until the final subscriber leaves', async () => {
+    const frame = new FakeFrame({ origin: 'https://viz.test', workbook: 'w1', view: 'v1' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    const labels = labelUpdates(a.latest()).subscribe();
+    const play = playUpdates(a.latest()).subscribe();
+    await tick(10);
+    assert.strictEqual(frame.subscriptions['.labels'], 1, 'the shared path has one server subscription');
+    labels.unsubscribe();
+    assert.strictEqual(frame.subscriptions['.labels'], 1, 'removing labels keeps play connected');
+    play.unsubscribe();
+    assert.strictEqual(frame.subscriptions['.labels'], 0, 'the final sibling releases the path');
     a.sub.unsubscribe();
 });
 

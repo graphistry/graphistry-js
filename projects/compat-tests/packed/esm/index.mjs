@@ -16,7 +16,8 @@ assert.deepEqual(Object.keys(DefaultGraphistry).sort(), Object.keys(GraphistryNa
 assert.equal(GraphistryJS, graphistryJS);
 assert.equal(typeof encodeAxis, 'function');
 assert.equal(typeof Graphistry, 'object');
-for (const name of ['GraphistryProvider', 'useGraphistry', 'useSelection', 'useLabels', 'usePlayComplete', 'useFilters']) assert.equal(typeof hooks[name], 'function', name);
+assert.equal(typeof hooks.GraphistryProvider, 'object', 'forwardRef provider is a React component object');
+for (const name of ['useGraphistry', 'useSelection', 'useLabels', 'usePlayComplete', 'useFilters']) assert.equal(typeof hooks[name], 'function', name);
 const HookConsumer = () => {
     const graph = hooks.useGraphistry();
     const { selection } = hooks.useSelection();

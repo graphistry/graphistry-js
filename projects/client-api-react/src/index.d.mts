@@ -57,6 +57,7 @@ export interface GraphistryBaseProps {
     ticks?: number;
     togglePanel?: 'filters' | 'exclusions' | 'scene' | 'labels' | 'layout' | false;
     onClientAPIConnected?: (graph: GraphistryState) => void;
+    onClientAPIDisconnected?: () => void;
     onUpdateObservableG?: (error?: Error, value?: { observable: unknown; subscription: unknown }) => void;
     onSelectionUpdate?: (error?: Error, value?: unknown) => void;
     onLabelsUpdate?: (error?: Error, value?: unknown) => void;

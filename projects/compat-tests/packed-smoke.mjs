@@ -89,6 +89,7 @@ for (const kind of ['cjs', 'esm']) {
     const reactManifest = JSON.parse(await readFile(join(consumer, 'node_modules/@graphistry/client-api-react/package.json'), 'utf8'));
     assert.equal(reactManifest.peerDependencies.react, '>=16.8.6', 'React peer floor must remain backward compatible');
     assert.ok(reactManifest.exports['./assets/*'] && reactManifest.exports['./dist/*'] && reactManifest.exports['./docs/*'], 'documented package subpaths remain exported');
+    assert.deepEqual(reactManifest.typesVersions['*'].hooks, ['dist/hooks.d.ts'], 'exports-unaware TypeScript resolves the hooks declaration');
     assert.equal(reactManifest.exports['.'].default, './dist/index.cjs.min.js', 'unaware resolvers retain the CommonJS default');
     const reactEsmEntry = reactManifest.exports['.'].import.default;
     assert.ok(existsSync(join(consumer, 'node_modules/@graphistry/client-api-react', reactEsmEntry)));
@@ -119,7 +120,7 @@ for (const kind of ['cjs', 'esm']) {
             '--target', 'es2020', '--skipLibCheck', 'false', 's4-types.ts'
         ], consumer);
         console.log(`S4 shared/node-api TypeScript ${resolution} resolution PASS (${kind})`);
-        if (resolution !== 'node') {
+        {
             run(join(consumer, 'node_modules/.bin/tsc'), [
                 '--noEmit', '--strict', '--jsx', 'react-jsx', '--moduleResolution', resolution, '--module', module,
                 '--target', 'es2020', '--skipLibCheck', 'false', 's6-types.tsx'
