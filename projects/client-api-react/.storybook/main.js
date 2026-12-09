@@ -1,7 +1,7 @@
 module.exports = {
   stories: ["../src/**/*.mdx", "../src/**/*.stories.@(js|jsx|ts|tsx)"],
   addons: ["@storybook/addon-docs"],
-  staticDirs: ["../assets"],
+  staticDirs: ["../assets", "../src/stories/assets"],
   framework: {
     name: "@storybook/react-vite",
     options: {},

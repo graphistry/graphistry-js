@@ -1,3 +1,4 @@
+import { graphistryHostForLocation } from './graphistryHost.mjs';
 import React, { useEffect, useState } from 'react';
 import '../../assets/index.css';
 
@@ -16,6 +17,7 @@ import {
 export default {
   title: 'Graphistry: React style',
   component: Graphistry,
+  tags: ['autodocs'],
 
   // override the default behaviour of passing action-props for every prop that
   // starts with 'on' (see the Storybook config 'preview.js')
@@ -24,12 +26,10 @@ export default {
 
 export const Empty = {};
 export const PredefinedDataset = {
-  render: (args) => <Graphistry {...args} dataset="Miserables" showSplashScreen={true} />,
+  render: (args) => <Graphistry graphistryHost={graphistryHost} {...args} dataset="Miserables" showSplashScreen={true} />,
 };
 
-const hostname = window.location.hostname;
-const useHub = hostname === "github.com" || hostname === "graphistry.github.io";
-const graphistryHost = useHub ? 'https://hub.graphistry.com' : `${window.location.protocol}//${window.location.hostname}`;
+const graphistryHost = graphistryHostForLocation(window.location);
 
 const defaultSettings = {
   dataset: 'Miserables',

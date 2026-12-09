@@ -1,3 +1,4 @@
+import { graphistryHostForLocation } from './graphistryHost.mjs';
 import React from 'react';
 import '../../assets/index.css';
 
@@ -6,17 +7,21 @@ import { Graphistry } from '../index';
 export default {
   title: 'Graphistry: React upload',
   component: Graphistry,
+  tags: ['autodocs'],
 };
 
 export const Empty = {};
+const graphistryHost = graphistryHostForLocation(window.location);
+
 export const PredefinedDataset = {
-  render: (args) => <Graphistry {...args} dataset="Miserables" showSplashScreen={true} />,
+  render: (args) => <Graphistry graphistryHost={graphistryHost} {...args} dataset="Miserables" showSplashScreen={true} />,
 };
 
 const defaultSettings = {
   //dataset: 'Miserables',
   play: 1,
   showSplashScreen: true,
+  graphistryHost,
 };
 
 export const UploadEdges = {
