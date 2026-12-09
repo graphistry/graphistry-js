@@ -205,7 +205,7 @@ try {
   assert.equal((await graphStubFrame.textContent()).trim(), 'LOCAL_GRAPH_STUB', 'toggles screenshot lacks the local graph sentinel');
   assertBrowserClean('before screenshot capture');
   await openAndAssert(base + '?path=/docs/' + encodeURIComponent(docsScreenshotEntry.id), 'docs screenshot route');
-  const docsHeading = page.frameLocator('#storybook-preview-iframe').locator('h1').first();
+  const docsHeading = page.frameLocator('#storybook-preview-iframe').locator('h1').filter({ hasText: /Welcome to Graphistry's JavaScript clients/ }).first();
   await docsHeading.waitFor({ state: 'visible', timeout: 10000 });
   assert.match(await docsHeading.innerText(), /Welcome to Graphistry's JavaScript clients/, 'Storybook docs screenshot is missing its expected content sentinel');
   assertBrowserClean('Storybook docs screenshot');
