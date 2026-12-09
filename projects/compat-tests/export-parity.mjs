@@ -19,8 +19,10 @@ const cjsPath = join(work, 'package', 'dist', 'index.full.cjs.min.js');
 const esmPath = join(work, 'package', 'dist', 'index.full.mjs');
 const require = createRequire(join(work, 'parity.cjs'));
 const cjsNames = Object.keys(require(cjsPath)).sort();
-const esmNames = Object.keys(await import(pathToFileURL(esmPath).href)).sort();
-assert.deepEqual(cjsNames, esmNames, 'CJS and ESM runtime export names differ');
+const esm = await import(pathToFileURL(esmPath).href);
+const esmNames = Object.keys(esm).filter((name) => name !== 'default').sort();
+assert.deepEqual(cjsNames, esmNames, 'CJS and ESM named runtime export names differ');
+assert.deepEqual(Object.keys(esm.default).sort(), cjsNames, 'ESM default export must be the named export namespace');
 
 function declaredNames(text) {
     const names = new Set();
@@ -40,14 +42,15 @@ const dts = await readFile(join(extracted, 'dist', 'index.d.ts'), 'utf8');
 const dmts = await readFile(join(extracted, 'dist', 'index.d.mts'), 'utf8');
 const cjsTypes = declaredNames(dts);
 const esmTypes = declaredNames(dmts);
-assert.deepEqual([...cjsTypes].sort(), [...esmTypes].sort(), 'CJS/ESM declaration exports differ');
+assert.deepEqual([...cjsTypes].sort(), [...esmTypes].sort(), 'CJS/ESM named declaration exports differ');
+assert.match(dmts, /export\s+default\s+Graphistry/, 'ESM declarations must include the default namespace export');
 const missing = cjsNames.filter((name) => !cjsTypes.has(name));
 assert.deepEqual(missing, [], `Runtime exports missing declarations: ${missing.join(', ')}`);
 const declarationOnly = [...cjsTypes].filter((name) => !cjsNames.includes(name)).sort();
 const expectedTypeOnly = [
     'AxisConfiguration', 'AxisRow', 'ColorMapping', 'EncodingOption', 'GraphistryCallback',
     'GraphistryJSOptions', 'GraphistryModels', 'GraphistryOperator', 'GraphistryState',
-    'GraphistryStateChain', 'GraphistryStream', 'GraphType', 'IconOption', 'LabelEvent',
+    'GraphistryLegacyObservable', 'GraphistryStateChain', 'GraphistryStateData', 'GraphistryStream', 'GraphType', 'IconOption', 'LabelEvent',
     'PanelName', 'SelectionUpdate', 'Variation'
 ].sort();
 assert.deepEqual(declarationOnly, expectedTypeOnly, 'Unexpected type-only declaration exports');

@@ -127,11 +127,13 @@
       "require": {
         "types": "./dist/index.d.ts",
         "default": "./dist/index.cjs.min.js"
-      }
+      },
+      "default": "./dist/index.cjs.min.js"
     },
     "./dist/*": "./dist/*",
     "./assets/*": "./assets/*",
     "./package.json": "./package.json",
+    "./docs/*": "./docs/*",
     "./hooks": {
       "import": {
         "types": "./dist/hooks.d.mts",

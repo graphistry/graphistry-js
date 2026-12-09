@@ -14,4 +14,5 @@ for (const [source, target] of [
     await writeFile(resolve(dist, target), declaration);
 }
 const esm = await readFile(resolve(dist, 'index.esm.min.js'), 'utf8');
-await writeFile(resolve(dist, 'index.mjs'), `'use client';\n${esm}`);
+const esmWithClientDirective = esm.startsWith("'use client';") ? esm : "'use client';\n" + esm;
+await writeFile(resolve(dist, 'index.mjs'), esmWithClientDirective);
