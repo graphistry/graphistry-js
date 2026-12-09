@@ -1,10 +1,12 @@
-import React from 'react';
+import * as React from 'react';
+import type { GraphistryHandle } from '@graphistry/client-api-react';
 import { GraphistryProvider, useFilters, useGraphistry, useLabels, usePlayComplete, useSelection } from '@graphistry/client-api-react/hooks';
 import type { GraphistryFilterCommands } from '@graphistry/client-api-react/hooks';
-const provider = <GraphistryProvider dataset="Miserables" graphistryHost="https://hub.graphistry.com"><button>Controls</button></GraphistryProvider>;
+const ref = React.createRef<GraphistryHandle>();
+const provider = <GraphistryProvider ref={ref} dataset="Miserables" graphistryHost="https://hub.graphistry.com"><button>Controls</button></GraphistryProvider>;
 const graph = useGraphistry();
 const { selection, error: selectionError } = useSelection({ withColumns: true, pageSize: 10 });
 const { change, exit, error: labelError } = useLabels();
 const { completion } = usePlayComplete();
 const filters: GraphistryFilterCommands = useFilters();
-void [provider, graph, selection, selectionError, change, exit, labelError, completion, filters.addFilter];
+void [provider, ref.current, graph, selection, selectionError, change, exit, labelError, completion, filters.addFilter];

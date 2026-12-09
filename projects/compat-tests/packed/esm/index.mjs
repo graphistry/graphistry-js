@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import DefaultGraphistry, * as GraphistryNamespace from '@graphistry/client-api';
 import { graphistryJS, encodeAxis, GraphistryJS } from '@graphistry/client-api';
 import { Graphistry, REACT_SETTING_NAMES, URL_PARAM_NAMES } from '@graphistry/client-api-react';
 import * as hooks from '@graphistry/client-api-react/hooks';
@@ -10,10 +11,13 @@ import { Client as NodeClient, GraphistryTimeoutError } from '@graphistry/node-a
 import { GraphistryApiError, GraphistryHttpError } from '@graphistry/js-upload-api';
 const require = createRequire(import.meta.url);
 assert.equal(typeof graphistryJS, 'function');
+assert.equal(DefaultGraphistry.graphistryJS, graphistryJS);
+assert.deepEqual(Object.keys(DefaultGraphistry).sort(), Object.keys(GraphistryNamespace).filter((name) => name !== 'default').sort());
 assert.equal(GraphistryJS, graphistryJS);
 assert.equal(typeof encodeAxis, 'function');
 assert.equal(typeof Graphistry, 'object');
-for (const name of ['GraphistryProvider', 'useGraphistry', 'useSelection', 'useLabels', 'usePlayComplete', 'useFilters']) assert.equal(typeof hooks[name], 'function', name);
+assert.equal(typeof hooks.GraphistryProvider, 'object', 'forwardRef provider is a React component object');
+for (const name of ['useGraphistry', 'useSelection', 'useLabels', 'usePlayComplete', 'useFilters']) assert.equal(typeof hooks[name], 'function', name);
 const HookConsumer = () => {
     const graph = hooks.useGraphistry();
     const { selection } = hooks.useSelection();
@@ -45,3 +49,5 @@ assert.equal(new NodeClient('user', 'password').version, require('@graphistry/no
 console.log('packed ESM imports PASS');
 const client = await import('@graphistry/client-api/dist/index.full.esm.min.js');
 assert.equal(typeof client.encodeAxis, 'function');
+const deepClient = await import('@graphistry/client-api/dist/index.full.esm');
+assert.equal(typeof deepClient.encodeAxis, 'function');

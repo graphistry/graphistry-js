@@ -4,7 +4,7 @@ import type { GraphistryProps } from './index.js';
 export interface GraphistryProviderProps extends GraphistryProps {
     children?: import('react').ReactNode;
 }
-export declare function GraphistryProvider(props: GraphistryProviderProps): import('react').ReactElement;
+export declare const GraphistryProvider: import('react').ForwardRefExoticComponent<GraphistryProviderProps & import('react').RefAttributes<import('./index.js').GraphistryHandle>>;
 export declare function useGraphistry(): GraphistryState | null;
 export interface GraphistrySelectionOptions { withColumns?: boolean; pageSize?: number; }
 export declare function useSelection(options?: GraphistrySelectionOptions): {

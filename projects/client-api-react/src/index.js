@@ -64,6 +64,7 @@ const propTypes = {
     play: PropTypes.oneOfType([PropTypes.number, PropTypes.bool]),
 
     onClientAPIConnected: PropTypes.func,
+    onClientAPIDisconnected: PropTypes.func,
 
     showInfo: PropTypes.bool,
     showMenu: PropTypes.bool,
@@ -526,6 +527,8 @@ function generateIframeRef({
                 if (lifecycleRef.current === lifecycle) lifecycleRef.current = null;
                 gRef.current = null;
                 setG(null);
+                const onClientAPIDisconnected = propsRef.current.onClientAPIDisconnected;
+                if (onClientAPIDisconnected) onClientAPIDisconnected();
                 cancelReplacedClientSubscriptions(inFlight.current, null);
                 sub.unsubscribe();
                 if (subRef.current === sub) {
@@ -544,6 +547,8 @@ function generateIframeRef({
             lifecycleRef.current = null;
             gRef.current = null;
             setG(null);
+            const onClientAPIDisconnected = propsRef.current.onClientAPIDisconnected;
+            if (onClientAPIDisconnected) onClientAPIDisconnected();
             cancelReplacedClientSubscriptions(inFlight.current, null);
             if (subRef.current) {
                 subRef.current.unsubscribe();
@@ -768,4 +773,4 @@ Graphistry.displayName = 'Graphistry';
 Graphistry.propTypes = propTypes;
 Graphistry.defaultProps = defaultProps;
 
-export { Graphistry, ETLUploader, REACT_SETTING_NAMES, URL_PARAM_NAMES };
+export { Graphistry, ETLUploader, REACT_SETTING_NAMES, URL_PARAM_NAMES, selectionUpdates, subscribeLabels, playUpdates };

@@ -1,32 +1,66 @@
 import PropTypes from 'prop-types';
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { Graphistry } from './index.js';
-import { playUpdates, selectionUpdates, subscribeLabels } from '@graphistry/client-api';
+import React, { createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { Graphistry, playUpdates, selectionUpdates, subscribeLabels } from '@graphistry/client-api-react';
+import { graphURL } from './embed.js';
 
 const OUTSIDE_PROVIDER = Symbol('outside GraphistryProvider');
 const GraphistryContext = createContext(OUTSIDE_PROVIDER);
+
+function effectiveGraphKey(graph, requestedKey) {
+    const frame = graph && graph.iFrame;
+    const effectiveKey = frame && (
+        frame.src || (typeof frame.getAttribute === 'function' && frame.getAttribute('src'))
+    );
+    return effectiveKey || requestedKey;
+}
 
 /**
  * Render a Graphistry visualization and make its connected client state available to descendants.
  * All iframe messaging remains owned by client-api's protocol-v1 connection, which pins the
  * accepted frame origin. This provider intentionally does not create a second messaging channel.
  */
-export function GraphistryProvider({ children, onClientAPIConnected, ...graphistryProps }) {
-    const [graph, setGraph] = useState(null);
+export const GraphistryProvider = forwardRef(function GraphistryProvider(
+    { children, onClientAPIConnected, onClientAPIDisconnected, ...graphistryProps }, ref
+) {
+    const graphKey = graphURL({
+        graphistryHost: graphistryProps.graphistryHost ?? 'https://hub.graphistry.com',
+        play: graphistryProps.play ?? 5,
+        showInfo: graphistryProps.showInfo ?? true,
+        showMenu: graphistryProps.showMenu ?? true,
+        showSplashScreen: graphistryProps.showSplashScreen ?? false,
+        dataset: graphistryProps.dataset,
+        type: graphistryProps.type ?? 'vgraph',
+        controls: graphistryProps.controls ?? '',
+        session: graphistryProps.session,
+        workbook: graphistryProps.workbook,
+        queryParamExtra: graphistryProps.queryParamExtra
+    });
+    const [connected, setConnected] = useState({ requestedKey: graphKey, key: null, graph: null });
+    const graph = connected.graph && (connected.requestedKey === graphKey || connected.key === graphKey) ? connected.graph : null;
     const handleConnected = useCallback((nextGraph) => {
-        setGraph(nextGraph);
+        const key = effectiveGraphKey(nextGraph, graphKey);
+        setConnected({ requestedKey: graphKey, key, graph: nextGraph });
         if (onClientAPIConnected) onClientAPIConnected(nextGraph);
-    }, [onClientAPIConnected]);
+    }, [graphKey, onClientAPIConnected]);
+    const handleDisconnected = useCallback(() => {
+        setConnected({ requestedKey: graphKey, key: null, graph: null });
+        if (onClientAPIDisconnected) onClientAPIDisconnected();
+    }, [graphKey, onClientAPIDisconnected]);
 
     return (
         <GraphistryContext.Provider value={graph}>
             <>
-                <Graphistry {...graphistryProps} onClientAPIConnected={handleConnected} />
+                <Graphistry
+                    {...graphistryProps}
+                    ref={ref}
+                    onClientAPIConnected={handleConnected}
+                    onClientAPIDisconnected={handleDisconnected}
+                />
                 {children}
             </>
         </GraphistryContext.Provider>
     );
-}
+});
 
 /** Return the connected GraphistryState, or null while the iframe is connecting. */
 export function useGraphistry() {
@@ -113,5 +147,6 @@ export function useFilters() {
 
 GraphistryProvider.propTypes = {
     children: PropTypes.node,
-    onClientAPIConnected: PropTypes.func
+    onClientAPIConnected: PropTypes.func,
+    onClientAPIDisconnected: PropTypes.func
 };

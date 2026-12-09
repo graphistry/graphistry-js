@@ -2,6 +2,7 @@ import type * as React from 'react';
 import type { GraphistryState } from '@graphistry/client-api';
 
 export { Client, ClientPKey } from '@graphistry/client-api';
+export { selectionUpdates, subscribeLabels, playUpdates } from '@graphistry/client-api';
 
 export type GraphistrySettingName =
     | 'backgroundColor' | 'labelOpacity' | 'labelColor' | 'labelBackground'
@@ -57,13 +58,13 @@ export interface GraphistryBaseProps {
     ticks?: number;
     togglePanel?: 'filters' | 'exclusions' | 'scene' | 'labels' | 'layout' | false;
     onClientAPIConnected?: (graph: GraphistryState) => void;
+    onClientAPIDisconnected?: () => void;
     onUpdateObservableG?: (error?: Error, value?: { observable: unknown; subscription: unknown }) => void;
     onSelectionUpdate?: (error?: Error, value?: unknown) => void;
     onLabelsUpdate?: (error?: Error, value?: unknown) => void;
     onPlayComplete?: (error?: Error, value?: unknown) => void;
     selectionUpdateOptions?: Record<string, unknown>;
     queryParamExtra?: Record<string, string | number | boolean | undefined>;
-    children?: React.ReactNode;
 }
 export type GraphistryProps = GraphistryBaseProps & Partial<Record<GraphistrySettingName, GraphistrySettingValue>>;
 export type GraphistryPropsWithSettings = GraphistryProps;
@@ -83,6 +84,8 @@ export interface GraphistryHandle {
     togglePanel: (...args: unknown[]) => unknown;
     toggleInspector: (...args: unknown[]) => unknown;
     toggleTimebars: (...args: unknown[]) => unknown;
+    toggleHistograms: (...args: unknown[]) => unknown;
+    tickClustering: (...args: unknown[]) => unknown;
     resetFilters: (...args: unknown[]) => unknown;
     resetExclusions: (...args: unknown[]) => unknown;
     setSelectionExternal: (...args: unknown[]) => unknown;

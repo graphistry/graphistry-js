@@ -72,5 +72,10 @@ async function installFreshApp(source, cwd, { checkSingleReact = true } = {}) {
 run('npm', ['run', 'test:react-matrix'], resolve(repo, 'projects/compat-tests'));
 await installFreshApp(resolve(repo, 'projects/compat-tests/fixtures/vanilla-ts'), resolve(work, 'vanilla-ts'), { checkSingleReact: false });
 await installFreshApp(resolve(repo, 'projects/compat-tests/fixtures/vite'), resolve(work, 'react-vite-ts'));
+const clientApiAudit = JSON.parse(await readFile(resolve(work, 'react-vite-ts/client-api-copy-audit.json'), 'utf8'));
+assert.equal(clientApiAudit.markerCount, 1, 'Vite root + hooks output has one client-api implementation marker');
+assert.equal(clientApiAudit.rootEntries.length, 1, 'Vite includes one React package root');
+assert.equal(clientApiAudit.hookEntries.length, 1, 'Vite includes one React hooks entry');
+assert.deepEqual(clientApiAudit.standaloneClientApi, [], 'hooks import client-api helpers through the root package');
 run('npm', ['run', 'test:packed'], resolve(repo, 'projects/compat-tests'));
 console.log('Fresh tarball consumers PASS: CJS, ESM, TypeScript, React 16.14/17/18 StrictMode/19, vanilla TS, and React/Vite/TS.');
