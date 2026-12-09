@@ -1,5 +1,5 @@
 import type { RequestOptions } from './types.js';
-import { GraphistryAbortError, GraphistryApiError, GraphistryHttpError, GraphistryNetworkError, GraphistryResponseError, GraphistryTimeoutError } from './errors.js';
+import { GraphistryAbortError, GraphistryApiError, GraphistryAuthError, GraphistryHttpError, GraphistryNetworkError, GraphistryResponseError, GraphistryTimeoutError } from './errors.js';
 
 export abstract class AbstractClient {
     public readonly protocol: string;
@@ -94,6 +94,15 @@ export abstract class AbstractClient {
             response = await this.postToApi(uri, payload, await this.getSecureHeaders(baseHeaders), undefined, options);
         }
         return await this.readJson(response, uri);
+    }
+
+    protected asAuthError(error: unknown): unknown {
+        if (error instanceof GraphistryHttpError) {
+            return new GraphistryAuthError('Auth token failure', {
+                url: error.url, status: error.status, response: error.response, cause: error
+            });
+        }
+        return error;
     }
 
     /**

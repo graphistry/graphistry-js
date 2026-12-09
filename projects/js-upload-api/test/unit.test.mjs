@@ -391,15 +391,23 @@ test('the fetch implementation is called without a client receiver', async () =>
     assert.deepStrictEqual(await client.post('api/v2/files/', {}), { accepted: true });
 });
 
-test('constructor request options apply to automatic authentication requests', async () => {
-    const { fetch, requests } = mockFetch();
+test('constructor request options time out automatic authentication requests', async () => {
+    const requests = [];
+    const fetch = async (url, init = {}) => {
+        requests.push({ url, init });
+        return new Promise((_resolve, reject) => {
+            init.signal.addEventListener('abort', () => reject(new Error('fetch aborted')), { once: true });
+        });
+    };
     const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined,
-        fetch, undefined, undefined, { timeoutMs: 100 });
-    await tick();
-    const auth = requests.find(({ path }) => path.startsWith('api/v2/auth/'));
-    assert.ok(auth, 'constructor should start authentication');
-    assert.ok(auth.init.signal instanceof AbortSignal);
-    assert.strictEqual(client.authTokenValid(), true);
+        fetch, undefined, undefined, { timeoutMs: 10 });
+    await assert.rejects(client.startLogin(), (error) => {
+        assert.ok(error instanceof GraphistryTimeoutError);
+        assert.strictEqual(error.timeoutMs, 10);
+        return true;
+    });
+    assert.strictEqual(requests.length, 1, 'constructor should start one authentication request');
+    assert.strictEqual(requests[0].init.signal.aborted, true, 'constructor timeout should abort fetch');
 });
 
 test('file and dataset response getters retain typed HTTP error bodies', async () => {
@@ -457,7 +465,12 @@ test('privacy upload preserves its established message on an HTTP error', async 
     const client = new Client('', '', '', 'https', 'graphistry.test', undefined, fetch);
     client.setToken('provided-token');
     const calls = await captureConsole(async () => {
-        await assert.rejects(new Privacy('dataset-1').upload(client), { message: 'Privacy upload failed' });
+        await assert.rejects(new Privacy('dataset-1').upload(client), (error) => {
+            assert.strictEqual(error.message, 'Privacy upload failed');
+            assert.ok(error.cause instanceof GraphistryHttpError);
+            assert.deepStrictEqual(error.cause.response, { message: 'permission denied' });
+            return true;
+        });
     });
     assert.deepStrictEqual(calls, ['Privacy.upload error: permission denied']);
 });
