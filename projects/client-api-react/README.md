@@ -45,3 +45,39 @@ The package exports frozen `REACT_SETTING_NAMES` and `URL_PARAM_NAMES` arrays. T
 * The package license is Apache-2.0, matching the repository license.
 * You can use multiple module formats: `@graphistry/client-api-react` (default) or pick a specific format via `@graphistry/client-api-react/dist/index.{esm,cjs,iife}.js`.
 * You can also use the library standalone, where React is already inlined: `@graphistry/client-api-react/dist/index.full.{esm,cjs,iife}.js`.
+
+## React hooks (React 18+)
+
+The optional `@graphistry/client-api-react/hooks` subpath provides a context around the existing
+`Graphistry` embed and protocol-v1 subscriptions. The package root remains compatible with its
+existing React peer range; use React 18 or newer when importing the hooks subpath.
+
+```jsx
+import { GraphistryProvider, useGraphistry, useSelection, useFilters } from '@graphistry/client-api-react/hooks';
+
+function SelectionPanel() {
+  const graph = useGraphistry();
+  const { selection, error } = useSelection();
+  const filters = useFilters();
+
+  if (error) return <p>Selection unavailable</p>;
+  return <button disabled={!graph || !selection} onClick={() => filters.addFilter("degree > 1")}>
+    Filter selected graph
+  </button>;
+}
+
+export function App() {
+  return (
+    <GraphistryProvider dataset="Miserables" graphistryHost="https://hub.graphistry.com">
+      <SelectionPanel />
+    </GraphistryProvider>
+  );
+}
+```
+
+`useGraphistry()` returns `null` until the iframe connects. `useSelection()`, `useLabels()`, and
+`usePlayComplete()` subscribe to the current connected graph and release their subscriptions when
+the graph changes or the consuming component unmounts. `useFilters()` returns bound filter and
+exclusion commands; they return `undefined` until the client is connected. The provider keeps
+iframe setup and origin pinning in `@graphistry/client-api`; the hooks do not open their own
+`postMessage` channel.

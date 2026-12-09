@@ -18,7 +18,7 @@
   ],
   "description": "Embed a Graphistry visualization via React",
   "scripts": {
-    "build": "npm run build:rollup && npm run build:esbuild && npm run build:types",
+    "build": "npm run build:rollup && npm run build:esbuild && npm run build:hooks && npm run build:types",
     "lock:fix": "npm i --package-lock-only",
     "clean": "npm run clean:install && npm run clean:builds && npm run clean:cache && npm run clean:docs",
     "clean:install": "rm -rf node_modules",
@@ -57,7 +57,8 @@
     "test:unit": "esbuild test/embed.test.mjs --bundle --platform=node --format=esm --outfile=build/embed.test.mjs && node build/embed.test.mjs",
     "storybook": "NODE_PATH=./node_modules storybook dev -p 6006",
     "build-storybook": "NODE_PATH=./node_modules storybook build --disable-telemetry -o docs-build",
-    "build:types": "node scripts/build-types.mjs"
+    "build:types": "node scripts/build-types.mjs",
+    "build:hooks": "node scripts/build-hooks.mjs"
   },
   "filesESBuild": [
     "dist",
@@ -130,7 +131,17 @@
     },
     "./dist/*": "./dist/*",
     "./assets/*": "./assets/*",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./hooks": {
+      "import": {
+        "types": "./dist/hooks.d.mts",
+        "default": "./dist/hooks.mjs"
+      },
+      "require": {
+        "types": "./dist/hooks.d.ts",
+        "default": "./dist/hooks.cjs"
+      }
+    }
   },
   "types": "./dist/index.d.ts"
 }

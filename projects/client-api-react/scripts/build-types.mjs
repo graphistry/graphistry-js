@@ -4,9 +4,14 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = resolve(root, 'dist');
-const declaration = await readFile(resolve(root, 'src/index.d.ts'));
-const declarationMts = await readFile(resolve(root, 'src/index.d.mts'));
+for (const [source, target] of [
+    ['index.d.ts', 'index.d.ts'],
+    ['index.d.mts', 'index.d.mts'],
+    ['hooks.d.ts', 'hooks.d.ts'],
+    ['hooks.d.mts', 'hooks.d.mts']
+]) {
+    const declaration = await readFile(resolve(root, 'src', source));
+    await writeFile(resolve(dist, target), declaration);
+}
 const esm = await readFile(resolve(dist, 'index.esm.min.js'), 'utf8');
-await writeFile(resolve(dist, 'index.d.ts'), declaration);
-await writeFile(resolve(dist, 'index.d.mts'), declarationMts);
 await writeFile(resolve(dist, 'index.mjs'), `'use client';\n${esm}`);
