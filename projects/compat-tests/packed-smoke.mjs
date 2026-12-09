@@ -58,10 +58,13 @@ for (const kind of ['cjs', 'esm']) {
     const clientManifest = JSON.parse(await readFile(join(consumer, 'node_modules/@graphistry/client-api/package.json'), 'utf8'));
     const reactManifest = JSON.parse(await readFile(join(consumer, 'node_modules/@graphistry/client-api-react/package.json'), 'utf8'));
     assert.equal(reactManifest.peerDependencies.react, '>=16.8.6', 'React peer floor must remain backward compatible');
-    assert.ok(reactManifest.exports['./assets/*'] && reactManifest.exports['./dist/*'], 'documented legacy subpaths remain exported');
+    assert.ok(reactManifest.exports['./assets/*'] && reactManifest.exports['./dist/*'] && reactManifest.exports['./docs/*'], 'documented package subpaths remain exported');
+    assert.equal(reactManifest.exports['.'].default, './dist/index.cjs.min.js', 'unaware resolvers retain the CommonJS default');
     const reactEsmEntry = reactManifest.exports['.'].import.default;
     assert.ok(existsSync(join(consumer, 'node_modules/@graphistry/client-api-react', reactEsmEntry)));
-    assert.ok((await readFile(join(consumer, 'node_modules/@graphistry/client-api-react', reactEsmEntry), 'utf8')).startsWith("'use client';"), 'the React ESM entry starts with the client directive');
+    const reactEsmText = await readFile(join(consumer, 'node_modules/@graphistry/client-api-react', reactEsmEntry), 'utf8');
+    assert.ok(reactEsmText.startsWith("'use client';"), 'the React ESM entry starts with the client directive');
+    assert.equal((reactEsmText.match(/'use client';/g) || []).length, 1, 'the React ESM entry has one client directive');
     assert.ok(existsSync(join(consumer, 'node_modules/@graphistry/client-api', clientManifest['jsnext:main'])));
     assert.ok(existsSync(join(consumer, 'node_modules/@graphistry/client-api-react', reactManifest.module)));
     run('node', [join(consumer, kind === 'cjs' ? 'index.cjs' : 'index.mjs')], tmpdir());
