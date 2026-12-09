@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host 0.0.0.0",
+    "dev": "vite --host localhost",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --host 0.0.0.0"
+    "preview": "vite preview --host localhost"
   },
   "dependencies": {
     "@graphistry/client-api-react": "*",
@@ -17,7 +17,7 @@
     "rxjs": "7.8.2"
   },
   "devDependencies": {
-    "@types/react": "^18.3.0",
+    "@types/react": "18.3.32",
     "@types/react-dom": "^18.3.0"
   }
 }

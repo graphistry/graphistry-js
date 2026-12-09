@@ -27,7 +27,7 @@ function SelectionControls() {
 
     const applyFilter = () => {
         if (!graph) return;
-        filters.addFilter('degree > 1');
+        filters.addFilter('point:degree > 1');
         setFiltered(true);
     };
     const resetFilters = () => {
