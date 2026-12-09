@@ -1,12 +1,15 @@
 import { Client as ClientBase, ClientPKey as ClientPKeyBase } from '@graphistry/js-upload-api';
 import { version as VERSION } from './version.js';
-import fetch from 'node-fetch-commonjs';
+import type { RequestOptions } from '@graphistry/js-upload-api';
 
 export {
     Dataset, File, EdgeFile, NodeFile,
     FileType,
-    Privacy, Mode, ModeAction, ModeActionRaw
+    Privacy, Mode, ModeAction, ModeActionRaw,
+    GraphistryAbortError, GraphistryApiError, GraphistryAuthError, GraphistryHttpError,
+    GraphistryNetworkError, GraphistryResponseError, GraphistryTimeoutError
 } from '@graphistry/js-upload-api';
+export type { GraphistryApiErrorOptions, GraphistryErrorKind, RequestOptions } from '@graphistry/js-upload-api';
 
 //FIXME not generating jsdoc
 /**
@@ -37,15 +40,17 @@ export class Client extends ClientBase {
         username: string, password: string, org?: string,
         protocol = 'https', host = 'hub.graphistry.com',
         clientProtocolHostname?: string,
-        version: string = VERSION
+        version: string = VERSION,
+        requestOptions?: RequestOptions
     ) {
         // console.debug('new client', { username }, { password }, { protocol }, { host }, { clientProtocolHostname }, { version });
         super(
             username, password, org,
             protocol, host, clientProtocolHostname,
-            fetch,
+            undefined,
             version,
-            '@graphistry/node-api');
+            '@graphistry/node-api',
+            requestOptions);
     }
 }
 
@@ -77,15 +82,17 @@ export class ClientPKey extends ClientPKeyBase {
         personalKeyId: string, personalKeySecret: string, org?: string,
         protocol = 'https', host = 'hub.graphistry.com',
         clientProtocolHostname?: string,
-        version: string = VERSION
+        version: string = VERSION,
+        requestOptions?: RequestOptions
     ) {
         // console.debug('new client', { personalKeyId }, { personalKeySecret }, { protocol }, { host }, { clientProtocolHostname }, { version });
         super(
             personalKeyId, personalKeySecret, org,
             protocol, host, clientProtocolHostname,
-            fetch,
+            undefined,
             version,
-            '@graphistry/node-api');
+            '@graphistry/node-api',
+            requestOptions);
     }
 }
 

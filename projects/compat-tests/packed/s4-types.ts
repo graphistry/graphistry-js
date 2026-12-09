@@ -1,0 +1,10 @@
+import { Client as UploadClient } from '@graphistry/js-upload-api';
+import { Client as NodeClient, GraphistryAuthError, GraphistryAbortError, GraphistryHttpError, GraphistryNetworkError, GraphistryResponseError, GraphistryTimeoutError } from '@graphistry/node-api';
+import type { RequestOptions as UploadRequestOptions, GraphistryApiError as UploadApiError } from '@graphistry/js-upload-api';
+import type { RequestOptions as NodeRequestOptions, GraphistryApiError as NodeApiError } from '@graphistry/node-api';
+const uploadOptions: UploadRequestOptions = { timeoutMs: 250, signal: new AbortController().signal };
+const nodeOptions: NodeRequestOptions = uploadOptions;
+const upload: UploadClient | undefined = undefined;
+const node: NodeClient | undefined = undefined;
+const errors: Array<UploadApiError | NodeApiError | GraphistryAuthError | GraphistryAbortError | GraphistryHttpError | GraphistryNetworkError | GraphistryResponseError | GraphistryTimeoutError> = [];
+void [upload, node, nodeOptions, errors];

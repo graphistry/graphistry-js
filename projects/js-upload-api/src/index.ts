@@ -6,3 +6,6 @@ export { FileType, File, EdgeFile, NodeFile } from "./File.js";
 export { Dataset } from "./Dataset.js";
 export { Privacy } from "./Privacy.js";
 export type { Mode, ModeAction, ModeActionRaw } from "./Privacy.js";
+export { GraphistryAbortError, GraphistryApiError, GraphistryAuthError, GraphistryHttpError, GraphistryNetworkError, GraphistryResponseError, GraphistryTimeoutError } from './errors.js';
+export type { GraphistryApiErrorOptions, GraphistryErrorKind } from './errors.js';
+export type { RequestOptions } from './types.js';

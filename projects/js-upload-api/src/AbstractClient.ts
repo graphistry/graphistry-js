@@ -1,3 +1,6 @@
+import type { RequestOptions } from './types.js';
+import { GraphistryAbortError, GraphistryApiError, GraphistryHttpError, GraphistryNetworkError, GraphistryResponseError, GraphistryTimeoutError } from './errors.js';
+
 export abstract class AbstractClient {
     public readonly protocol: string;
     public readonly host: string;
@@ -12,6 +15,7 @@ export abstract class AbstractClient {
     protected _token?: string;
 
     protected fetch: any;  // eslint-disable-line @typescript-eslint/no-explicit-any
+    protected readonly requestOptions: RequestOptions;
 
     /**
      * @param org The organization to use (optional)
@@ -29,6 +33,7 @@ export abstract class AbstractClient {
         fetchFn: any = fetch, // eslint-disable-line @typescript-eslint/no-explicit-any -- preserve existing TypeScript API signature until next major
         version?: string,
         agent = '@graphistry/js-upload-api',
+        requestOptions: RequestOptions = {},
     ) {
         this.org = org;
         this.protocol = protocol;
@@ -36,6 +41,7 @@ export abstract class AbstractClient {
         this.fetch = fetchFn;
         this.version = version;
         this.agent = agent;
+        this.requestOptions = requestOptions;
         this.clientProtocolHostname = clientProtocolHostname || `${protocol}://${host}`;
     }
 
@@ -70,12 +76,13 @@ export abstract class AbstractClient {
      * @param baseHeaders Optionally override base header object to mix with auth header for the upload.
      * @returns The response from the server.
      */
-    public async post(uri: string, payload: any, baseHeaders: any = undefined) { // eslint-disable-line @typescript-eslint/no-explicit-any -- preserve existing TypeScript API signature until next major
+    public async post(uri: string, payload: any, baseHeaders: any = undefined, requestOptions?: RequestOptions) { // eslint-disable-line @typescript-eslint/no-explicit-any -- preserve existing TypeScript API signature until next major
         // Requests, headers and payloads are never logged: they carry passwords, personal key
         // secrets, JWTs and user data, and console output is stdout in Node.
+        const options = this.mergeRequestOptions(requestOptions);
         const headers = await this.getSecureHeaders(baseHeaders);
         const sentAuthorization = headers.Authorization;
-        let response = await this.postToApi(uri, payload, headers);
+        let response = await this.postToApi(uri, payload, headers, undefined, options);
         // An expired or revoked token: log in again once with the stored credentials and retry. Only
         // a request that sent the current token starts the login; concurrent ones reuse it.
         if (response.status === 401 && this.isServerConfigured()) {
@@ -84,7 +91,7 @@ export abstract class AbstractClient {
                 this._getAuthTokenPromise = undefined;
                 this.startLogin();
             }
-            response = await this.postToApi(uri, payload, await this.getSecureHeaders(baseHeaders));
+            response = await this.postToApi(uri, payload, await this.getSecureHeaders(baseHeaders), undefined, options);
         }
         return await this.readJson(response, uri);
     }
@@ -111,37 +118,87 @@ export abstract class AbstractClient {
      * an error naming the HTTP status instead of a JSON SyntaxError.
      */
     protected async readJson(response: any, uri: string) {  // eslint-disable-line @typescript-eslint/no-explicit-any -- preserve existing TypeScript API signature until next major
+        let body: any; // eslint-disable-line @typescript-eslint/no-explicit-any -- retain the server's JSON response shape
         try {
-            return await response.json();
-        } catch (e) {
-            throw new Error(`Unexpected non-JSON response from ${uri} (HTTP ${response && response.status})`);
+            body = await response.json();
+        } catch (error) {
+            throw new GraphistryResponseError(uri, response && response.status, error);
         }
+        if (response && response.ok === false) {
+            throw new GraphistryHttpError(`Graphistry request failed with HTTP ${response.status} (${uri})`, {
+                url: (response.url || uri), status: response.status, response: body
+            });
+        }
+        return body;
     }
 
     public static isConfigurationValid(userId: string, secret: string, host: string) {
         return (userId || '') !== '' && (secret || '') !== '' && (host || '') !== '';
     }
 
-    protected async getToApi(url: string, headers: any, baseUrl?: string) { // eslint-disable-line @typescript-eslint/no-explicit-any -- preserve existing TypeScript API signature until next major
-        const resolvedFetch = this.fetch;
-        const response = await resolvedFetch((baseUrl ?? this.getBaseUrl()) + url, {
+    protected async getToApi(url: string, headers: any, baseUrl?: string, requestOptions?: RequestOptions) { // eslint-disable-line @typescript-eslint/no-explicit-any -- preserve existing TypeScript API signature until next major
+        const response = await this.executeFetch((baseUrl ?? this.getBaseUrl()) + url, {
             method: 'GET',
             headers,
-        });
+        }, requestOptions);
         return response;
     }
 
-    protected async postToApi(url: string, data: any, headers: any, baseUrl?: string) { // eslint-disable-line @typescript-eslint/no-explicit-any -- preserve existing TypeScript API signature until next major
-        const resolvedFetch = this.fetch;
-        const response = await resolvedFetch((baseUrl ?? this.getBaseUrl()) + url, { // change this
+    protected async postToApi(url: string, data: any, headers: any, baseUrl?: string, requestOptions?: RequestOptions) { // eslint-disable-line @typescript-eslint/no-explicit-any -- preserve existing TypeScript API signature until next major
+        const response = await this.executeFetch((baseUrl ?? this.getBaseUrl()) + url, {
             method: 'POST',
             headers,
             body:
                 // binary data (ArrayBuffer, typed array, DataView) is sent as is; anything else as JSON
                 data instanceof ArrayBuffer || ArrayBuffer.isView(data) ? data
                 : JSON.stringify(data),
-        })
+        }, requestOptions);
         return response;
+    }
+
+    private mergeRequestOptions(requestOptions?: RequestOptions): RequestOptions {
+        return { ...this.requestOptions, ...requestOptions };
+    }
+
+    private async executeFetch(url: string, init: any, requestOptions?: RequestOptions): Promise<any> { // eslint-disable-line @typescript-eslint/no-explicit-any -- fetch injection preserves the public compatibility seam
+        const options = this.mergeRequestOptions(requestOptions);
+        if (options.timeoutMs !== undefined && (!Number.isFinite(options.timeoutMs) || options.timeoutMs <= 0)) {
+            throw new RangeError('timeoutMs must be a positive finite number');
+        }
+
+        const controller = new AbortController();
+        let rejectAbort: (error: Error) => void;
+        let timedOut = false;
+        let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+        const abortPromise = new Promise<never>((_resolve, reject) => { rejectAbort = reject; });
+        const onAbort = () => {
+            const error = timedOut
+                ? new GraphistryTimeoutError(url, options.timeoutMs as number)
+                : new GraphistryAbortError(url);
+            controller.abort();
+            rejectAbort(error);
+        };
+
+        if (options.signal) {
+            if (options.signal.aborted) onAbort();
+            else options.signal.addEventListener('abort', onAbort, { once: true });
+        }
+        if (options.timeoutMs !== undefined) {
+            timeoutHandle = setTimeout(() => { timedOut = true; onAbort(); }, options.timeoutMs);
+        }
+
+        try {
+            const request = Promise.resolve().then(() => this.fetch(url, { ...init, signal: controller.signal }));
+            return await Promise.race([request, abortPromise]);
+        } catch (error) {
+            if (error instanceof GraphistryApiError) throw error;
+            if (timedOut && options.timeoutMs !== undefined) throw new GraphistryTimeoutError(url, options.timeoutMs);
+            if (options.signal && options.signal.aborted) throw new GraphistryAbortError(url, error);
+            throw new GraphistryNetworkError(url, error);
+        } finally {
+            if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
+            if (options.signal) options.signal.removeEventListener('abort', onAbort);
+        }
     }
 
     protected getBaseHeaders() {
