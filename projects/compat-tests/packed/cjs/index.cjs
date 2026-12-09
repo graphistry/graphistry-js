@@ -5,6 +5,8 @@ const upload = require('@graphistry/js-upload-api');
 const node = require('@graphistry/node-api');
 assert.equal(typeof client.graphistryJS, 'function');
 assert.equal(typeof client.encodeAxis, 'function');
+const legacyClient = require('@graphistry/client-api/dist/index.full.cjs.min.js');
+assert.equal(typeof legacyClient.graphistryJS, 'function');
 assert.equal(typeof react.Graphistry, 'object');
 assert.ok(Object.isFrozen(react.REACT_SETTING_NAMES));
 assert.ok(react.REACT_SETTING_NAMES.includes('encodePointIcon'));

@@ -23,7 +23,7 @@
     "README.md"
   ],
   "scripts": {
-    "build": "npm run build:js && npm run build:js:full && npm run build:docs",
+    "build": "npm run build:js && npm run build:js:full && npm run build:types && npm run build:docs",
     "build:link:watch": "esbuild --watch --bundle src/index.js --minify --sourcemap --target=es6 --format=esm  --outfile=dist/index.full.esm.min.js",
     "build:js": "npm run build:js-core && npm run build:js-aliases",
     "build:js-core": "npm run build:cjs && npm run build:esm && npm run build:iife && npm run build:iife-raw",
@@ -57,7 +57,8 @@
     "clean": "npm run clean:install && npm run clean:build && npm run clean:docs",
     "clean:install": "rimraf node_modules",
     "clean:build": "rimraf dist es libs",
-    "clean:docs": "rimraf docs jsdocs"
+    "clean:docs": "rimraf docs jsdocs",
+    "build:types": "mkdir -p dist && cp types/index.d.ts dist/index.d.ts && cp types/index.d.mts dist/index.d.mts"
   },
   "repository": {
     "type": "git",
@@ -94,5 +95,21 @@
   "peerDependencies": {
     "rxjs": ">=7.2.0"
   },
-  "gitHead": "949ca04aa87b399e0185c64d7a6810780a841deb"
+  "gitHead": "949ca04aa87b399e0185c64d7a6810780a841deb",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.full.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.full.cjs.min.js"
+      }
+    },
+    "./dist/*": "./dist/*",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  }
 }
