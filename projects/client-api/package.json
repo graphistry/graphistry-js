@@ -109,6 +109,10 @@
       },
       "default": "./dist/index.full.cjs.min.js"
     },
+    "./dist/*.d.mts": "./dist/*.d.mts",
+    "./dist/*.d.ts": "./dist/*.d.ts",
+    "./dist/*.map": "./dist/*.map",
+    "./dist/*.mjs": "./dist/*.mjs",
     "./dist/*.js": "./dist/*.js",
     "./dist/*": "./dist/*.js",
     "./src/*.js": "./src/*.js",

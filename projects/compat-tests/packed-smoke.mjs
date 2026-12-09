@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { existsSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -51,6 +52,32 @@ for (const kind of ['cjs', 'esm']) {
     await copyFile(join(here, 'packed', 'types.ts'), join(consumer, 'types.ts'));
     await copyFile(join(here, 'packed', 'client-api-types.ts'), join(consumer, 'client-api-types.ts'));
     if (kind === 'esm') await copyFile(join(here, 'packed', 'client-api-esm-types.ts'), join(consumer, 'client-api-esm-types.ts'));
+    const pathResolver = join(consumer, 'resolve-client-api-paths.mjs');
+    await writeFile(pathResolver, [
+        "import assert from 'node:assert/strict';",
+        "import { createRequire } from 'node:module';",
+        "import { readdirSync } from 'node:fs';",
+        "import { dirname, join, resolve, sep } from 'node:path';",
+        "import { fileURLToPath } from 'node:url';",
+        "const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), 'node_modules/@graphistry/client-api');",
+        "const packageRequire = createRequire(import.meta.url);",
+        "function packageFiles(prefix) {",
+        "    return readdirSync(join(packageRoot, prefix), { withFileTypes: true }).flatMap((entry) => {",
+        "        const relative = join(prefix, entry.name);",
+        "        return entry.isDirectory() ? packageFiles(relative) : [relative];",
+        "    });",
+        "}",
+        "for (const directory of ['dist', 'src']) {",
+        "    for (const relative of packageFiles(directory)) {",
+        "        const specifier = '@graphistry/client-api/' + relative.split(sep).join('/');",
+        "        const expected = resolve(packageRoot, relative);",
+        "        assert.equal(packageRequire.resolve(specifier), expected, 'require resolves ' + relative + ' to itself');",
+        "        assert.equal(fileURLToPath(import.meta.resolve(specifier)), expected, 'import resolves ' + relative + ' to itself');",
+        "    }",
+        "}",
+        "console.log('Packed client-api dist/src path identity PASS');"
+    ].join('\n'));
+    run('node', [pathResolver], consumer);
     const clientManifest = JSON.parse(await readFile(join(consumer, 'node_modules/@graphistry/client-api/package.json'), 'utf8'));
     const reactManifest = JSON.parse(await readFile(join(consumer, 'node_modules/@graphistry/client-api-react/package.json'), 'utf8'));
     assert.ok(existsSync(join(consumer, 'node_modules/@graphistry/client-api', clientManifest['jsnext:main'])));

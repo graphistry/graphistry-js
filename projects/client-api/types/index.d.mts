@@ -2,7 +2,7 @@ import type { Observable as RxObservable, OperatorFunction, Subscription } from 
 
 export type GraphType = 'point' | 'edge';
 export type Variation = 'categorical' | 'continuous';
-export type GraphistryOperator = OperatorFunction<GraphistryState, GraphistryState>;
+export type GraphistryOperator = OperatorFunction<GraphistryState, GraphistryStateData>;
 export type ColorMapping = readonly string[] | Readonly<Record<string, string>>;
 export type EncodingOption = string | readonly [string, Variation?, ColorMapping?];
 export type IconOption = string | readonly [string, Readonly<Record<string, string>>];
@@ -152,5 +152,5 @@ export { ajax } from 'rxjs/ajax';
 export { catchError, concatMap, delay, filter, first, isEmpty, last, map, mergeMap, mergeAll, scan, share, shareReplay, startWith, switchMap, take, takeLast, tap } from 'rxjs/operators';
 export { forkJoin, fromEvent, Observable, of, pipe, ReplaySubject, Subject, timer } from 'rxjs';
 
-declare const Graphistry: typeof import('./index.d.ts');
+declare const Graphistry: typeof import('./index.js');
 export default Graphistry;
