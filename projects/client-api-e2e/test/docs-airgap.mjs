@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdir, readFile, readdir } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -89,10 +89,13 @@ const base = origin + mount;
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
 const foreignRequests = [];
+const requestLog = [];
+const responseLog = [];
 const failedResponses = [];
 const pageErrors = [];
 const consoleErrors = [];
 page.on('response', response => {
+  responseLog.push({ url: response.url(), status: response.status() });
   if (response.status() >= 400) failedResponses.push(response.status() + ' ' + response.url());
 });
 page.on('pageerror', error => pageErrors.push(String(error)));
@@ -102,10 +105,12 @@ page.on('console', message => {
 await page.route('**/*', async route => {
   const requested = new URL(route.request().url());
   if (requested.origin !== origin) {
+    requestLog.push({ url: requested.href, origin: requested.origin, action: 'abort' });
     foreignRequests.push(requested.href);
     await route.abort();
     return;
   }
+  requestLog.push({ url: requested.href, origin: requested.origin, action: 'continue' });
   await route.continue();
 });
 
@@ -230,6 +235,7 @@ try {
     consoleErrors,
   }, null, 2));
 } finally {
+  await writeFile(resolve(evidenceDir, 'network-log.json'), JSON.stringify({ requests: requestLog, responses: responseLog, foreignRequests, failedResponses, pageErrors, consoleErrors }, null, 2));
   await browser.close();
   await new Promise(resolveClose => server.close(resolveClose));
 }
