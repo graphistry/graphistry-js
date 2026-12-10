@@ -20,16 +20,6 @@
         "types": "./dist/cjs/index.d.ts",
         "default": "./dist/cjs/index.js"
       }
-    },
-    "./gfql": {
-      "import": {
-        "types": "./dist/gfql/index.d.ts",
-        "default": "./dist/gfql/index.js"
-      },
-      "require": {
-        "types": "./dist/cjs/gfql/index.d.ts",
-        "default": "./dist/cjs/gfql/index.js"
-      }
     }
   },
   "files": [
@@ -53,7 +43,7 @@
     "docs:test": "npx typedoc --treatWarningsAsErrors --emit none --listInvalidSymbolLinks --sort static-first --sort visibility --sort alphabetical --includeVersion --hideGenerator --name '@graphistry/node-api' --sourcefile-url-prefix 'https://github.com/graphistry/graphistry-js/blob/master/projects/node-api/src/' src/index.ts",
     "lock:fix": "npm i --package-lock-only",
     "test": "npm run lint && npm run docs:test",
-    "test:unit": "node test/unit.test.mjs && node test/property.test.mjs && node test/gfql.test.mjs",
+    "test:unit": "node test/unit.test.mjs && node test/property.test.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "clean": "npm run clean:install && npm run clean:build && npm run clean:docs",
@@ -90,12 +80,5 @@
     "@types/node": "17.0.33",
     "fast-check": "^3.23.2"
   },
-  "types": "./dist/index.d.ts",
-  "typesVersions": {
-    "*": {
-      "gfql": [
-        "dist/gfql/index.d.ts"
-      ]
-    }
-  }
+  "types": "./dist/index.d.ts"
 }

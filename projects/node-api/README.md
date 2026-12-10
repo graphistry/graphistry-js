@@ -52,6 +52,16 @@ await dataset.upload(client);
 console.info(`View at ${dataset.datasetID} at ${dataset.datasetURL}`);
 ```
 
+### Server-side Cypher queries
+
+After uploading a dataset, use `Client.gfql()` or `ClientPKey.gfql()` to send a Cypher string to the dataset GFQL endpoint. The string is passed unchanged; the server parses and validates it. JSON is parsed; CSV and Parquet results are returned as archive bytes in an `ArrayBuffer`. The endpoint does not accept a separate `params` object.
+
+```javascript
+const result = await client.gfql(dataset.datasetID, 'MATCH (n) RETURN n');
+```
+
+See the [upload API query guide](https://github.com/graphistry/graphistry-js/blob/master/projects/js-upload-api/README.md#server-side-cypher-queries) for the request and response details.
+
 ### Ex: TypeScript with async/await
 
 Exactly the same!

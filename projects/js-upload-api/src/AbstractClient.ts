@@ -1,4 +1,4 @@
-import type { RequestOptions } from './types.js';
+import type { GfqlOptions, RequestOptions } from './types.js';
 import { GraphistryAbortError, GraphistryApiError, GraphistryAuthError, GraphistryHttpError, GraphistryNetworkError, GraphistryResponseError, GraphistryTimeoutError } from './errors.js';
 
 export abstract class AbstractClient {
@@ -94,6 +94,54 @@ export abstract class AbstractClient {
             response = await this.postToApi(uri, payload, await this.getSecureHeaders(baseHeaders), undefined, options);
         }
         return await this.readJson(response, uri);
+    }
+
+    /**
+     * Execute a Cypher query against an uploaded dataset using the server's GFQL endpoint.
+     * The server is responsible for parsing and validating the query.
+     *
+     * @param datasetId Dataset identifier to query.
+     * @param cypher Cypher query string, sent unchanged as `gfql_operations`.
+     * @param options Response format and per-request fetch controls.
+     * @returns The parsed JSON response or archive bytes from the server.
+     */
+    public gfql(datasetId: string, cypher: string, options?: GfqlOptions & { format?: 'json' }): Promise<unknown>;
+    public gfql(datasetId: string, cypher: string, options: GfqlOptions & { format: 'csv' | 'parquet' }): Promise<ArrayBuffer>;
+    public gfql(datasetId: string, cypher: string, options: GfqlOptions): Promise<unknown | ArrayBuffer>;
+    public async gfql(datasetId: string, cypher: string, options: GfqlOptions = {}): Promise<unknown | ArrayBuffer> {
+        const uri = `api/v2/etl/datasets/${encodeURIComponent(datasetId)}/gfql/all`;
+        const payload = {
+            gfql_operations: cypher,
+            format: options.format ?? 'json',
+        };
+        if (options.format === 'csv' || options.format === 'parquet') {
+            return await this.postBinary(uri, payload, options.requestOptions);
+        }
+        return await this.post(uri, payload, undefined, options.requestOptions);
+    }
+
+    /** @internal */
+    protected async postBinary(uri: string, payload: unknown, requestOptions?: RequestOptions): Promise<ArrayBuffer> {
+        const options = this.mergeRequestOptions(requestOptions);
+        const headers = await this.getSecureHeaders();
+        const sentAuthorization = headers.Authorization;
+        let response = await this.postToApi(uri, payload, headers, undefined, options);
+        if (response.status === 401 && this.isServerConfigured()) {
+            if (sentAuthorization === `Bearer ${this._token}`) {
+                this._token = undefined;
+                this._getAuthTokenPromise = undefined;
+                this.startLogin();
+            }
+            response = await this.postToApi(uri, payload, await this.getSecureHeaders(), undefined, options);
+        }
+        if (response && response.ok === false) {
+            await this.readJson(response, uri);
+        }
+        try {
+            return await response.arrayBuffer();
+        } catch (error) {
+            throw new GraphistryResponseError(uri, response && response.status, error);
+        }
     }
 
     protected asAuthError(error: unknown): unknown {

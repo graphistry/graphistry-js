@@ -1,7 +1,0 @@
-# P0074/P0075/P0077 PyGraphistry `from_json` conformance fixture generation
-
-Oracle command: `docker exec p0074-oracle python /work/oracle.py`. Inputs are committed under `test/fixtures/gfql/`: `wire-fixtures.json` (Python `to_json()` examples), `from-json-cases.json` (hand-authored acceptance/rejection cases), and `js-generated-cases.json` (17 actual AST/predicate wires emitted by the JavaScript S8 builders). The oracle writes `python-from-json-results.json`; it records acceptance, errors, canonical Python JSON, and provenance.
-
-The provenance in `manifest.json` was read in the pinned container: clean PyGraphistry commit `49eccbf270cd845d904a9e5c0d8ba17f494d2b93`, installed distribution `0.57.0+174.g49eccbf`, Python `3.11.18`, and Python image ID `sha256:58145caec316fb5cec5f429064bb41a42a5e3984f19d048ab76c834949153076`. The exact Node22 and Node26 Docker test image IDs are also recorded there.
-
-Coverage is 37 AST and 70 predicate Python inputs (wire fixtures plus from-json cases), plus 17 actual JavaScript-generated wires. P0077 adds malformed datetime/date/time values and temporal/numeric IsIn mixing cases. The data-driven Node suite executes `fromJSON`/`validatePredicate` against every committed input and compares acceptance with this oracle; `call_unknown_function` and `call_unknown_param` are explicitly allow-listed because function safelist/per-function parameter validation is enforced by PyGraphistry during execution.
