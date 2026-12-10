@@ -1,6 +1,6 @@
 # Browser Client API reference
 
-See the [package README](README.md) for a minimal embed and the [Vanilla JS Storybook](https://graphistry.github.io/graphistry-js/?path=/story/graphistry-vanilla-js) for examples.
+See the [package README](https://github.com/graphistry/graphistry-js/blob/master/projects/client-api/README.md) for a minimal embed and the [Vanilla JS Storybook](https://graphistry.github.io/graphistry-js/?path=/story/graphistry-vanilla-js) for examples.
 
 ## Bundles and import
 
@@ -17,7 +17,27 @@ ESM and CommonJS resolve separate bundles. Avoid mixing both in one application 
 
 ## RxJS and async styles
 
-Compose RxJS workflows with `graph.pipe(...operators).subscribe(...)` and unsubscribe when finished. Promise-returning operations can be awaited directly, e.g. `await graph.addFilter('degree > 1')`. Consult TypeDoc and Storybook for current signatures.
+The client convenience methods such as `graph.addFilter(...)` start an operation and return an RxJS `Subscription`; do not `await` that subscription. For promise-style code, use the pipeable operator with `firstValueFrom`:
+
+```ts
+import { firstValueFrom } from 'rxjs';
+import * as G from '@graphistry/client-api';
+
+const frame = document.querySelector<HTMLIFrameElement>('#graph');
+if (!frame) throw new Error('Graph iframe is missing');
+const graph = G.graphistryJS(frame, { expectedOrigin: 'https://hub.graphistry.com' });
+await firstValueFrom(graph.pipe(G.addFilter('point:degree > 1')));
+```
+
+For a continuing RxJS workflow, compose `G.addFilter` inside `pipe` and keep the returned subscription for cleanup:
+
+```ts
+const subscription = graph.pipe(G.addFilter('edge:weight > 0')).subscribe();
+// When this workflow is no longer needed:
+subscription.unsubscribe();
+```
+
+`rxjs` is a peer dependency for the package's RxJS APIs.
 
 ## Selection, labels, and play subscriptions
 

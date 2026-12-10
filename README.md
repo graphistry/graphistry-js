@@ -2,6 +2,8 @@
 
 Graphistry's JavaScript packages cover browser embeds, React dashboards, Node.js uploads, and GFQL query construction. Package docs describe APIs introduced in each release without assuming which release is installed.
 
+Graphistry connects JavaScript apps with a broader graph intelligence ecosystem: [PyGraphistry](https://github.com/graphistry/pygraphistry) supports Python notebooks and dataframes, [Graph-App-Kit](https://github.com/graphistry/graph-app-kit) supports Streamlit dashboards, and the [Graphistry community Slack](https://join.slack.com/t/graphistry-community/shared_invite/zt-53ik36w2-fpP0Ibjbk7IJuVFIRSnr6g) is available for discussion.
+
 ## Pick a package
 
 | Use case | Package | Canonical docs |
@@ -28,6 +30,8 @@ Use `encodeAxis` with an array of axis rows or `{ rows: [...] }`; legacy `{ x, y
 ## Runtime support
 
 The Node package is tested on Node.js 22, 24, and 26. Node.js 20 is a non-blocking best-effort canary. See the Node package guide and CI for the active compatibility matrix.
+
+For Node.js ESM applications, use the package's ESM exports. When your application ships source maps, `node --enable-source-maps app.mjs` maps stack traces back to source locations.
 
 ## Development
 

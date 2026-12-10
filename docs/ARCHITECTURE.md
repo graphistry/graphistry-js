@@ -12,10 +12,10 @@ Browser code should only embed a visualization the user is authorized to view. K
 
 ## Self-hosted deployments
 
-The Node API accepts server connection settings for protocol, upload host, and browser-facing client protocol hostname. Configure the upload endpoint and browser URL independently when the deployment topology requires it. A browser URL can use the public host while uploads use an internal host. The browser API also accepts an explicit expected iframe origin; see [client API origins](../projects/client-api/REFERENCE.md#origins-and-iframe-navigation).
+The Node API accepts server connection settings for protocol, upload host, and browser-facing client protocol hostname. Configure the upload endpoint and browser URL independently when the deployment topology requires it. A browser URL can use the public host while uploads use an internal host. The browser API also accepts an explicit expected iframe origin; see [client API origins](../projects/client-api/REFERENCE.md#origins-and-navigation).
 
 ## Sharing and privacy
 
-A dataset identifier or visualization URL may grant access to its contents. Treat it as a capability and share it only with intended viewers. Datasets are immutable snapshots of uploaded files; visualization session state (such as filters) can change independently. Set dataset privacy explicitly using the supported upload configuration rather than relying on assumed defaults. See the [REST API docs](https://hub.graphistry.com/docs/api/) and [Node dataset configuration](../projects/node-api/REFERENCE.md#dataset-configuration).
+A dataset identifier or visualization URL may grant access to its contents. Treat it as a capability and share it only with intended viewers. Datasets are immutable snapshots of uploaded files; visualization session state (such as filters) can change independently. Set dataset privacy explicitly using the supported upload configuration rather than relying on assumed defaults. See the [REST API docs](https://hub.graphistry.com/docs/api/) and [Node dataset configuration](../projects/node-api/REFERENCE.md#dataset-configuration-and-privacy).
 
 For current authentication guidance, see [secure architecture](SECURE_ARCHITECTURE.md). Do not infer a browser session API from this overview; session-based authentication is planned separately.

@@ -25,6 +25,9 @@ if [[ "$mode" == prepare ]]; then
     exit 1
   fi
   : "${BENCHMARK_NODE_IMAGE_DIGEST:?Set the Node Docker image digest}"
+  : "${BENCHMARK_CANDIDATE_COMMIT:?Set the candidate source commit SHA}"
+  BENCHMARK_NPM_VERSION=$(npm --version)
+  export BENCHMARK_NPM_VERSION
   : "${BENCHMARK_BROWSER_IMAGE_DIGEST:?Set the Playwright browser image digest}"
   (cd "$repo_root" && npm ci && npm run build)
   packs="$out/packages"
@@ -38,7 +41,8 @@ if [[ "$mode" == prepare ]]; then
   for package_path in "${packages[@]}"; do
     package_json="$repo_root/$package_path/package.json"
     package_name=$(node -e 'process.stdout.write(require(process.argv[1]).name)' "$package_json")
-    npm pack --json --pack-destination "$packs" "$repo_root/$package_path" > "$packs/$package_name.pack.json"
+    pack_id=$(printf "%s" "$package_name" | tr "/" "_")
+    npm pack --json --pack-destination "$packs" "$repo_root/$package_path" > "$packs/$pack_id.pack.json"
   done
 
   create_app() {
@@ -51,50 +55,46 @@ if [[ "$mode" == prepare ]]; then
     done
     cp "$packs"/*.tgz "$app_dir/packages/"
     printf '{"name":"%s","version":"0.0.0","private":true,"type":"module","scripts":{"dev":"vite --host 0.0.0.0","typecheck":"tsc --noEmit","build":"vite build"}}\n' "$app_name" > "$app_dir/package.json"
-    local pack_json package_path package_name filename rel_tar
+    local pack_json package_path package_name filename
     for pack_json in "$packs"/*.pack.json; do
       package_name=$(node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"))[0].name)' "$pack_json")
       filename=$(node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"))[0].filename)' "$pack_json")
-      rel_tar=$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$app_dir/packages/$filename" "$app_dir")
-      npm --prefix "$app_dir" install --save-exact "file:$rel_tar"
+      npm --prefix "$app_dir" install --save-exact "file:$app_dir/packages/$filename"
     done
     npm --prefix "$app_dir" install --save-dev --save-exact rxjs@7.8.2 typescript@5.9.3 vite@7.3.8 playwright@1.65.1
     if [[ "$app_name" == "react-dashboard" ]]; then
-      npm --prefix "$app_dir" install --save-exact react@17.0.2 react-dom@17.0.2
-      npm --prefix "$app_dir" install --save-dev --save-exact @types/react@18.3.32 @types/react-dom@18
+      npm --prefix "$app_dir" install --save-exact react@18.3.1 react-dom@18.3.1
+      npm --prefix "$app_dir" install --save-dev --save-exact @types/react@18.3.32 @types/react-dom@18.3.7
     fi
     cp "$script_dir/task-$app_name.md" "$app_dir/TASK.md"
   }
   create_app vanilla-embed
   create_app react-dashboard
 
-  python3 - "$repo_root" "$out" "$BENCHMARK_NODE_IMAGE_DIGEST" "$BENCHMARK_BROWSER_IMAGE_DIGEST" <<'PY'
-import hashlib, json, os, pathlib, subprocess, sys
-repo, out, node_image, browser_image = sys.argv[1:]
-def sha(path):
-    h = hashlib.sha256()
-    with open(path, 'rb') as f:
-        for chunk in iter(lambda: f.read(1024 * 1024), b''):
-            h.update(chunk)
-    return h.hexdigest()
-packs = sorted(pathlib.Path(out, 'packages').glob('*.tgz'))
-metadata = {
-    'candidate_commit': subprocess.check_output(['git', '-C', repo, 'rev-parse', 'HEAD'], text=True).strip(),
-    'node': subprocess.check_output(['node', '--version'], text=True).strip(),
-    'npm': subprocess.check_output(['npm', '--version'], text=True).strip(),
-    'node_image_digest': node_image,
-    'browser_image_digest': browser_image,
-    'packages': [{'file': p.name, 'sha256': sha(p)} for p in packs],
-    'apps': {},
+  node - "$repo_root" "$out" "$BENCHMARK_NODE_IMAGE_DIGEST" "$BENCHMARK_BROWSER_IMAGE_DIGEST" <<'NODE'
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const [repo, out, nodeImage, browserImage] = process.argv.slice(2);
+const sha = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+const packages = fs.readdirSync(path.join(out, 'packages')).filter((file) => file.endsWith('.tgz')).sort();
+const metadata = {
+  candidate_commit: process.env.BENCHMARK_CANDIDATE_COMMIT,
+  node: process.version,
+  npm: process.env.BENCHMARK_NPM_VERSION,
+  node_image_digest: nodeImage,
+  browser_image_digest: browserImage,
+  packages: packages.map((file) => ({ file, sha256: sha(path.join(out, 'packages', file)) })),
+  apps: {},
+};
+for (const app of ['vanilla-embed', 'react-dashboard']) {
+  metadata.apps[app] = {
+    lockfile_sha256: sha(path.join(out, app, 'package-lock.json')),
+    prompt_sha256: sha(path.join(out, app, 'TASK.md')),
+  };
 }
-for app in ('vanilla-embed', 'react-dashboard'):
-    lock = pathlib.Path(out, app, 'package-lock.json')
-    metadata['apps'][app] = {
-        'lockfile_sha256': sha(lock),
-        'prompt_sha256': sha(pathlib.Path(out, app, 'TASK.md')),
-    }
-pathlib.Path(out, 'benchmark-metadata.json').write_text(json.dumps(metadata, indent=2) + '\n')
-PY
+fs.writeFileSync(path.join(out, 'benchmark-metadata.json'), JSON.stringify(metadata, null, 2) + '\n');
+NODE
   echo "Prepared isolated benchmark tasks at $out"
   exit 0
 fi
@@ -132,7 +132,7 @@ trap cleanup EXIT
 for port in "$vanilla_port" "$react_port"; do
   ready=0
   for _ in $(seq 1 60); do
-    if curl -fsS "http://127.0.0.1:$port" >/dev/null; then ready=1; break; fi
+    if node -e 'fetch(process.argv[1]).then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))' "http://127.0.0.1:$port"; then ready=1; break; fi
     sleep 1
   done
   [[ "$ready" == 1 ]] || { echo "Vite server failed on $port" >&2; exit 1; }

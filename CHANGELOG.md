@@ -3,7 +3,7 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
-## Unreleased
+## Dev
 
 ### Changed
 
@@ -34,6 +34,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 ### Added
 
+* Added the `@graphistry/client-api-react/hooks` and `@graphistry/js-upload-api/gfql` package subpaths; see package guides for usage.
 * Invalid `encodeAxis` shapes now raise an actionable `TypeError` before a Falcor write.
 * `node-api` exports the `ClientType` union for password and personal-key clients.
 * Added frozen `REACT_SETTING_NAMES` and `URL_PARAM_NAMES` exports and singular icon prop aliases; deprecated neighborhood setting misspellings now warn.

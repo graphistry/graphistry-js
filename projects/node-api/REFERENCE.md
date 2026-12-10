@@ -1,6 +1,6 @@
 # Node API reference
 
-For a first upload, see the [package README](README.md). API docs: [Node TypeDoc](https://graphistry.github.io/graphistry-js/node-tsdocs/). Payload details: [Graphistry REST API](https://hub.graphistry.com/docs/api/).
+For a first upload, see the [package README](https://github.com/graphistry/graphistry-js/blob/master/projects/node-api/README.md). API docs: [Node TypeDoc](https://graphistry.github.io/graphistry-js/node-tsdocs/). Payload details: [Graphistry REST API](https://hub.graphistry.com/docs/api/).
 
 ## Server, organization, and token
 
@@ -33,6 +33,22 @@ The default JSON shape is column-oriented. See [file upload](https://hub.graphis
 ## Dataset configuration and privacy
 
 Dataset configuration includes `node_encodings`, `edge_encodings`, `metadata`, and `name`. Bind node IDs and edge source/destination columns with `bindings`. Encodings support color, size, icon, badge, title, and axis, including categorical and continuous mappings. Metadata can set branding such as background, logo, and page metadata. URL options control behavior such as gravity and edge curvature.
+
+A minimal bindings/encoding definition and URL options use separate arguments: `new Dataset(bindings, edgeFiles, nodeFiles, urlOptions)`. For example:
+
+```ts
+const dataset = new Dataset({
+  node_encodings: {
+    bindings: { node: 'node' },
+    complex: { default: { pointColorEncoding: {
+      graphType: 'point', encodingType: 'color', attribute: 'score',
+      variation: 'continuous', colors: ['blue', 'yellow', 'red'],
+    } } },
+  },
+  edge_encodings: { bindings: { source: 's', destination: 'd' } },
+  name: 'example',
+}, edges, nodes, { strongGravity: true, edgeCurvature: 0.5 });
+```
 
 Set privacy/visibility explicitly using options supported by the target server. Treat a private dataset ID or URL as a secret. See [colors and encodings](https://hub.graphistry.com/docs/api/2/rest/upload/colors), [complex encodings](https://hub.graphistry.com/docs/api/2/rest/upload/complex/), [metadata](https://hub.graphistry.com/docs/api/2/rest/upload/metadata/), [URL options](https://hub.graphistry.com/docs/api/1/rest/url/#urloptions), and [sharing guidance](https://github.com/graphistry/graphistry-js/blob/master/docs/ARCHITECTURE.md#sharing-and-privacy).
 

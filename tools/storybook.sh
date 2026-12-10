@@ -11,3 +11,10 @@ docker run --rm \
     -w=/opt/graphistry-js/projects/client-api-react \
     -v `pwd`/docs-build:/opt/graphistry-js/projects/client-api-react/docs-build \
     graphistry/graphistry-js:latest -c "npm run build-storybook"
+
+# Docker creates the static files as root; return ownership so a later local build can clean them.
+docker run --rm \
+    --entrypoint=/bin/sh \
+    -v "$(pwd)/docs-build:/out" \
+    graphistry/graphistry-js:latest \
+    -c "chown -R $(id -u):$(id -g) /out"

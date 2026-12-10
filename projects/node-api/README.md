@@ -51,7 +51,7 @@ void uploadDataset();
 
 `@graphistry/node-api` exports `GraphistryApiError`, `GraphistryHttpError`, `GraphistryNetworkError`, `GraphistryTimeoutError`, `GraphistryAbortError`, `GraphistryResponseError`, and `GraphistryAuthError`, plus the `GraphistryErrorKind` and `RequestOptions` types. See the [Node API reference](https://graphistry.github.io/graphistry-js/node-tsdocs/).
 
-After upload, call `await dataset.privacy(client, 'private')` to explicitly make the dataset private; pass another supported mode only when that sharing scope is intended. See the [full Node API reference](REFERENCE.md) for self-hosted servers, organization login, Arrow and row JSON uploads, parser options, encodings, metadata, privacy, and REST links.
+After upload, call `await dataset.privacy(client, 'private')` to explicitly make the dataset private; pass another supported mode only when that sharing scope is intended. See the [full Node API reference](https://github.com/graphistry/graphistry-js/blob/master/projects/node-api/REFERENCE.md) for self-hosted servers, organization login, Arrow and row JSON uploads, parser options, encodings, metadata, privacy, and REST links.
 
 ## Security
 

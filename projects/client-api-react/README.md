@@ -47,11 +47,11 @@ export function App() {
 
 ## Settings and compatibility
 
-The package exports frozen `REACT_SETTING_NAMES` and `URL_PARAM_NAMES` arrays. React 16.8.6 and newer are supported. CI checks React 16.14, 17, 18 StrictMode, and 19 StrictMode. See the [compatibility fixtures](../compat-tests/README.md) for the current matrix. The `/hooks` subpath has import/require type declarations; use a TypeScript resolver that honors package exports, such as `node16`, `nodenext`, or `bundler`.
+The package exports frozen `REACT_SETTING_NAMES` and `URL_PARAM_NAMES` arrays. React 16.8.6 and newer are supported. CI checks React 16.14, 17, 18 StrictMode, and 19 StrictMode. See the [compatibility fixtures](https://github.com/graphistry/graphistry-js/blob/master/projects/compat-tests/README.md) for the current matrix. The `/hooks` subpath has import/require type declarations; use a TypeScript resolver that honors package exports, such as `node16`, `nodenext`, or `bundler`.
 
 Use the correctly spelled `neighborhoodHighlight` and `neighborhoodHighlightHops` props. Historical `neighbhorhoodHighlight` spellings remain supported with warnings. The `apiKey` prop is deprecated; do not put credentials in browser props or bundles.
 
-See the [React reference](REFERENCE.md) for disconnect callback semantics, pre-connection hook values, icon alias precedence, option merging, standalone bundles, and legacy Less styles.
+See the [React reference](https://github.com/graphistry/graphistry-js/blob/master/projects/client-api-react/REFERENCE.md) for disconnect callback semantics, pre-connection hook values, icon alias precedence, option merging, standalone bundles, and legacy Less styles.
 
 ## Security and more information
 

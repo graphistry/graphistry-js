@@ -25,7 +25,7 @@ graph.addFilter('degree > 1');
 
 Set `expectedOrigin` to the exact origin you trust. The client pins the accepted iframe origin and rejects later cross-origin navigation. The `graphistryJS` call returns a `GraphistryStream`; use its connected `GraphistryState` value and observables for interactions; see the [Vanilla JS Storybook](https://graphistry.github.io/graphistry-js/?path=/story/graphistry-vanilla-js) and API docs linked from the project site.
 
-See the [client API reference](REFERENCE.md) for bundle formats, RxJS and async usage, subscription semantics, opaque sandbox origins, same-origin navigation behavior, and TypeScript import guidance. The package also retains Client and ClientPKey exports for compatibility; never use these credentialed upload classes in browser code.
+See the [client API reference](https://github.com/graphistry/graphistry-js/blob/master/projects/client-api/REFERENCE.md) for bundle formats, RxJS and async usage, subscription semantics, opaque sandbox origins, same-origin navigation behavior, and TypeScript import guidance. The package also retains Client and ClientPKey exports for compatibility; never use these credentialed upload classes in browser code.
 
 ## Security
 
