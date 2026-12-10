@@ -212,7 +212,7 @@ jobs:
           path: ${{ runner.temp }}/a5-packages
       - name: Install compatibility test dependencies
         run: npm --prefix projects/compat-tests ci
-      - name: Install the packed candidate in the selected React fixture
+      - name: Run the packed React fixture (CJS/ESM behavior parity, types, hooks and lifecycle)
         env:
           A5_PACK_DIR: ${{ runner.temp }}/a5-packages
           A5_REACT_FIXTURE: ${{ matrix.fixture }}

@@ -1,4 +1,16 @@
 const assert = require('node:assert/strict');
+
+// Deterministic Math.random (mulberry32) so generated names in the wire trace match across runs and
+// across the CJS and ESM modes. The state is reset once every module has loaded (see below), because
+// the two modes load React and the builds in a different order.
+const RANDOM_SEED = 0x5eed;
+let randomState = RANDOM_SEED;
+Math.random = () => {
+  randomState = (randomState + 0x6d2b79f5) | 0;
+  let t = Math.imul(randomState ^ (randomState >>> 15), 1 | randomState);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
 const { JSDOM } = require('jsdom');
 
 const dom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'https://host.test', pretendToBeVisual: true });
@@ -63,7 +75,8 @@ const { jsx } = require('react/jsx-runtime');
 const ReactDOM = require('react-dom');
 global.IS_REACT_ACT_ENVIRONMENT = true;
 const { act } = React.act ? React : require('react-dom/test-utils');
-const { Graphistry } = require('@graphistry/client-api-react');
+const GraphistryReact = globalThis.__A5_GRAPHISTRY_ESM__ || require('@graphistry/client-api-react');
+const { Graphistry } = GraphistryReact;
 const { assertDefaultsOnly } = require('./defaults-only.cjs');
 const calls = [];
 const connected = [];
@@ -258,6 +271,7 @@ async function waitForIdle() {
 (async () => {
   const isStrict = process.env.REACT_FIXTURE.endsWith('-strict');
   await assertPublishedImportStyles();
+  randomState = RANDOM_SEED;
   render(React.createElement(Graphistry, {
     graphistryHost: vizOrigin,
     apiKey: 'fixture-api-key',
@@ -453,7 +467,31 @@ async function waitForIdle() {
   const unexpectedActWarnings = actWarnings.filter((message) =>
     !/^(?:Warning: )?You seem to have overlapping act\(\) calls/.test(message));
   assert.deepStrictEqual(unexpectedActWarnings, [], 'the full fixture emitted no unexpected React act warnings');
+  // The full iframe wire trace goes into the log, so the CJS/ESM parity check compares every message
+  // the component sent, not only the summary counts. Random operation ids are renumbered by first use
+  // and wall-clock `$timestamp` metadata is masked; everything else is compared as sent.
+  const operationIds = new Map();
+  const operationId = (id) => {
+    if (!operationIds.has(id)) operationIds.set(id, operationIds.size);
+    return operationIds.get(id);
+  };
+  const normalizeWire = (value, key) => {
+    if (key === '$timestamp') return '<timestamp>';
+    if (key === 'id' && value !== undefined && value !== null) return operationId(value);
+    if (typeof value === 'string') {
+      const cancel = /^cancel-falcor-operation-(.+)$/.exec(value);
+      return cancel ? 'cancel-falcor-operation-' + operationId(cancel[1]) : value;
+    }
+    if (Array.isArray(value)) return value.map((item) => normalizeWire(item));
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, normalizeWire(item, name)]));
+    }
+    return value;
+  };
+  const wireTrace = calls.map((message) => normalizeWire(message));
+  if (process.env.A5_WIRE_TRACE_FILE) require('node:fs').writeFileSync(process.env.A5_WIRE_TRACE_FILE, JSON.stringify(wireTrace, null, 1) + '\n');
   process.stdout.write(JSON.stringify({ react: React.version, strict: isStrict, connected: connected.length, cleared: clearsAfterUnmount,
+    wireMessages: wireTrace.length, wireSha256: require('node:crypto').createHash('sha256').update(JSON.stringify(wireTrace)).digest('hex'),
     defaultPropsMetadata: Graphistry.defaultProps.play, peerRange: require('@graphistry/client-api-react/package.json').peerDependencies,
     warnings, errors, actWarnings }) + '\n');
   dom.window.close();
