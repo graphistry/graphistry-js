@@ -3,7 +3,7 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
-## Unreleased
+## Dev
 
 ### Changed
 
@@ -25,6 +25,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 * Fixed React prop updates, panel closing, in-flight update handling, and unmount cleanup across supported React versions.
 * Avoided default-only background writes, deduplicated initial settings per iframe Model, and kept prop updates bound to a reloaded Model.
 * Fixed CommonJS package version reporting and the minified full-bundle build output.
+* Fixed direct Node ESM imports with React 16/17 by removing the JSX runtime subpath import from the React package build.
 * Fixed upload URL encoding, stale-setting checks, and error reporting for failed authentication and uploads.
 
 ### Security
@@ -34,6 +35,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 ### Added
 
+* Added the `@graphistry/client-api-react/hooks` package subpath; see the React package guide for usage.
 * Invalid `encodeAxis` shapes now raise an actionable `TypeError` before a Falcor write.
 * `node-api` exports the `ClientType` union for password and personal-key clients.
 * Added frozen `REACT_SETTING_NAMES` and `URL_PARAM_NAMES` exports and singular icon prop aliases; deprecated neighborhood setting misspellings now warn.

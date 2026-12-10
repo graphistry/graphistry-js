@@ -48,7 +48,7 @@ for (const kind of ['cjs', 'esm']) {
     }
     const reactVersion = process.env.S6_REACT_VERSION || '19.2.4';
     const reactTypesVersion = process.env.S6_REACT_TYPES_VERSION || '19.2.7';
-    run('npm', ['install', '--no-audit', '--no-fund', '--cache', cache, ...tarballs, 'typescript@5.9.3', `react@${reactVersion}`, `react-dom@${reactVersion}`, `@types/react@${reactTypesVersion}`], consumer);
+    run('npm', ['install', '--no-audit', '--no-fund', '--cache', cache, ...tarballs, 'typescript@5.9.3', '@types/node@22.20.7', `react@${reactVersion}`, `react-dom@${reactVersion}`, `@types/react@${reactTypesVersion}`], consumer);
     const source = join(here, 'packed', kind, kind === 'cjs' ? 'index.cjs' : 'index.mjs');
     await copyFile(source, join(consumer, kind === 'cjs' ? 'index.cjs' : 'index.mjs'));
     await copyFile(join(here, 'packed', 'types.ts'), join(consumer, 'types.ts'));
@@ -57,6 +57,10 @@ for (const kind of ['cjs', 'esm']) {
     if (kind === 'esm') await copyFile(join(here, 'packed', 'client-api-esm-types.ts'), join(consumer, 'client-api-esm-types.ts'));
     await copyFile(join(here, 'packed', 's4-types.ts'), join(consumer, 's4-types.ts'));
     await copyFile(join(here, 'packed', 's6-types.tsx'), join(consumer, 's6-types.tsx'));
+    run('node', [join(here, 'compile-doc-examples.mjs'), repo, consumer], repo);
+    for (const packageName of ['client-api', 'client-api-react', 'node-api']) {
+        assert.ok(existsSync(join(consumer, 'node_modules/@graphistry', packageName, 'REFERENCE.md')), `packed ${packageName} reference guide must ship`);
+    }
     const nodeManifest = JSON.parse(await readFile(join(consumer, 'node_modules/@graphistry/node-api/package.json'), 'utf8'));
     assert.equal(nodeManifest.dependencies?.['node-fetch-commonjs'], undefined, 'node-api package must not depend on node-fetch-commonjs');
     const pathResolver = join(consumer, 'resolve-client-api-paths.mjs');
@@ -151,7 +155,7 @@ for (const kind of ['cjs', 'esm']) {
             console.log(`S6 React hooks TypeScript ${resolution} resolution PASS (${kind})`);
         run('npm', ['exec', '--yes', '--package=typescript@4.6.4', '--', 'tsc',
             '--noEmit', '--strict', '--jsx', 'react-jsx', '--moduleResolution', 'node', '--module', 'commonjs',
-            '--target', 'es2020', '--skipLibCheck', 'false', 's6-types.tsx'], consumer);
+            '--target', 'es2020', '--skipLibCheck', 'false', '--types', 'react', 's6-types.tsx'], consumer);
         console.log(`S6 React hooks TypeScript 4.6 legacy node floor PASS (${kind})`);
         }
     }
@@ -164,10 +168,10 @@ for (const kind of ['cjs', 'esm']) {
     }
     run(join(ts46Dir, 'node_modules/.bin/tsc'), [
         '--noEmit', '--strict', '--moduleResolution', 'node', '--module', 'commonjs',
-        '--target', 'es2020', '--skipLibCheck', 'false', 'client-api-types.ts'
+        '--target', 'es2020', '--skipLibCheck', 'false', '--types', 'react', 'client-api-types.ts'
     ], consumer);
     console.log(`client-api TypeScript 4.6 floor PASS (${kind})`);
 }
 process.env.A5_PACK_DIR = packDir;
 await import('./export-parity.mjs');
-console.log('Packed CJS, ESM, exports, types, React hooks, module and jsnext:main smoke PASS');
+console.log('Packed CJS, ESM, exports, types, React hooks, README examples, module and jsnext:main smoke PASS');

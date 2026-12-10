@@ -134,8 +134,6 @@ try {
   const entries = Object.values(index.entries);
   assert(entries.length > 0, 'Storybook index has no entries');
 
-  const docsScreenshotEntry = entries.find(entry => entry.type === 'docs');
-  assert(docsScreenshotEntry, 'index.json has no docs entry for screenshot');
   for (const entry of entries) {
     const routeName = entry.type === 'docs' ? 'docs' : 'story';
     const target = base + '?path=/' + routeName + '/' + encodeURIComponent(entry.id);
@@ -209,12 +207,16 @@ try {
   await graphStubFrame.waitFor({ state: 'visible', timeout: 10000 });
   assert.equal((await graphStubFrame.textContent()).trim(), 'LOCAL_GRAPH_STUB', 'toggles screenshot lacks the local graph sentinel');
   assertBrowserClean('before screenshot capture');
-  await openAndAssert(base + '?path=/docs/' + encodeURIComponent(docsScreenshotEntry.id), 'docs screenshot route');
-  const docsHeading = page.frameLocator('#storybook-preview-iframe').locator('h1').filter({ hasText: /Welcome to Graphistry's JavaScript clients/ }).first();
-  await docsHeading.waitFor({ state: 'visible', timeout: 10000 });
-  assert.match(await docsHeading.innerText(), /Welcome to Graphistry's JavaScript clients/, 'Storybook docs screenshot is missing its expected content sentinel');
-  assertBrowserClean('Storybook docs screenshot');
-  await page.screenshot({ path: resolve(evidenceDir, 'storybook-docs.png'), fullPage: true });
+  const introduction = entries.find(entry => entry.type === 'docs' && entry.id === 'introduction--docs');
+  assert(introduction, 'Storybook index has no Introduction docs entry');
+  await openAndAssert(base + '?path=/docs/' + encodeURIComponent(introduction.id), 'Storybook Introduction air-gap route');
+  const introductionFrame = page.frameLocator('#storybook-preview-iframe');
+  await introductionFrame.getByText('Graphistry JavaScript clients', { exact: true }).waitFor({ state: 'visible', timeout: 10000 });
+  await introductionFrame.getByText('GraphistryJS.stories', { exact: true }).waitFor({ state: 'visible', timeout: 10000 });
+  const introductionText = `${await page.locator('body').innerText()}\n${await introductionFrame.locator('body').innerText()}`;
+  assert.doesNotMatch(introductionText, /Learn what.s new|What.s new/i, 'Storybook What’s New toast appeared in the static Introduction build');
+  assertBrowserClean('Storybook Introduction air-gap screenshot');
+  await page.screenshot({ path: resolve(evidenceDir, 'storybook-introduction-airgap.png'), fullPage: true });
   await openAndAssert(base + 'examples/toggles.html', 'toggles screenshot route');
   const screenshotStub = page.frameLocator('#viz').locator('#graph-stub');
   await screenshotStub.waitFor({ state: 'visible', timeout: 10000 });

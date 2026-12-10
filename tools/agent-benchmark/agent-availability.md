@@ -1,0 +1,3 @@
+# Agent availability finding
+
+At the time this S9 harness was prepared, this worker session had no callable coding-agent runner exposed for the isolated consumer directories. Therefore no benchmark agent execution is claimed. The harness can be run by a colleague with an approved agent interface: provide exactly one staged task directory, its `TASK.md` and `docs/`, then collect its generated files and run `benchmark.sh verify`. Record the actual agent/model and invocation details with each result. Do not treat Codex worker orchestration tools or planner/worker collaboration as a benchmark agent API.

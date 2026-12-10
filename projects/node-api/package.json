@@ -1,14 +1,16 @@
 {
   "name": "@graphistry/node-api",
   "version": "5.1.8",
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=18"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/graphistry/graphistry-js.git"
   },
   "homepage": "https://github.com/graphistry/graphistry-js",
   "private": false,
-  "description": "Graphistry API client for use with node.js",
+  "description": "Node.js client for uploading Graphistry files and datasets from trusted services.",
   "main": "./dist/cjs/index.js",
   "module": "./dist/index.js",
   "exports": {
@@ -28,7 +30,8 @@
     "dist",
     "docs",
     "src",
-    "README.md"
+    "README.md",
+    "REFERENCE.md"
   ],
   "scripts": {
     "build": "npm run clean:build && npm run build:package && npm run build:tsc && npm run docs:build",

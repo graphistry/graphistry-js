@@ -7,7 +7,7 @@
   },
   "homepage": "https://github.com/graphistry/graphistry-js",
   "private": false,
-  "description": "Graphistry upload client for reuse by node and browser clients",
+  "description": "Environment-neutral JavaScript core for Graphistry uploads, request errors, and server-side Cypher queries.",
   "main": "./dist/cjs/index.js",
   "module": "./dist/index.js",
   "exports": {

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { getHubErrorAllowlist } from './hub-error-allowlist.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../..');
@@ -25,10 +26,7 @@ for (const name of packageNames) {
 const baselineVersion = process.env.BASELINE_VERSION || execFileSync('npm', ['view', '@graphistry/client-api', 'version'], { encoding: 'utf8' }).trim();
 const candidateVersion = JSON.parse(execFileSync('tar', ['-xOf', candidate['client-api'], 'package/package.json'], { encoding: 'utf8' })).version;
 const intendedDiffs = JSON.parse(await readFile(resolve(here, '../compat-tests/intended-diffs.json'), 'utf8'));
-const intendedHubErrorSignatures = new Set(intendedDiffs.baseline === baselineVersion ? (intendedDiffs.hubErrorSignatures || []).map((entry) => typeof entry === 'string' ? entry : entry.signature) : []);
-const expectedSelectionGateSignature = intendedDiffs.baseline === baselineVersion
-    ? (intendedDiffs.hubErrorSignatures || []).map((entry) => typeof entry === 'string' ? entry : entry.signature).find((signature) => signature.includes("path: '.selection.labels'") && signature.includes('graphistry-subscribe'))
-    : undefined;
+const { signatures: intendedHubErrorSignatures, expectedSelectionGateSignature } = getHubErrorAllowlist(intendedDiffs, baselineVersion);
 console.log(`React live baseline=${baselineVersion} candidate=${candidateVersion}`);
 const baselineDir = await mkdtemp(join(tmpdir(), 'graphistry-react-baseline-'));
 for (const name of packageNames) {
