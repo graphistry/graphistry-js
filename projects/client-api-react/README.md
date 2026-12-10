@@ -28,6 +28,10 @@ ReactDOM.render(
 
 The `onSelectionUpdate` callback (backed by `selectionUpdates`) requires the server feature flag `flag_unsafe_jsapi_export_row`; without it, the server rejects the subscription and no updates arrive.
 
+`onSelectionUpdate` receives a `SelectionUpdate` as its second argument. `onLabelsUpdate` receives a `{ change: LabelEvent }` or `{ exit: LabelEvent }` payload. `selectionUpdateOptions` accepts `withColumns` and `pageSize` (`number | null`).
+
+The `showPointsOfInterestLabels` prop is deprecated and currently has no runtime effect; the component does not read it.
+
 ### Public setting and URL names
 
 The package exports frozen `REACT_SETTING_NAMES` and `URL_PARAM_NAMES` arrays. The first lists supported React setting props, including both singular and plural point/edge icon encoders. When both an icon prop spelling and its alias are supplied, the singular spelling takes precedence. The historical `neighbhorhoodHighlight` and `neighbhorhoodHighlightHops` props remain supported with deprecation warnings; use the correctly spelled neighborhood props. The second lists the fixed Hub URL option names used by the component; arbitrary `queryParamExtra` keys are not included.
