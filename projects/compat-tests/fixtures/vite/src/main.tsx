@@ -7,15 +7,10 @@ import { selectionUpdates } from '@graphistry/client-api-react';
 
 (window as unknown as Window & { graphistrySelectionUpdates: typeof selectionUpdates }).graphistrySelectionUpdates = selectionUpdates;
 
-type SelectedElement = { kind: 'point' | 'edge'; value: unknown; index: number };
+type SelectedElement = { kind: 'point' | 'edge'; value: string | number; index: number };
 
-function displayId(value: unknown): string {
-    if (typeof value === 'string') return value;
-    try {
-        return JSON.stringify(value) ?? String(value);
-    } catch {
-        return String(value);
-    }
+function displayId(value: string | number): string {
+    return String(value);
 }
 
 function SelectionControls() {
