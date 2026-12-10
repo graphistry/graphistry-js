@@ -365,45 +365,20 @@
                     </td>
                 </tr>
                 <tr>
-                    <td>Add Column</td>
-                    <td><script>
-                        var numNodes = 77;
-                        var numEdges = 254;
-                        var arrOfNodeValues = Array.apply(null, Array(numNodes)).map(Number.prototype.valueOf,1);
-                        arrOfNodeValues[1] = 2;
-                        arrOfNodeValues[2] = 2;
-                        var arrOfEdgeValues = Array.apply(null, Array(numEdges)).map(String.prototype.valueOf, "sampleString");
-                        arrOfEdgeValues[2] = "differentString";
-                        arrOfEdgeValues[3] = "differentString";
-
-                        [
-                            ['point', 'demoPointNumValues', arrOfNodeValues, 'number'],
-                            ['edge', 'demoEdgeStrValues', arrOfEdgeValues, 'string']
-                        ].forEach(function (args) {
-                            var htmlString = '<button onclick=\'window.g.addColumns(["' + args[0]
-                                + '", "' + args[1] + '", ' + JSON.stringify(args[2]) + ', "'
-                                + args[3] + '"' + "])'>"
-                                + 'Add Column: ' + args[1] + "</button>";
-                            document.write(htmlString);
-                        });
-
-                    </script></td>
-                </tr>
-                <tr>
                     <td>Panel Visibility</td>
                     <td>
                         <button onclick="window.g.toggleToolbar(false)">Hide toolbar</button>
                         <button onclick="window.g.toggleToolbar(true)">Show toolbar</button>
-                        <button onclick="window.g.toggleLeftPanel('filters', true)">Show filters</button>
-                        <button onclick="window.g.toggleLeftPanel('filters', false)">Hide filters</button>
-                        <button onclick="window.g.toggleLeftPanel('exclusions', true)">Show exclusions</button>
-                        <button onclick="window.g.toggleLeftPanel('exclusions', false)">Hide exclusions</button>
-                        <button onclick="window.g.toggleLeftPanel('labels', true)">Show labels</button>
-                        <button onclick="window.g.toggleLeftPanel('labels', false)">Hide labels</button>
-                        <button onclick="window.g.toggleLeftPanel('scene', true)">Show scene</button>
-                        <button onclick="window.g.toggleLeftPanel('scene', false)">Hide scene</button>
-                        <button onclick="window.g.toggleLeftPanel('layout', true)">Show layout</button>
-                        <button onclick="window.g.toggleLeftPanel('layout', false)">Hide layout</button>
+                        <button onclick="window.g.pipe(G.togglePanel('filters', true)).subscribe()">Show filters</button>
+                        <button onclick="window.g.pipe(G.togglePanel('filters', false)).subscribe()">Hide filters</button>
+                        <button onclick="window.g.pipe(G.togglePanel('exclusions', true)).subscribe()">Show exclusions</button>
+                        <button onclick="window.g.pipe(G.togglePanel('exclusions', false)).subscribe()">Hide exclusions</button>
+                        <button onclick="window.g.pipe(G.togglePanel('labels', true)).subscribe()">Show labels</button>
+                        <button onclick="window.g.pipe(G.togglePanel('labels', false)).subscribe()">Hide labels</button>
+                        <button onclick="window.g.pipe(G.togglePanel('scene', true)).subscribe()">Show scene</button>
+                        <button onclick="window.g.pipe(G.togglePanel('scene', false)).subscribe()">Hide scene</button>
+                        <button onclick="window.g.pipe(G.togglePanel('layout', true)).subscribe()">Show layout</button>
+                        <button onclick="window.g.pipe(G.togglePanel('layout', false)).subscribe()">Hide layout</button>
                         <button onclick="window.g.toggleInspector(true)">Show inspector</button>
                         <button onclick="window.g.toggleInspector(false)">Hide inspector</button>
                         <button onclick="window.g.toggleHistograms(true)">Show histograms</button>
