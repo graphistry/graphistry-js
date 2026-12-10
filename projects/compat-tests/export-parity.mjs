@@ -54,4 +54,5 @@ const expectedTypeOnly = [
     'PanelName', 'SelectionUpdate', 'SizeEncodingOption', 'SizeMapping', 'ValueMapping', 'Variation'
 ].sort();
 assert.deepEqual(declarationOnly, expectedTypeOnly, 'Unexpected type-only declaration exports');
-console.log(`Export parity PASS: ${cjsNames.length} CJS + ESM runtime names; ${declarationOnly.length} documented type-only names.`);
+
+console.log(`Export parity PASS: ${cjsNames.length} client-api CJS + ESM names; ${declarationOnly.length} documented type-only names.`);

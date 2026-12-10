@@ -5,6 +5,7 @@ const hooks = require('@graphistry/client-api-react/hooks');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const upload = require('@graphistry/js-upload-api');
+assert.throws(() => require.resolve('@graphistry/js-upload-api/gfql'), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
 const node = require('@graphistry/node-api');
 assert.equal(typeof client.graphistryJS, 'function');
 assert.equal(typeof client.encodeAxis, 'function');

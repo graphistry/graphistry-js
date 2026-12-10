@@ -8,4 +8,4 @@ export { Privacy } from "./Privacy.js";
 export type { Mode, ModeAction, ModeActionRaw } from "./Privacy.js";
 export { GraphistryAbortError, GraphistryApiError, GraphistryAuthError, GraphistryHttpError, GraphistryNetworkError, GraphistryResponseError, GraphistryTimeoutError } from './errors.js';
 export type { GraphistryApiErrorOptions, GraphistryErrorKind } from './errors.js';
-export type { RequestOptions } from './types.js';
+export type { GfqlOptions, RequestOptions } from './types.js';

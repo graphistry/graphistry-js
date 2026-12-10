@@ -7,6 +7,7 @@ import * as hooks from '@graphistry/client-api-react/hooks';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Client } from '@graphistry/js-upload-api';
+await assert.rejects(import('@graphistry/js-upload-api/gfql'), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
 import { Client as NodeClient, GraphistryTimeoutError } from '@graphistry/node-api';
 import { GraphistryApiError, GraphistryHttpError } from '@graphistry/js-upload-api';
 const require = createRequire(import.meta.url);
