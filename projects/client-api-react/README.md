@@ -26,7 +26,7 @@ ReactDOM.render(
 ```
 ### Selection updates
 
-The `onSelectionUpdate` callback (backed by `selectionUpdates`) requires the server feature flag `flag_unsafe_jsapi_export_row`; without it, the server rejects the subscription and no updates arrive.
+The `onSelectionUpdate` callback (backed by `selectionUpdates`) requires the server feature flag `flag_unsafe_jsapi_export_row`; without it, the server rejects the subscription and no updates arrive. The root callback and `useSelection` share one upstream selection subscription per iframe path. Live options merge (`withColumns` is true if any subscriber requests it; upstream `pageSize` is the maximum requested), then each subscriber receives its own page-size slice and requested columns. Changing the merged options re-subscribes the path. Late label subscribers receive the current labels snapshot. `usePlayComplete` shares the labels protocol stream and only reports completions that occur after it subscribes, including after frame reloads.
 
 ### Public setting and URL names
 

@@ -1501,61 +1501,169 @@ export function updateZoom(level) {
 }
 chainList.updateZoom = updateZoom;
 
+// Protocol streams are shared by the iframe element, not GraphistryState: every graph update
+// clones the state object. The iframe key remains valid while contentWindow is temporarily null.
+const frameProtocolStreams = new WeakMap();
+const frameSelectionStreams = new WeakMap();
+const framePlayStreams = new WeakMap();
+const FRAME_REBOOT_EVENT = Object.freeze({ type: 'graphistry-internal-frame-reboot' });
+const SELECTION_PATH = '.selection.labels';
+const LABELS_PATH = '.labels';
+
+function protocolEntry(g, path, initialOptions = null) {
+    const iframe = g && g.iFrame;
+    if (!iframe || !iframe.contentWindow) {
+        return { error: throwError(() => new Error(`Protocol subscription ${path} is unavailable because its iframe is detached.`)) };
+    }
+    let streams = frameProtocolStreams.get(iframe);
+    if (!streams) {
+        streams = new Map();
+        frameProtocolStreams.set(iframe, streams);
+    }
+    const expectedOrigin = g.expectedOrigin;
+    const targetOrigin = g.targetOrigin || '*';
+    let entry = streams.get(path);
+    if (entry && (entry.expectedOrigin !== expectedOrigin || entry.targetOrigin !== targetOrigin)) {
+        return { error: throwError(() => new Error(`Protocol subscription ${path} received conflicting origins for one iframe.`)) };
+    }
+    if (!entry) {
+        const options = new BehaviorSubject(initialOptions);
+        const source = options.pipe(
+            distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
+            switchMap((subscriptionOptions) => merge(of(null), frameReboots(g)).pipe(
+                switchMap(() => {
+                    const contentWindow = iframe.contentWindow;
+                    if (!contentWindow) return of(FRAME_REBOOT_EVENT);
+                    const message = { type: 'graphistry-subscribe', agent: 'graphistryjs', path };
+                    if (subscriptionOptions) message.options = subscriptionOptions;
+                    contentWindow.postMessage(message, targetOrigin);
+                    return new Observable((subscriber) => {
+                        subscriber.next(FRAME_REBOOT_EVENT);
+                        const messages = frameMessages(contentWindow, expectedOrigin).pipe(
+                            filter((value) => value && value.type === 'graphistry-sub-update' && value.path === path),
+                            map((value) => value.data)
+                        ).subscribe(subscriber);
+                        return () => {
+                            messages.unsubscribe();
+                            contentWindow.postMessage({ type: 'graphistry-unsubscribe', agent: 'graphistryjs', path }, targetOrigin);
+                        };
+                    });
+                })
+            )),
+            path === LABELS_PATH ? shareReplay({ bufferSize: 1, refCount: true }) : share()
+        );
+        entry = { expectedOrigin, targetOrigin, options, stream: source };
+        streams.set(path, entry);
+    } else if (JSON.stringify(entry.options.value) !== JSON.stringify(initialOptions)) {
+        entry.options.next(initialOptions);
+    }
+    return { entry };
+}
+
+function frameProtocolUpdates(g, path, options = null) {
+    const resolved = protocolEntry(g, path, options);
+    return resolved.error || resolved.entry.stream;
+}
+
+function mergedSelectionOptions(records) {
+    return {
+        withColumns: records.some(({ options }) => options.withColumns),
+        pageSize: Math.max(...records.map(({ options }) => options.pageSize))
+    };
+}
+function equalSelectionOptions(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+function sameSelection(a, b) {
+    const same = (left, right) => Array.isArray(left) && Array.isArray(right)
+        && left.length === right.length && left.every((value, index) => value === right[index]);
+    return same(a && a.point, b && b.point) && same(a && a.edge, b && b.edge);
+}
+function projectSelection(value, options) {
+    if (!value || typeof value !== 'object') return value;
+    const projected = { ...value };
+    if (Array.isArray(value.point)) projected.point = value.point.slice(0, options.pageSize);
+    if (Array.isArray(value.edge)) projected.edge = value.edge.slice(0, options.pageSize);
+    if (!options.withColumns) delete projected.columns;
+    return projected;
+}
+function updateSelectionUpstream(g, iframe, state) {
+    if (!state.records.size) {
+        if (state.upstream) state.upstream.unsubscribe();
+        state.upstream = null;
+        state.options = null;
+        state.hasLatest = false;
+        state.hasPrevious = false;
+        const streams = frameSelectionStreams.get(iframe);
+        if (streams) streams.delete(SELECTION_PATH);
+        return;
+    }
+    const records = [...state.records];
+    const options = mergedSelectionOptions(records);
+    if (state.upstream && equalSelectionOptions(state.options, options)) return;
+    if (state.upstream) state.upstream.unsubscribe();
+    state.options = options;
+    state.hasLatest = false;
+    state.hasPrevious = false;
+    state.upstream = frameProtocolUpdates(g, SELECTION_PATH, options).subscribe({
+        next: (value) => {
+            if (value === FRAME_REBOOT_EVENT) {
+                state.hasLatest = false;
+                state.hasPrevious = false;
+                return;
+            }
+            if (state.hasPrevious && sameSelection(state.previous, value)) return;
+            state.previous = value;
+            state.hasPrevious = true;
+            state.latest = value;
+            state.hasLatest = true;
+            for (const record of state.records) record.subscriber.next(projectSelection(value, record.options));
+        },
+        error: (error) => {
+            for (const record of [...state.records]) record.subscriber.error(error);
+            state.records.clear();
+            state.upstream = null;
+            state.hasLatest = false;
+        }
+    });
+}
+
 /**
  * Get or create an {@link Observable} stream of all selection updates from the visualization.
- * UNSTABLE: This API is subject to change in future versions.
- * The security model for this is being developed, in the mean time it is disabled by default.
- * Contact us for help to prototype this feature.
+ * Subscriber options are merged for the path-only wire protocol: columns are requested if any
+ * live subscriber asks for them, and the upstream page size is the maximum live page size.
+ * Each subscriber receives a local projection of that shared payload.
  * @function selectionUpdates
- * @param {@link GraphistryState} [g] A {@link GraphistryState} {@link Observable}
- * @return {Subscription} A {@link Subscription} that can be used to react to the selection updates
- * @example
- * GraphistryJS(document.getElementById('viz'))
- *     .pipe(
- *          map(selectionUpdates),
- *          tap(({ edge, point}) => console.log('Edge array:', edge, 'Point array:', point)),
- *     })
- *     .subscribe();
  */
-export function selectionUpdates(g, {withColumns=false, pageSize=1000} = {}) {
-    if (!(g.subscriptionAPIVersion >= 1)) {
+export function selectionUpdates(g, { withColumns = false, pageSize = 1000 } = {}) {
+    if (!g || !(g.subscriptionAPIVersion >= 1)) {
         return throwError(() => new Error('selectionUpdates is not available the currently embedded graphistry viz.'));
     }
-
-    const { contentWindow } = g.iFrame;
-    const { targetOrigin = '*' } = g;
-
-    const selectionPath = ".selection.labels";
-    // subscribe now and again each time the page in the frame boots (it starts without subscriptions)
-    return g.selectionStream || (g.selectionStream = merge(of('Initialize selectionUpdates stream'), frameReboots(g))
-        .pipe(
-            tap(() => {
-                console.debug('postMessage subscription', '@client-api.selectionUpdates');
-                contentWindow.postMessage({ type: 'graphistry-subscribe', agent: 'graphistryjs', path: selectionPath, options: { pageSize, withColumns } }, targetOrigin);
-            }),
-            finalize(() => {
-                console.debug('postMessage unsubscribe', '@client-api.selectionUpdates');
-                contentWindow.postMessage({ type: 'graphistry-unsubscribe', agent: 'graphistryjs', path: selectionPath }, targetOrigin);
-            }),
-            switchMap(() =>
-                frameMessages(contentWindow, g.expectedOrigin).pipe(
-                    filter(o => o && o.type === 'graphistry-sub-update' && o.path === selectionPath),
-                    map(o => o.data),
-                    distinctUntilChanged(
-                        (
-                            { point: prevPoint, edge: prevEdge },
-                            { point: currPoint, edge: currEdge }
-                        ) => prevPoint.length === currPoint.length
-                            && prevEdge.length === currEdge.length
-                            && prevPoint.every((val, index) => val === currPoint[index])
-                            && prevEdge.every((val, index) => val === currEdge[index])
-                    ),
-                    // Not written into the model cache: setCache would replace the whole client cache,
-                    // including the workbook and view references later commands use.
-                    shareReplay({ bufferSize: 1, refCount: true })
-                ),
-            )
-        ));
+    const iframe = g && g.iFrame;
+    if (!iframe || !iframe.contentWindow) {
+        return throwError(() => new Error('selectionUpdates is not available because its iframe is detached.'));
+    }
+    let streams = frameSelectionStreams.get(iframe);
+    if (!streams) {
+        streams = new Map();
+        frameSelectionStreams.set(iframe, streams);
+    }
+    let state = streams.get(SELECTION_PATH);
+    if (!state) {
+        state = { records: new Set(), upstream: null, options: null, hasLatest: false, hasPrevious: false, expectedOrigin: g.expectedOrigin, targetOrigin: g.targetOrigin || '*' };
+        streams.set(SELECTION_PATH, state);
+    } else if (state.expectedOrigin !== g.expectedOrigin || state.targetOrigin !== (g.targetOrigin || '*')) {
+        return throwError(() => new Error('Protocol subscription .selection.labels received conflicting origins for one iframe.'));
+    }
+    const subscriberOptions = { withColumns: Boolean(withColumns), pageSize };
+    return new Observable((subscriber) => {
+        const record = { subscriber, options: subscriberOptions };
+        state.records.add(record);
+        updateSelectionUpstream(g, iframe, state);
+        if (state.hasLatest) subscriber.next(projectSelection(state.latest, subscriberOptions));
+        return () => {
+            state.records.delete(record);
+            updateSelectionUpstream(g, iframe, state);
+        };
+    });
 }
 
 /**
@@ -1572,8 +1680,8 @@ export function selectionUpdates(g, {withColumns=false, pageSize=1000} = {}) {
  * }));
  * setTimeout(() => { sub.unsubscribe(); }, 5000);
  */
-export function subscribeSelections({ onChange, g }) {
-    return selectionUpdates(g).subscribe({ next: onChange });
+export function subscribeSelections({ onChange, onError, g }) {
+    return selectionUpdates(g).subscribe({ next: onChange, error: onError });
 }
 
 /**
@@ -1621,7 +1729,9 @@ export function subscribeSelections({ onChange, g }) {
  *     .subscribe()
  */
 export function labelUpdates(g={}) {
-    const LABELS_PATH = ".labels"
+    if (g && g.subscriptionAPIVersion >= 1 && !(g.iFrame && g.iFrame.contentWindow)) {
+        return throwError(() => new Error('labelUpdates is not available because its iframe is detached.'));
+    }
     var src;
 
     if (!(g.subscriptionAPIVersion >= 1)) {
@@ -1633,32 +1743,16 @@ export function labelUpdates(g={}) {
                 shareReplay({ bufferSize: 1, refCount: true }),
             );
     } else {
-        const { contentWindow } = g.iFrame;
-        const { targetOrigin = '*' } = g;
-
-        // subscribe now and again each time the page in the frame boots (it starts without subscriptions)
-        src = merge(of('value'), frameReboots(g)).pipe(
-            tap(() => {
-                console.debug('postMessage subscription', '@client-api.labelUpdates');
-                contentWindow.postMessage({ type: 'graphistry-subscribe', agent: 'graphistryjs', path: LABELS_PATH }, targetOrigin);
-            }),
-            finalize(() => {
-                console.debug('postMessage subscription', '@client-api.labelUpdates');
-                contentWindow.postMessage({ type: 'graphistry-unsubscribe', agent: 'graphistryjs', path: LABELS_PATH }, targetOrigin);
-            }),
-            switchMap(() =>
-                frameMessages(contentWindow, g.expectedOrigin).pipe(
-                    filter(o => o && o.type === 'graphistry-sub-update' && o.path === LABELS_PATH),
-                    map(o => o.data),
-                )
-            ),
-            shareReplay({ bufferSize: 1, refCount: true }),
-        );
+        src = frameProtocolUpdates(g, LABELS_PATH);
     }
     
     return g.labelsStream || (g.labelsStream  = src.pipe(
-        scan((memo, { labels, simulating, semanticZoomLevel }) => {
-
+        scan((memo, update) => {
+            if (update === FRAME_REBOOT_EVENT) {
+                for (const id in memo.sources) memo.sources[id].complete();
+                return { newSources: [], sources: Object.create(null), prevLabelsById: Object.create(null) };
+            }
+            let { labels, simulating, semanticZoomLevel } = update;
             labels = labels || [];
             const updates = [], newSources = [];
             const labelsById = Object.create(null);
@@ -1767,35 +1861,24 @@ export function subscribeLabels({ onChange, onExit, onError, g }) {
  *     .subscribe();
  */
 export function playUpdates(g) {
-    if (!(g.subscriptionAPIVersion >= 1)) {
+    if (!g || !(g.subscriptionAPIVersion >= 1)) {
         return throwError(() => new Error('playUpdates is not available the currently embedded graphistry viz.'));
     }
-
-    const { contentWindow } = g.iFrame;
-    const { targetOrigin = '*' } = g;
-
-    const selectionPath = ".labels";
-    // subscribe now and again each time the page in the frame boots (it starts without subscriptions)
-    return (merge(of('Initialize playUpdates stream'), frameReboots(g))
-        .pipe(
-            tap(() => {
-                console.debug('postMessage subscription', '@client-api.playUpdate');
-                contentWindow.postMessage({ type: 'graphistry-subscribe', agent: 'graphistryjs', path: selectionPath }, targetOrigin);
-            }),
-            finalize(() => {
-                console.debug('postMessage unsubscribe', '@client-api.playUpdate');
-                contentWindow.postMessage({ type: 'graphistry-unsubscribe', agent: 'graphistryjs', path: selectionPath }, targetOrigin);
-            }),
-            switchMap(() =>
-                frameMessages(contentWindow, g.expectedOrigin).pipe(
-                    filter(o => o && o.type === 'graphistry-sub-update' && o.path === selectionPath),
-                    map(o => o.data),
-                    pairwise(),
-                    filter(([{ simulating: prevSim }, { simulating: currSim }]) => prevSim && !currSim),
-                    shareReplay({ bufferSize: 1, refCount: true })
-                ),
-            )
-        ));
+    const iframe = g && g.iFrame;
+    if (!iframe || !iframe.contentWindow) {
+        return throwError(() => new Error('playUpdates is not available because its iframe is detached.'));
+    }
+    let streams = framePlayStreams.get(iframe);
+    if (!streams) {
+        streams = frameProtocolUpdates(g, LABELS_PATH).pipe(
+            pairwise(),
+            filter(([previous, current]) => previous !== FRAME_REBOOT_EVENT
+                && current !== FRAME_REBOOT_EVENT && previous.simulating && !current.simulating),
+            share()
+        );
+        framePlayStreams.set(iframe, streams);
+    }
+    return streams;
 }
 
 // A message posted by the page in this graph's frame. Every frame on the page posts to the same
