@@ -229,8 +229,8 @@ async function assertPublishedImportStyles() {
   for (const [style, module] of [['root CJS require', rootCjs], ['dist/index.cjs.js', deepCjs]]) {
     assert.ok(module.Graphistry, style + ' exposes the Graphistry component');
   }
-  assert.ok(rootEsm.default && rootEsm.default.Graphistry,
-    'root ESM import exposes the CommonJS package namespace as its default');
+  assert.ok(rootEsm.Graphistry, 'root ESM import exposes the named Graphistry export');
+  assert.equal(rootEsm.default, undefined, 'root ESM import does not fall back to a CommonJS default');
 }
 
 function render(value) {
