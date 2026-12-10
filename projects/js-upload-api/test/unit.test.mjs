@@ -535,6 +535,67 @@ test('privacy upload preserves its established message on an HTTP error', async 
     assert.deepStrictEqual(calls, ['Privacy.upload error: permission denied']);
 });
 
+test('personal-key 405 auth falls back to GET with the same personal-key header', async () => {
+    const { fetch, requests } = mockFetch({
+        'api/v2/auth/pkey/jwt/': (_path, init) => init.method === 'POST'
+            ? [405, { detail: 'method not allowed' }]
+            : [200, { token: TOKEN }]
+    });
+    const client = new ClientPKey('', '', '', 'https', 'graphistry.test', undefined, fetch);
+    assert.strictEqual(await client.fetchToken('pkey-id', PKEY_SECRET), TOKEN);
+    assert.deepStrictEqual(requests.map(({ init }) => init.method), ['POST', 'GET']);
+    assert.strictEqual(requests[0].init.headers.Authorization, `PersonalKey pkey-id:${PKEY_SECRET}`);
+    assert.strictEqual(requests[1].init.headers.Authorization, `PersonalKey pkey-id:${PKEY_SECRET}`);
+});
+
+test('password and personal-key auth include org_name in their request bodies', async () => {
+    for (const [ClientType, args, path] of [
+        [Client, ['username', 'password', 'org-a'], 'api/v2/auth/token/generate'],
+        [ClientPKey, ['pkey-id', PKEY_SECRET, 'org-a'], 'api/v2/auth/pkey/jwt/']
+    ]) {
+        const { fetch, requests } = mockFetch();
+        const client = new ClientType('', '', '', 'https', 'graphistry.test', undefined, fetch);
+        await client.fetchToken(...args);
+        const request = requests.find(({ path: requestPath }) => requestPath === path);
+        assert.ok(request);
+        assert.deepStrictEqual(JSON.parse(request.init.body), ClientType === Client
+            ? { username: 'username', password: 'password', org_name: 'org-a' }
+            : { org_name: 'org-a' });
+    }
+});
+
+test('fetchToken rejects HTTP 200 responses that do not contain a token', async () => {
+    const { fetch } = mockFetch({
+        'api/v2/auth/token/generate': () => [200, { detail: 'token omitted' }],
+        'api/v2/auth/pkey/jwt/': () => [200, { detail: 'token omitted' }]
+    });
+    for (const [client, args] of [
+        [new Client('', '', '', 'https', 'graphistry.test', undefined, fetch), ['username', 'password']],
+        [new ClientPKey('', '', '', 'https', 'graphistry.test', undefined, fetch), ['pkey-id', PKEY_SECRET]]
+    ]) {
+        await assert.rejects(client.fetchToken(...args), (error) => {
+            assert.ok(error instanceof GraphistryAuthError);
+            assert.strictEqual(error.status, 200);
+            assert.deepStrictEqual(error.response, { detail: 'token omitted' });
+            return true;
+        });
+    }
+});
+
+test('privacy upload accepts a successful server response and returns the privacy object', async () => {
+    const { fetch, requests } = mockFetch({ 'api/v2/share/link/': () => [200, { status: 'OK' }] });
+    const client = new Client('', '', '', 'https', 'graphistry.test', undefined, fetch);
+    client.setToken('provided-token');
+    const privacy = new Privacy('dataset-1');
+    assert.strictEqual(await privacy.upload(client), privacy);
+    assert.strictEqual(requests.length, 1);
+    assert.strictEqual(requests[0].url, 'https://graphistry.test/api/v2/share/link/');
+    const body = JSON.parse(requests[0].init.body);
+    assert.strictEqual(body.obj_pk, 'dataset-1');
+    assert.strictEqual(body.obj_type, 'dataset');
+    assert.strictEqual(body.mode, 'private');
+});
+
 let failed = 0;
 for (const { name, fn } of tests) {
     try {

@@ -114,3 +114,16 @@ export declare const Graphistry: React.ForwardRefExoticComponent<GraphistryProps
 export declare const ETLUploader: React.FC<ETLUploaderProps>;
 export declare const REACT_SETTING_NAMES: readonly GraphistrySettingName[];
 export declare const URL_PARAM_NAMES: readonly ['play', 'info', 'menu', 'splashAfter', 'dataset', 'type', 'controls', 'session', 'workbook'];
+
+declare const GraphistryReact: {
+    readonly Client: typeof import("@graphistry/client-api").Client;
+    readonly ClientPKey: typeof import("@graphistry/client-api").ClientPKey;
+    readonly Graphistry: typeof Graphistry;
+    readonly ETLUploader: typeof ETLUploader;
+    readonly REACT_SETTING_NAMES: typeof REACT_SETTING_NAMES;
+    readonly URL_PARAM_NAMES: typeof URL_PARAM_NAMES;
+    readonly selectionUpdates: typeof import('@graphistry/client-api').selectionUpdates;
+    readonly subscribeLabels: typeof import('@graphistry/client-api').subscribeLabels;
+    readonly playUpdates: typeof import('@graphistry/client-api').playUpdates;
+};
+export default GraphistryReact;

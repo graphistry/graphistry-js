@@ -211,6 +211,18 @@
       "id": "react.binding.showCollections",
       "reason": "#207: synchronous operator-construction errors are delivered through catchGError, preserving sibling prop commands instead of aborting the bindings loop.",
       "issue": "https://github.com/graphistry/graphistry-js/issues/207"
+    },
+    {
+      "id": "wire.session-target-origin",
+      "reason": "The iframe handshake pins graphistry-init-ack to the origin learned from the iframe instead of posting it to every origin."
+    },
+    {
+      "id": "wire.selection-options-merge",
+      "reason": "Selection subscribers share one .selection.labels wire subscription; upstream options are merged and each subscriber receives its own page-size/column projection."
+    },
+    {
+      "id": "wire.labels-play-shared-subscription",
+      "reason": "labelUpdates and playUpdates share one .labels wire subscription per iframe while keeping label emissions and play-completion values."
     }
   ],
   "baselines": {
@@ -272,6 +284,28 @@
           "issue": "https://github.com/graphistry/graphistry-js/issues/196"
         }
       ]
+    },
+    "5.1.10": {
+      "entries": [
+        {
+          "id": "wire.selection-options-merge",
+          "reason": "Selection subscribers share one .selection.labels wire subscription; upstream options are merged and each subscriber receives its own page-size/column projection."
+        },
+        {
+          "id": "wire.labels-play-shared-subscription",
+          "reason": "labelUpdates and playUpdates share one .labels wire subscription per iframe while keeping label emissions and play-completion values."
+        }
+      ],
+      "uploadEntries": [
+        {
+          "id": "upload.http-4xx",
+          "reason": "6.0 changes upload API non-2xx responses from resolved error bodies to typed request rejections."
+        },
+        {
+          "id": "upload.fetch-token-no-token",
+          "reason": "6.0 password and personal-key fetchToken reject HTTP 200 responses that omit a token instead of returning an undefined token."
+        }
+      ]
     }
   },
   "hubErrorSignaturesByBaseline": {
@@ -289,5 +323,23 @@
         "reason": "Known Graphistry Hub renderer bug in reverseIndexIncomingEdges, diagnosed as external and accepted by planner in P0078; this exact Hub-only stack signature is allowlisted per P0079."
       }
     ]
-  }
+  },
+  "baselineRuns": {
+    "5.1.10": true,
+    "5.1.8": true
+  },
+  "uploadEntries": [
+    {
+      "id": "upload.http-4xx",
+      "reason": "6.0 changes upload API non-2xx responses from resolved error bodies to typed request rejections."
+    },
+    {
+      "id": "upload.fetch-token-no-token",
+      "reason": "6.0 password and personal-key fetchToken reject HTTP 200 responses that omit a token instead of returning an undefined token."
+    },
+    {
+      "id": "upload.refresh-401",
+      "reason": "The candidate refreshes expired credentials and retries file creation; the older retained baseline stops after the first 401."
+    }
+  ]
 }

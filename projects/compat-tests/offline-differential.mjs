@@ -4,6 +4,7 @@ import { existsSync, readFileSync, realpathSync, symlinkSync, unlinkSync, writeF
 import { dirname, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createFakeWindow, FakeFrame, FakeIframe } from '../client-api/test/support/FakeFrame.mjs';
 
 const requiredPaths = [
     'A5_LEGACY_API',
@@ -293,6 +294,81 @@ function runProps(react, props, prevState) {
     return sorted({ commandKeys, calls, thrown: errorValue(thrown), observableError: errorValue(observableError), warnings: observed.warnings, errors: observed.errors });
 }
 
+function wireMessages(frame, start = 0) {
+    return frame.received.slice(start).map(({ data, targetOrigin }) => ({
+        type: data.type,
+        path: data.path ?? null,
+        options: sorted(data.options ?? null),
+        targetOrigin,
+    }));
+}
+
+async function waitFor(predicate, label) {
+    const deadline = Date.now() + 2000;
+    while (!predicate()) {
+        if (Date.now() > deadline) throw new Error(`wire trace timed out waiting for ${label}`);
+        await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+}
+
+async function runWireTrace(api) {
+    const saved = { debug: console.debug, info: console.info, log: console.log };
+    console.debug = () => {};
+    console.info = () => {};
+    console.log = () => {};
+    try {
+        globalThis.window = createFakeWindow().window;
+        const frame = new FakeFrame({ workbook: 'w-wire-trace', view: 'v-wire-trace' });
+        const iframe = new FakeIframe(frame);
+        const states = [];
+        const graphSubscription = api.graphistryJS(iframe).subscribe({
+            next: (state) => states.push(state),
+            error: (error) => { throw error; },
+        });
+        await waitFor(() => states.length > 0, 'init');
+        const graph = states.at(-1);
+        const sessionMessages = wireMessages(frame);
+
+        const selectionStart = frame.received.length;
+        const selectionValues = [];
+        const basic = api.selectionUpdates(graph, { withColumns: false, pageSize: 2 })
+            .subscribe((value) => selectionValues.push({ subscriber: 'basic', value: sorted(value) }));
+        await waitFor(() => frame.subscriptions['.selection.labels'] === 1, 'basic selection subscription');
+        const detailed = api.selectionUpdates(graph.clone(), { withColumns: true, pageSize: 5 })
+            .subscribe((value) => selectionValues.push({ subscriber: 'detailed', value: sorted(value) }));
+        await waitFor(() => frame.countForOptions('subscribe', '.selection.labels', { pageSize: 5, withColumns: true }) > 0,
+            'selection option update');
+        frame.selection([1, 2, 3, 4, 5, 6], ['e1', 'e2', 'e3'], { point: ['name'] });
+        await waitFor(() => selectionValues.length >= 2, 'selection values');
+        basic.unsubscribe();
+        detailed.unsubscribe();
+        const selectionMessages = wireMessages(frame, selectionStart);
+
+        const labelsStart = frame.received.length;
+        const labelValues = [];
+        const labelSubscription = api.labelUpdates(graph).subscribe((events) => {
+            events.subscribe((event) => labelValues.push(sorted(event)));
+        });
+        const playValues = [];
+        const playSubscription = api.playUpdates(graph.clone()).subscribe((value) => playValues.push(sorted(value)));
+        await waitFor(() => frame.subscriptions['.labels'] > 0, 'labels/play subscription');
+        frame.labels([{ id: 'label-a', tag: 'start' }], true);
+        frame.labels([{ id: 'label-a', tag: 'finish' }], false);
+        await waitFor(() => labelValues.length > 0 && playValues.length > 0, 'labels and play values');
+        labelSubscription.unsubscribe();
+        playSubscription.unsubscribe();
+        const labelsPlayMessages = wireMessages(frame, labelsStart);
+        graphSubscription.unsubscribe();
+        return sorted({
+            session: { messages: sessionMessages, stateCount: states.length },
+            selection: { messages: selectionMessages, values: selectionValues },
+            labelsPlay: { messages: labelsPlayMessages, labels: labelValues, play: playValues },
+        });
+    } finally {
+        Object.assign(console, saved);
+    }
+}
+
 async function main() {
     const legacyApiPath = resolve(process.env.A5_LEGACY_API);
     const candidateApiPath = resolve(process.env.A5_CANDIDATE_API);
@@ -307,6 +383,17 @@ async function main() {
         instrumentReact(candidateReactPath, true),
     ]);
     const differences = [];
+
+    const legacyWire = await runWireTrace(legacyApi);
+    const candidateWire = await runWireTrace(candidateApi);
+    const wireComparisonIds = {
+        session: 'wire.session-target-origin',
+        selection: 'wire.selection-options-merge',
+        labelsPlay: 'wire.labels-play-shared-subscription',
+    };
+    for (const [scenario, id] of Object.entries(wireComparisonIds)) {
+        compare(id, legacyWire[scenario], candidateWire[scenario], differences);
+    }
 
     const operationNames = (api) => Object.keys(api)
         .filter((name) => /^(encode|reset|toggle)/.test(name) || name === 'updateSetting' || name === 'updateZoom')
@@ -406,6 +493,7 @@ async function main() {
             reactBindings: candidateReact.bindings.map((b) => b.name),
         panelTransitions: panelTransitions.map(([a, b]) => `${String(a)}->${String(b)}`),
             graphURLCases: Object.keys(urlCases),
+            wireScenarios: ['session', 'selection', 'labelsPlay'],
         },
         differences,
         unapproved,

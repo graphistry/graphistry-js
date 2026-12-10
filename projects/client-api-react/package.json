@@ -148,7 +148,9 @@
         "default": "./dist/hooks.cjs"
       },
       "default": "./dist/hooks.mjs"
-    }
+    },
+    "./dist/*.cjs.min": "./dist/*.cjs.min.js",
+    "./README.md": "./README.md"
   },
   "types": "./dist/index.d.ts",
   "typesVersions": {

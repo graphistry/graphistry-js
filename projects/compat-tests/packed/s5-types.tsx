@@ -1,5 +1,6 @@
 import React from 'react';
 import { Client, ClientPKey, ETLUploader, Graphistry, REACT_SETTING_NAMES, URL_PARAM_NAMES } from '@graphistry/client-api-react';
+import GraphistryReact from '@graphistry/client-api-react';
 import type { GraphistryHandle, GraphistryLabelUpdate, GraphistryProps, SelectionUpdateOptions } from '@graphistry/client-api-react';
 const props: GraphistryProps = {
     dataset: 'Miserables',
@@ -37,4 +38,6 @@ const client: Client | ClientPKey | undefined = undefined;
 const uploader = <ETLUploader setLoading={() => {}} setDataset={() => {}} setLoadingMessage={() => {}} />;
 const setting: string | undefined = REACT_SETTING_NAMES[0];
 const param: string | undefined = URL_PARAM_NAMES[0];
-void [view, client, uploader, setting, param, unusedChildren, selectionOptions, invalidSelectionOptions];
+const defaultGraph: typeof Graphistry = GraphistryReact.Graphistry;
+const defaultClient: typeof Client = GraphistryReact.Client;
+void [view, client, uploader, setting, param, unusedChildren, selectionOptions, invalidSelectionOptions, defaultGraph, defaultClient];

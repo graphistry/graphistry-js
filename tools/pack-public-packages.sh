@@ -28,4 +28,5 @@ done
 
 count="$(find "$pack_dir" -maxdepth 1 -type f -name 'graphistry-*.tgz' | wc -l | tr -d ' ')"
 [[ "$count" == 4 ]] || { echo "Expected 4 package tarballs in $pack_dir, found $count" >&2; exit 1; }
-echo "Built and packed four public packages once into $pack_dir."
+"$repo_root/tools/check-packed-package-surfaces.sh" "$pack_dir"
+echo "Built, packed, and validated four public packages once into $pack_dir."
