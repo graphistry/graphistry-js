@@ -192,6 +192,27 @@ jobs:
           A5_PACK_DIR: ${{ runner.temp }}/a5-packages
         run: node projects/compat-tests/consumer-smoke.mjs
 
+  framework-consumers:
+    name: framework-consumers
+    needs: build-pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Pin npm
+        run: npm install --global npm@11.6.2
+      - uses: actions/download-artifact@v8
+        with:
+          name: a5-package-tarballs
+          path: ${{ runner.temp }}/a5-packages
+      - name: Build and run packed webpack 5, webpack 4.47, Jest 27, Rollup 4, and Next.js App Router consumers
+        env:
+          A5_PACK_DIR: ${{ runner.temp }}/a5-packages
+        run: node projects/compat-tests/build-framework-fixtures.mjs
+
   react-compat-matrix:
     name: React ${{ matrix.fixture }}
     needs: build-pack

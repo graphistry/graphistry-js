@@ -1,0 +1,20 @@
+{
+  "name": "@graphistry/compat-webpack4",
+  "version": "0.0.0",
+  "private": true,
+  "dependencies": {
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "webpack": "4.47.0",
+    "webpack-cli": "3.3.12",
+    "@babel/core": "7.28.5",
+    "@babel/preset-env": "7.28.5",
+    "babel-loader": "8.4.1"
+  },
+  "scripts": {
+    "build": "webpack --config webpack.config.cjs",
+    "test": "node verify.cjs"
+  }
+}
