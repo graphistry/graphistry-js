@@ -1,0 +1,8 @@
+{
+  "docker_image": "python:3.11-slim",
+  "docker_image_digest": "sha256:58145caec316fb5cec5f429064bb41a42a5e3984f19d048ab76c834949153076",
+  "fixture_file": "wire-fixtures.json",
+  "pygraphistry_distribution_version": "0+unknown",
+  "pygraphistry_installed_commit": "49eccbf270cd845d904a9e5c0d8ba17f494d2b93",
+  "python_version": "3.11.18"
+}

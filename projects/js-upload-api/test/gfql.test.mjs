@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import fixtures from './fixtures/gfql/wire-fixtures.json' with { type: 'json' };
+import * as gfql from '../dist/gfql/index.js';
+
+const normalize = (value) => {
+    if (Array.isArray(value)) return value.map(normalize);
+    if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map((key) => [key, normalize(value[key])]));
+    return value;
+};
+const wire = (value) => value.to_json();
+const built = {
+    node_default: gfql.n(),
+    node_rich: gfql.n({ age: gfql.gt(21), kind: 'person' }, { name: 'adults', query: 'active == True' }),
+    edge_forward: gfql.e_forward(), edge_reverse: gfql.e_reverse(), edge_undirected: gfql.e_undirected(),
+    edge_rich: gfql.e_forward({ weight: gfql.ge(0.5) }, {
+        hops: null, min_hops: 1, max_hops: 4, output_min_hops: 2, output_max_hops: 3,
+        label_node_hops: 'node_hops', label_edge_hops: 'edge_hops', label_seeds: true,
+        to_fixed_point: true, source_node_match: { kind: gfql.eq('person') },
+        destination_node_match: { kind: 'place' }, source_node_query: 'enabled == True',
+        destination_node_query: 'visible == True', edge_query: 'weight > 0', name: 'walk', include_zero_hop_seed: true
+    }),
+    chain: gfql.chain([gfql.n({ kind: 'person' }), gfql.e_forward({ rel: 'friend' }), gfql.n()]),
+    let_dag: gfql.let_({
+        people: gfql.n({ kind: 'person' }),
+        friends: gfql.ref('people', [gfql.e_forward({ rel: 'friend' }), gfql.n()]),
+        result: gfql.ref('friends', [gfql.e_reverse({ rel: 'member_of' })])
+    }),
+    call: gfql.call('filter_nodes_by_dict', { filter_dict: { kind: 'person' } }),
+    remote: gfql.remote('dataset-123')
+};
+const predicates = {
+    gt: gfql.gt(7), lt: gfql.lt(7), ge: gfql.ge(7), le: gfql.le(7), eq: gfql.eq(7), ne: gfql.ne(7),
+    between: gfql.between(2, 9, { inclusive: false }), is_in: gfql.is_in(['blue', 'green']),
+    isna: gfql.isna(), notna: gfql.notna(), duplicated: gfql.duplicated(), contains: gfql.contains('fox'),
+    startswith: gfql.startswith('pre'), endswith: gfql.endswith('tail'), match: gfql.match('^[a-z]+$'),
+    fullmatch: gfql.fullmatch('^[0-9]+$'), isnumeric: gfql.isnumeric(), isalpha: gfql.isalpha(),
+    isdigit: gfql.isdigit(), islower: gfql.islower(), isupper: gfql.isupper(), isspace: gfql.isspace(),
+    isalnum: gfql.isalnum(), isdecimal: gfql.isdecimal(), istitle: gfql.istitle(), isnull: gfql.isnull(),
+    notnull: gfql.notnull(), is_month_start: gfql.is_month_start(), is_month_end: gfql.is_month_end(),
+    is_quarter_start: gfql.is_quarter_start(), is_quarter_end: gfql.is_quarter_end(),
+    is_year_start: gfql.is_year_start(), is_year_end: gfql.is_year_end(), is_leap_year: gfql.is_leap_year()
+};
+for (const [name, operation] of Object.entries(built)) assert.deepEqual(normalize(wire(operation)), normalize(fixtures[name]), `${name} wire differs from PyGraphistry`);
+for (const [name, predicate] of Object.entries(predicates)) assert.deepEqual(normalize(wire(predicate)), normalize(fixtures.predicates[name]), `${name} wire differs from PyGraphistry`);
+assert.equal(gfql.Chain, gfql.chain);
+assert.deepEqual(wire(gfql.Chain([gfql.n()])), wire(gfql.chain([gfql.n()])));
+assert.deepEqual(wire(new gfql.Chain([gfql.n()])), wire(gfql.chain([gfql.n()])));
+assert.deepEqual(normalize(wire(gfql.let({ x: gfql.n() }))), normalize(wire(gfql.let_({ x: gfql.n() }))));
+assert.deepEqual(wire(gfql.e()), wire(gfql.e_undirected()));
+assert.deepEqual(wire(gfql.n({}, 'named', 'x == 1')), { type: 'Node', filter_dict: {}, name: 'named', query: 'x == 1' });
+for (const name of ['node_default', 'node_rich', 'edge_forward', 'edge_reverse', 'edge_undirected', 'edge_rich', 'chain', 'let_dag', 'call', 'remote']) assert.deepEqual(gfql.fromJSON(fixtures[name]), fixtures[name], `${name} round-trip`);
+assert.deepEqual(gfql.toJSON(gfql.remote('dataset-123')), fixtures.remote);
+
+const invalid = [
+    [{ type: 'Node' }, /filter_dict/],
+    [{ type: 'Node', filter_dict: [], query: 4 }, /filter_dict/],
+    [{ type: 'Edge', direction: 'sideways', hops: 1, to_fixed_point: false }, /direction/],
+    [{ type: 'Edge', direction: 'forward', hops: 'one', to_fixed_point: false }, /hops/],
+    [{ type: 'Edge', direction: 'forward', hops: 0, to_fixed_point: false }, /hops/],
+    [{ type: 'Edge', direction: 'forward', hops: 1, to_fixed_point: false, min_hops: 3, max_hops: 2 }, /min_hops/],
+    [{ type: 'Chain', chain: [{ type: 'Node', filter_dict: {} }, { type: 'Bogus' }] }, /unsupported AST type/],
+    [{ type: 'Let', bindings: { x: { type: 'Node' } } }, /filter_dict/],
+    [{ type: 'Ref', ref: 7, chain: [] }, /ref/],
+    [{ type: 'RemoteGraph' }, /dataset_id/],
+    [{ type: 'RemoteGraph', dataset_id: '' }, /empty/],
+    [{ type: 'Ref', ref: '', chain: [] }, /empty/],
+    [{ type: 'Call', function: '', params: {} }, /empty/],
+    [{ type: 'Call', function: 'f', params: [] }, /params/]
+];
+for (const [value, error] of invalid) assert.throws(() => gfql.validateAst(value), error);
+for (const [value, error] of [[{ type: 'GT' }, /val/], [{ type: 'Between', lower: 1, upper: 3 }, /inclusive/], [{ type: 'IsIn', options: 'x' }, /options/], [{ type: 'Contains', pat: 4, case: true, flags: 0, na: null }, /pat/],
+    [{ type: 'Contains', pat: 'x', case: true, flags: 1.5, na: null }, /flags/], [{ type: 'Unknown' }, /unsupported predicate/]]) assert.throws(() => gfql.validatePredicate(value), error);
+console.log(`GFQL: ${Object.keys(built).length} AST and ${Object.keys(predicates).length} predicate wire fixtures; validation and round-trip pass`);
