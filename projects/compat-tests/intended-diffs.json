@@ -213,16 +213,44 @@
       "issue": "https://github.com/graphistry/graphistry-js/issues/207"
     },
     {
-      "id": "wire.session-target-origin",
-      "reason": "The iframe handshake pins graphistry-init-ack to the origin learned from the iframe instead of posting it to every origin."
+      "id": "wire.session.messages",
+      "reason": "The iframe handshake pins graphistry-init-ack, and every later subscription message, to the origin learned from the iframe instead of posting to every origin."
     },
     {
-      "id": "wire.selection-options-merge",
-      "reason": "Selection subscribers share one .selection.labels wire subscription; upstream options are merged and each subscriber receives its own page-size/column projection."
+      "id": "wire.selection.messages",
+      "reason": "Selection subscribers share one .selection.labels wire subscription: adding a subscriber with different options replaces the upstream subscription with the merged options instead of opening a second one."
     },
     {
-      "id": "wire.labels-play-shared-subscription",
-      "reason": "labelUpdates and playUpdates share one .labels wire subscription per iframe while keeping label emissions and play-completion values."
+      "id": "wire.selection.values",
+      "reason": "Each selection subscriber receives its own pageSize/withColumns projection of the shared stream; the basic subscriber (pageSize=2, no columns) no longer sees the detailed subscriber's five points and columns."
+    },
+    {
+      "id": "wire.labelsPlay.messages",
+      "reason": "labelUpdates and playUpdates share one ref-counted .labels wire subscription per iframe instead of one subscription each."
+    },
+    {
+      "id": "wire.reboot.messages",
+      "reason": "After an iframe reboot the shared protocol streams release the stale subscription and subscribe again on the new page (unsubscribe+subscribe per path) instead of re-sending a second subscribe."
+    },
+    {
+      "id": "wire.reboot.values",
+      "reason": "After an iframe reboot selection and play subscribers are restored: the same selection is re-emitted and a post-reboot play completion is delivered; the older baseline never re-subscribed."
+    },
+    {
+      "id": "wire.lateLabels.messages",
+      "reason": "A late label subscriber reuses the shared .labels wire subscription instead of opening a second one."
+    },
+    {
+      "id": "wire.lateLabels.values",
+      "reason": "A late label subscriber receives the current label snapshot (replay) instead of waiting for the next update from the page."
+    },
+    {
+      "id": "wire.detached.messages",
+      "reason": "Subscription APIs called after the iframe detaches no longer post a subscribe for the detached frame; only the still-active subscribers' subscribe/unsubscribe pair is sent."
+    },
+    {
+      "id": "wire.detached.values",
+      "reason": "Subscription APIs on a detached iframe report a descriptive 'iframe is detached' error instead of a TypeError from posting to a null contentWindow."
     }
   ],
   "baselines": {
@@ -288,18 +316,46 @@
     "5.1.10": {
       "entries": [
         {
-          "id": "wire.selection-options-merge",
-          "reason": "Selection subscribers share one .selection.labels wire subscription; upstream options are merged and each subscriber receives its own page-size/column projection."
+          "id": "wire.selection.messages",
+          "reason": "Selection subscribers share one .selection.labels wire subscription: adding a subscriber with different options replaces the upstream subscription with the merged options instead of opening a second one."
         },
         {
-          "id": "wire.labels-play-shared-subscription",
-          "reason": "labelUpdates and playUpdates share one .labels wire subscription per iframe while keeping label emissions and play-completion values."
+          "id": "wire.selection.values",
+          "reason": "Each selection subscriber receives its own pageSize/withColumns projection of the shared stream; the basic subscriber (pageSize=2, no columns) no longer sees the detailed subscriber's five points and columns."
+        },
+        {
+          "id": "wire.labelsPlay.messages",
+          "reason": "labelUpdates and playUpdates share one ref-counted .labels wire subscription per iframe instead of one subscription each."
+        },
+        {
+          "id": "wire.reboot.messages",
+          "reason": "After an iframe reboot the shared protocol streams release the stale subscription and subscribe again on the new page (unsubscribe+subscribe per path) instead of re-sending a second subscribe."
+        },
+        {
+          "id": "wire.lateLabels.messages",
+          "reason": "A late label subscriber reuses the shared .labels wire subscription instead of opening a second one."
+        },
+        {
+          "id": "wire.lateLabels.values",
+          "reason": "A late label subscriber receives the current label snapshot (replay) instead of waiting for the next update from the page."
+        },
+        {
+          "id": "wire.detached.messages",
+          "reason": "Subscription APIs called after the iframe detaches no longer post a subscribe for the detached frame; only the still-active subscribers' subscribe/unsubscribe pair is sent."
+        },
+        {
+          "id": "wire.detached.values",
+          "reason": "Subscription APIs on a detached iframe report a descriptive 'iframe is detached' error instead of a TypeError from posting to a null contentWindow."
         }
       ],
       "uploadEntries": [
         {
           "id": "upload.http-4xx",
           "reason": "6.0 changes upload API non-2xx responses from resolved error bodies to typed request rejections."
+        },
+        {
+          "id": "upload.fetch-token-4xx",
+          "reason": "6.0 password fetchToken rejects a non-2xx auth response with a typed GraphistryAuthError (status 401 here) instead of resolving an undefined token."
         },
         {
           "id": "upload.fetch-token-no-token",
@@ -325,13 +381,31 @@
     ]
   },
   "baselineRuns": {
-    "5.1.10": true,
-    "5.1.8": true
+    "5.1.10": {
+      "sha256": {
+        "client-api": "56f5f5e1d2b98fad6515c129db7e5abafd648850c749214c751e348033f5d37c",
+        "client-api-react": "05ef3451b7e73b4a71ddc8b03ffd9d1e69311b9e2a633e0875135bd779430c79",
+        "js-upload-api": "ff6f3c0f89f03c3b1a2a3f3a8c784f99b9f3ba6756b3b336979180df8fe1929c",
+        "node-api": "2506df18d6ee616b44406ffe5d5a7d7019c9371023b0c0801ec869283417aa37"
+      }
+    },
+    "5.1.8": {
+      "sha256": {
+        "client-api": "b26b0128d8bc428018e7ceb820a7e5c4e419633aee6ef335ba87c432e27707d9",
+        "client-api-react": "c62a3dfee416c362fd69d9489186894fecd208af8961ceffd033756ec2293335",
+        "js-upload-api": "5a9518dc7e794eabaa2d17ae85b455e402fffd3b19882116927ec339a0fd958b",
+        "node-api": "6de1c8fac31ec8320ad43c452c7c3bee01f421857e42196590ed226077bdeaa0"
+      }
+    }
   },
   "uploadEntries": [
     {
       "id": "upload.http-4xx",
       "reason": "6.0 changes upload API non-2xx responses from resolved error bodies to typed request rejections."
+    },
+    {
+      "id": "upload.fetch-token-4xx",
+      "reason": "6.0 password fetchToken rejects a non-2xx auth response with a typed GraphistryAuthError (status 401 here) instead of resolving an undefined token."
     },
     {
       "id": "upload.fetch-token-no-token",

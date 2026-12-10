@@ -149,8 +149,15 @@
       },
       "default": "./dist/hooks.mjs"
     },
-    "./dist/*.cjs.min": "./dist/*.cjs.min.js",
-    "./README.md": "./README.md"
+    "./dist/*.min": "./dist/*.min.js",
+    "./dist/*.esm": "./dist/*.esm.js",
+    "./dist/*.iife": "./dist/*.iife.js",
+    "./dist/*.umd": "./dist/*.umd.js",
+    "./dist/index.cjs": "./dist/index.cjs.js",
+    "./dist/index.full.cjs": "./dist/index.full.cjs.js",
+    "./README.md": "./README.md",
+    "./LICENSE": "./LICENSE",
+    "./package": "./package.json"
   },
   "types": "./dist/index.d.ts",
   "typesVersions": {

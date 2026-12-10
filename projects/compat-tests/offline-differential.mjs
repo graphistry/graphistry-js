@@ -311,11 +311,183 @@ async function waitFor(predicate, label) {
     }
 }
 
-async function runWireTrace(api) {
-    const saved = { debug: console.debug, info: console.info, log: console.log };
+// Baselines may legitimately never reach a candidate-only state (for example, a re-subscription
+// after an iframe reboot). These scenarios therefore wait with a bounded, non-throwing poll and
+// record whether the state was reached; the candidate-only assertions below make it mandatory.
+async function waitUntil(predicate, timeoutMs = 300) {
+    const deadline = Date.now() + timeoutMs;
+    while (!predicate()) {
+        if (Date.now() > deadline) return false;
+        await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+    return true;
+}
+
+const settle = (ms = 30) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function errorRecord(error) {
+    return error ? { name: error.name || 'Error', message: String(error.message || error) } : null;
+}
+
+// Subscribe to a published stream and record every notification, including synchronous throws.
+function observe(stream, project = (value) => value) {
+    const record = { values: [], error: null, complete: false, thrown: null };
+    let subscription = null;
+    try {
+        subscription = stream.subscribe({
+            next: (value) => record.values.push(sorted(project(value))),
+            error: (error) => { record.error = errorRecord(error); },
+            complete: () => { record.complete = true; },
+        });
+    } catch (error) {
+        record.thrown = errorRecord(error);
+    }
+    return { record, unsubscribe: () => { try { subscription?.unsubscribe(); } catch (error) { record.unsubscribeThrown = errorRecord(error); } } };
+}
+
+function callStream(api, name, graph) {
+    try {
+        return { stream: api[name](graph) };
+    } catch (error) {
+        return { thrown: errorRecord(error) };
+    }
+}
+
+function freshFrame(api, name) {
+    globalThis.window = createFakeWindow().window;
+    const frame = new FakeFrame({ workbook: `w-${name}`, view: `v-${name}` });
+    const iframe = new FakeIframe(frame);
+    const states = [];
+    const graphSubscription = api.graphistryJS(iframe).subscribe({
+        next: (state) => states.push(state),
+        error: (error) => states.push(error),
+    });
+    return { frame, iframe, states, graphSubscription };
+}
+
+// Reboot: the iframe page reloads while selection and play subscribers stay active.
+async function runRebootTrace(api, candidate) {
+    const { frame, iframe, states, graphSubscription } = freshFrame(api, 'reboot');
+    await waitFor(() => states.length > 0, 'reboot init');
+    const graph = states.at(-1);
+    const start = frame.received.length;
+    const selections = observe(api.selectionUpdates(graph), (value) => value.point);
+    await waitFor(() => frame.subscriptions['.selection.labels'] === 1, 'reboot selection subscription');
+    frame.selection([1]);
+    await waitFor(() => selections.record.values.length === 1, 'reboot initial selection');
+    const play = observe(api.playUpdates(graph.clone()));
+    await waitFor(() => frame.subscriptions['.labels'] === 1, 'reboot play subscription');
+    frame.labels([], true);
+    await settle();
+    frame.reloadPage(iframe);
+    const resubscribed = await waitUntil(() => frame.subscriptions['.selection.labels'] === 1 && frame.subscriptions['.labels'] === 1);
+    await settle();
+    frame.selection([1]);
+    await waitUntil(() => selections.record.values.length >= 2, 100);
+    frame.labels([], false);
+    await settle();
+    const completionsAcrossReboot = play.record.values.length;
+    frame.labels([], true);
+    frame.labels([], false);
+    await waitUntil(() => play.record.values.length > completionsAcrossReboot, 100);
+    await settle();
+    selections.unsubscribe();
+    play.unsubscribe();
+    const messages = wireMessages(frame, start);
+    graphSubscription.unsubscribe();
+    const values = { resubscribed, completionsAcrossReboot, selections: selections.record, play: play.record, stateCount: states.length };
+    if (candidate) {
+        assert.equal(resubscribed, true, 'candidate restores selection and labels subscriptions after an iframe reboot');
+        assert.deepEqual(selections.record.values, [[1], [1]], 'candidate re-emits the same selection after a reboot resets distinctness');
+        assert.equal(completionsAcrossReboot, 0, 'candidate does not pair pre-reboot and post-reboot simulation states');
+        assert.equal(play.record.values.length, 1, 'candidate emits exactly one post-reboot play completion');
+        assert.equal(selections.record.error, null, 'candidate selection stream survives the reboot');
+        assert.equal(play.record.error, null, 'candidate play stream survives the reboot');
+    }
+    return { messages, values };
+}
+
+// Late labels replay: a second label subscriber joins after the first snapshot arrived.
+async function runLateLabelsTrace(api, candidate) {
+    const { frame, states, graphSubscription } = freshFrame(api, 'late-labels');
+    await waitFor(() => states.length > 0, 'late labels init');
+    const graph = states.at(-1);
+    const start = frame.received.length;
+    const firstEvents = [];
+    const first = api.labelUpdates(graph).subscribe((events) => events.subscribe((event) => firstEvents.push(sorted(event))));
+    await waitFor(() => frame.subscriptions['.labels'] === 1, 'first labels subscription');
+    frame.labels([{ id: 'visible', pageX: 12, pageY: 34 }]);
+    await waitFor(() => firstEvents.length > 0, 'first label event');
+    const lateEvents = [];
+    const late = api.labelUpdates(graph.clone()).subscribe((events) => events.subscribe((event) => lateEvents.push(sorted(event))));
+    const replayed = await waitUntil(() => lateEvents.length > 0, 150);
+    await settle();
+    first.unsubscribe();
+    late.unsubscribe();
+    const messages = wireMessages(frame, start);
+    graphSubscription.unsubscribe();
+    const values = { replayed, firstEvents, lateEvents };
+    if (candidate) {
+        assert.equal(replayed, true, 'candidate replays the current label snapshot to a late subscriber');
+        assert.deepEqual(lateEvents.map(({ id, tag }) => `${id}:${tag}`), ['visible:added'], 'late subscriber receives the visible label as added');
+        assert.equal(messages.filter(({ type, path }) => type === 'graphistry-subscribe' && path === '.labels').length, 1,
+            'late label subscriber reuses the shared .labels wire subscription');
+    }
+    return { messages, values };
+}
+
+// Detached iframe: subscription APIs on a graph without a contentWindow, and after a live detach.
+async function runDetachedTrace(api, candidate) {
+    const apis = ['selectionUpdates', 'labelUpdates', 'playUpdates'];
+    const synthetic = { subscriptionAPIVersion: 1, iFrame: { contentWindow: null }, expectedOrigin: 'https://viz.test' };
+    const neverAttached = {};
+    for (const name of apis) {
+        const { stream, thrown } = callStream(api, name, synthetic);
+        neverAttached[name] = thrown ? { thrown } : observe(stream);
+    }
+    await settle();
+    for (const entry of Object.values(neverAttached)) entry.unsubscribe?.();
+
+    const { frame, iframe, states, graphSubscription } = freshFrame(api, 'detached');
+    await waitFor(() => states.length > 0, 'detached init');
+    const graph = states.at(-1);
+    const start = frame.received.length;
+    const active = apis.map((name) => observe(api[name](graph)));
+    await waitUntil(() => frame.subscriptions['.selection.labels'] === 1 && frame.subscriptions['.labels'] > 0);
+    iframe.contentWindow = null;
+    const afterDetach = {};
+    for (const name of apis) {
+        const { stream, thrown } = callStream(api, name, graph.clone());
+        afterDetach[name] = thrown ? { thrown } : observe(stream);
+    }
+    await settle();
+    for (const entry of Object.values(afterDetach)) entry.unsubscribe?.();
+    for (const entry of active) entry.unsubscribe();
+    const messages = wireMessages(frame, start);
+    graphSubscription.unsubscribe();
+    const recordOf = (entries) => Object.fromEntries(Object.entries(entries).map(([name, entry]) => [name, entry.record || entry]));
+    const values = { neverAttached: recordOf(neverAttached), afterDetach: recordOf(afterDetach), active: active.map(({ record }) => record) };
+    if (candidate) {
+        for (const [phase, entries] of Object.entries({ neverAttached: values.neverAttached, afterDetach: values.afterDetach })) {
+            for (const name of apis) {
+                const record = entries[name];
+                assert.equal(record.thrown ?? null, null, `candidate ${name} (${phase}) reports detach asynchronously instead of throwing`);
+                assert.match(record.error?.message || '', /detached/, `candidate ${name} (${phase}) reports a detached iframe error`);
+                assert.equal(record.complete, false, `candidate ${name} (${phase}) does not complete silently`);
+                assert.deepEqual(record.values, [], `candidate ${name} (${phase}) emits no values`);
+            }
+        }
+    }
+    return { messages, values };
+}
+
+async function runWireTrace(api, { candidate = false } = {}) {
+    const saved = { debug: console.debug, info: console.info, log: console.log, warn: console.warn, error: console.error };
     console.debug = () => {};
     console.info = () => {};
     console.log = () => {};
+    console.warn = () => {};
+    console.error = () => {};
     try {
         globalThis.window = createFakeWindow().window;
         const frame = new FakeFrame({ workbook: 'w-wire-trace', view: 'v-wire-trace' });
@@ -328,6 +500,11 @@ async function runWireTrace(api) {
         await waitFor(() => states.length > 0, 'init');
         const graph = states.at(-1);
         const sessionMessages = wireMessages(frame);
+        if (candidate) {
+            const ack = sessionMessages.find(({ type }) => type === 'graphistry-init-ack');
+            assert.equal(ack?.targetOrigin, frame.origin, 'candidate pins graphistry-init-ack to the learned iframe origin');
+            assert.equal(states.length, 1, 'candidate emits one state for one init');
+        }
 
         const selectionStart = frame.received.length;
         const selectionValues = [];
@@ -340,9 +517,22 @@ async function runWireTrace(api) {
             'selection option update');
         frame.selection([1, 2, 3, 4, 5, 6], ['e1', 'e2', 'e3'], { point: ['name'] });
         await waitFor(() => selectionValues.length >= 2, 'selection values');
+        await settle();
+        if (candidate) {
+            // Absolute checks: these hold regardless of which baseline the candidate is compared with,
+            // so an approved wire-message delta cannot hide a projection regression.
+            const forSubscriber = (name) => selectionValues.filter(({ subscriber }) => subscriber === name).map(({ value }) => value);
+            assert.deepEqual(forSubscriber('basic'), [{ edge: ['e1', 'e2'], point: [1, 2] }],
+                'basic subscriber receives one pageSize=2 projection without columns');
+            assert.deepEqual(forSubscriber('detailed'), [{ columns: { point: ['name'] }, edge: ['e1', 'e2', 'e3'], point: [1, 2, 3, 4, 5] }],
+                'detailed subscriber receives one pageSize=5 projection with columns');
+        }
         basic.unsubscribe();
         detailed.unsubscribe();
         const selectionMessages = wireMessages(frame, selectionStart);
+        if (candidate) {
+            assert.equal(frame.subscriptions['.selection.labels'], 0, 'candidate releases the selection wire subscription');
+        }
 
         const labelsStart = frame.received.length;
         const labelValues = [];
@@ -355,19 +545,42 @@ async function runWireTrace(api) {
         frame.labels([{ id: 'label-a', tag: 'start' }], true);
         frame.labels([{ id: 'label-a', tag: 'finish' }], false);
         await waitFor(() => labelValues.length > 0 && playValues.length > 0, 'labels and play values');
+        await settle();
+        if (candidate) {
+            assert.deepEqual(labelValues, [
+                { id: 'label-a', semanticZoomLevel: { __a5Undefined: true }, simulating: true, tag: 'added' },
+                { id: 'label-a', semanticZoomLevel: { __a5Undefined: true }, simulating: false, tag: 'updated' },
+            ], 'candidate label emissions retain the added and updated events');
+            assert.deepEqual(playValues, [[
+                { labels: [{ id: 'label-a', tag: 'start' }], simulating: true },
+                { labels: [{ id: 'label-a', tag: 'finish' }], simulating: false },
+            ]], 'candidate play emissions retain the true-to-false completion pair');
+        }
         labelSubscription.unsubscribe();
         playSubscription.unsubscribe();
         const labelsPlayMessages = wireMessages(frame, labelsStart);
+        if (candidate) {
+            assert.equal(frame.subscriptions['.labels'], 0, 'candidate releases the labels wire subscription');
+        }
         graphSubscription.unsubscribe();
+
+        const reboot = await runRebootTrace(api, candidate);
+        const lateLabels = await runLateLabelsTrace(api, candidate);
+        const detached = await runDetachedTrace(api, candidate);
         return sorted({
-            session: { messages: sessionMessages, stateCount: states.length },
+            session: { messages: sessionMessages, values: { stateCount: states.length } },
             selection: { messages: selectionMessages, values: selectionValues },
-            labelsPlay: { messages: labelsPlayMessages, labels: labelValues, play: playValues },
+            labelsPlay: { messages: labelsPlayMessages, values: { labels: labelValues, play: playValues } },
+            reboot,
+            lateLabels,
+            detached,
         });
     } finally {
         Object.assign(console, saved);
     }
 }
+
+const wireScenarios = ['session', 'selection', 'labelsPlay', 'reboot', 'lateLabels', 'detached'];
 
 async function main() {
     const legacyApiPath = resolve(process.env.A5_LEGACY_API);
@@ -385,14 +598,12 @@ async function main() {
     const differences = [];
 
     const legacyWire = await runWireTrace(legacyApi);
-    const candidateWire = await runWireTrace(candidateApi);
-    const wireComparisonIds = {
-        session: 'wire.session-target-origin',
-        selection: 'wire.selection-options-merge',
-        labelsPlay: 'wire.labels-play-shared-subscription',
-    };
-    for (const [scenario, id] of Object.entries(wireComparisonIds)) {
-        compare(id, legacyWire[scenario], candidateWire[scenario], differences);
+    const candidateWire = await runWireTrace(candidateApi, { candidate: true });
+    // Messages and values are approved separately: an intended wire change must not also approve
+    // a change in what subscribers observe (and vice versa).
+    for (const scenario of wireScenarios) {
+        compare(`wire.${scenario}.messages`, legacyWire[scenario].messages, candidateWire[scenario].messages, differences);
+        compare(`wire.${scenario}.values`, legacyWire[scenario].values, candidateWire[scenario].values, differences);
     }
 
     const operationNames = (api) => Object.keys(api)
@@ -491,9 +702,9 @@ async function main() {
         coverage: {
             clientApiOperations: candidateOperations,
             reactBindings: candidateReact.bindings.map((b) => b.name),
-        panelTransitions: panelTransitions.map(([a, b]) => `${String(a)}->${String(b)}`),
+            panelTransitions: panelTransitions.map(([a, b]) => `${String(a)}->${String(b)}`),
             graphURLCases: Object.keys(urlCases),
-            wireScenarios: ['session', 'selection', 'labelsPlay'],
+            wireScenarios,
         },
         differences,
         unapproved,

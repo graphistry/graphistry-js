@@ -5,6 +5,8 @@ import { pathToFileURL } from 'node:url';
 
 const required = ['A5_LEGACY_UPLOAD_API', 'A5_CANDIDATE_UPLOAD_API', 'BASELINE_VERSION'];
 for (const key of required) if (!process.env[key]) throw new Error(`Set ${key} before running upload HTTP differential.`);
+// Strict by default (PR CI fails on any unapproved or missing expected difference); discovery is
+// an explicit local opt-in that the release producer refuses.
 const discover = process.env.A5_DISCOVER === '1';
 if (process.env.A5_REQUIRE_STRICT_REPORT === '1') assert.equal(discover, false, 'strict upload differential cannot run in discovery mode');
 
@@ -24,12 +26,18 @@ function sorted(value) {
   return Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key])]));
 }
 
-function redact(value) {
-  if (Array.isArray(value)) return value.map(redact);
-  if (value && typeof value === 'object' && !(value instanceof ArrayBuffer) && !ArrayBuffer.isView(value)) {
-    return Object.fromEntries(Object.entries(value).map(([key, nested]) => [key, /password|secret|username/i.test(key) ? '<redacted>' : redact(nested)]));
-  }
-  return value;
+// Every credential in this harness is a synthetic constant (synthetic-user, synthetic-password,
+// synthetic-id, synthetic-secret, synthetic-bearer, synthetic-token-N), so request bodies are
+// recorded verbatim. Authorization headers are normalized to structured placeholders that keep
+// the scheme, the key shape, and which issued token is used (so a refresh or retry that switches
+// tokens stays visible); any other value is recorded raw.
+function normalizeAuthorization(value) {
+  const text = String(value);
+  if (/^PersonalKey synthetic-id:synthetic-secret$/.test(text)) return 'PersonalKey <id>:<secret>';
+  const token = text.match(/^Bearer synthetic-token-(\d+)$/);
+  if (token) return `Bearer <token-${token[1]}>`;
+  if (text === 'Bearer synthetic-bearer') return 'Bearer <token-0>';
+  return text;
 }
 
 function requestRecord(url, init) {
@@ -37,8 +45,8 @@ function requestRecord(url, init) {
   if (typeof body === 'string') {
     try { body = JSON.parse(body); } catch { /* retain non-JSON body */ }
   }
-  const headers = Object.fromEntries(Object.entries(init.headers || {}).sort(([a], [b]) => a.localeCompare(b)).map(([key, value]) => [key, key.toLowerCase() === 'authorization' ? '<redacted>' : value]));
-  return sorted({ method: init.method || 'GET', url: String(url), headers, body: redact(body) });
+  const headers = Object.fromEntries(Object.entries(init.headers || {}).sort(([a], [b]) => a.localeCompare(b)).map(([key, value]) => [key, key.toLowerCase() === 'authorization' ? normalizeAuthorization(value) : value]));
+  return sorted({ method: init.method || 'GET', url: String(url), headers, body });
 }
 
 function response(status, body) {
@@ -63,15 +71,16 @@ function makeFetch(scenario, requests) {
     const parsed = new URL(url);
     const path = parsed.pathname.replace(/^\//, '');
     if (scenario === 'fetch-token-no-token' && (path === 'api/v2/auth/token/generate' || path === 'api/v2/auth/pkey/jwt/')) return response(200, { detail: 'token omitted' });
+    // Scenario-specific auth failures must be answered before the generic token handlers below.
+    if (scenario === 'fetch-token-4xx' && (path === 'api/v2/auth/token/generate' || path === 'api/v2/auth/pkey/jwt/')) {
+      return response(401, { detail: 'synthetic rejection' });
+    }
     if (path === 'api/v2/auth/token/generate') return response(200, { token: `synthetic-token-${++tokenCount}` });
     if (path === 'api/v2/auth/pkey/jwt/') {
       if (scenario === 'pkey-405' && init.method === 'POST') return response(405, { detail: 'method not allowed' });
       return response(200, { token: `synthetic-token-${++tokenCount}` });
     }
     if (scenario === 'http-4xx' && path === 'api/v2/files/') return response(422, { detail: 'synthetic rejection' });
-    if (scenario === 'fetch-token-4xx' && (path === 'api/v2/auth/token/generate' || path === 'api/v2/auth/pkey/jwt/')) {
-      return response(401, { detail: 'synthetic rejection' });
-    }
     if (scenario === 'refresh-401' && path === 'api/v2/files/') {
       fileCreateCount++;
       if (fileCreateCount === 1) return response(401, { detail: 'expired' });
@@ -85,7 +94,24 @@ function makeFetch(scenario, requests) {
   };
 }
 
-async function runScenario(api, name) {
+// Absolute expectations for the candidate: they hold whichever baseline it is compared with, so an
+// approved baseline difference cannot hide a candidate regression in the same scenario.
+const candidateSuccess = ['password', 'pkey', 'pkey-405', 'org', 'json', 'arrow', 'binary', 'dataset', 'privacy', 'refresh-401'];
+function assertCandidateOutcome(name, outcome) {
+  if (candidateSuccess.includes(name)) {
+    assert.equal(outcome.kind, 'resolved', `candidate success scenario ${name} must resolve: ${JSON.stringify(outcome)}`);
+  } else if (name === 'http-4xx' || name === 'fetch-token-4xx') {
+    assert.equal(outcome.kind, 'rejected', `candidate ${name} must reject`);
+    assert.equal(outcome.status, name === 'http-4xx' ? 422 : 401, `candidate ${name} rejection carries the HTTP status`);
+  } else if (name === 'fetch-token-no-token') {
+    assert.equal(outcome.password.kind, 'rejected', 'candidate password fetchToken rejects a 200 response without a token');
+    assert.equal(outcome.pkey.kind, 'rejected', 'candidate personal-key fetchToken rejects a 200 response without a token');
+  } else {
+    throw new Error(`No candidate expectation for upload scenario ${name}`);
+  }
+}
+
+async function runScenario(api, name, { candidate = false } = {}) {
   const requests = [];
   const fetch = makeFetch(name, requests);
   const { Client, ClientPKey, Dataset, EdgeFile, Privacy } = api;
@@ -194,6 +220,7 @@ async function runScenario(api, name) {
       causeName: error?.cause?.name,
     };
   }
+  if (candidate) assertCandidateOutcome(name, outcome);
   return sorted({ requests, outcome });
 }
 
@@ -203,7 +230,7 @@ const [legacy, candidate] = await Promise.all([moduleFor(process.env.A5_LEGACY_U
 const differences = [];
 for (const name of scenarios) {
   const before = await runScenario(legacy, name);
-  const after = await runScenario(candidate, name);
+  const after = await runScenario(candidate, name, { candidate: true });
   if (JSON.stringify(before) !== JSON.stringify(after)) differences.push({ id: `upload.${name}`, before, after });
 }
 const unapproved = differences.filter(({ id }) => !expected[id]);
@@ -219,7 +246,7 @@ const report = {
 };
 console.log(JSON.stringify(report, null, 2));
 if (process.env.A5_UPLOAD_REPORT_PATH) writeFileSync(process.env.A5_UPLOAD_REPORT_PATH, `${JSON.stringify(report, null, 2)}\n`);
-if (process.env.A5_REQUIRE_STRICT_REPORT === '1') {
+if (!discover) {
   assert.deepEqual(unapproved, [], `Unapproved upload HTTP differences: ${unapproved.map(({ id }) => id).join(', ')}`);
   assert.deepEqual(missingExpected, [], `Expected upload HTTP differences not observed: ${missingExpected.join(', ')}`);
 }

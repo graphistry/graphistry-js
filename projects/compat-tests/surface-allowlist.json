@@ -1,9 +1,156 @@
 {
   "baselines": {
     "5.1.10": {
-      "missingTarballPaths": [],
-      "removedExportNames": [],
-      "unresolvedPaths": []
+      "entries": [
+        {
+          "id": "retargeted:import:@graphistry/client-api",
+          "reason": "6.0 adds an exports map: import() and ESM-aware tools now load the native ESM entry dist/index.full.mjs (same export names, checked by the root export-name probe) instead of the CommonJS main that 5.x served to every consumer."
+        },
+        {
+          "id": "retargeted:import:@graphistry/client-api-react",
+          "reason": "6.0 adds an exports map: import() and ESM-aware tools now load the native ESM entry dist/index.mjs (same export names and default namespace, checked by the root export-name probe) instead of the CommonJS main that 5.x served to every consumer."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/data/search",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/core",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/core.min",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/resize",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/search",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/search.min",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/third-party/fuse",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/third-party/hljs",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/third-party/hljs-line-num",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/third-party/hljs-line-num-original",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/third-party/hljs-original",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/third-party/popper",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/third-party/tippy",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/third-party/tocbot",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/third-party/tocbot.min",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        }
+      ]
+    },
+    "5.1.8": {
+      "entries": [
+        {
+          "id": "tarball-path:@graphistry/js-upload-api:docs/classes/ClientPkey.html",
+          "reason": "TypeDoc names the page after the ClientPKey class; later 5.1 releases and the candidate ship docs/classes/ClientPKey.html instead. Generated docs HTML is not resolvable through this package's exports map, so only the tarball path changed."
+        },
+        {
+          "id": "tarball-path:@graphistry/node-api:docs/classes/ClientPkey.html",
+          "reason": "TypeDoc names the page after the ClientPKey class; later 5.1 releases and the candidate ship docs/classes/ClientPKey.html instead. Generated docs HTML is not resolvable through this package's exports map, so only the tarball path changed."
+        },
+        {
+          "id": "retargeted:import:@graphistry/client-api",
+          "reason": "6.0 adds an exports map: import() and ESM-aware tools now load the native ESM entry dist/index.full.mjs (same export names, checked by the root export-name probe) instead of the CommonJS main that 5.x served to every consumer."
+        },
+        {
+          "id": "retargeted:import:@graphistry/client-api-react",
+          "reason": "6.0 adds an exports map: import() and ESM-aware tools now load the native ESM entry dist/index.mjs (same export names and default namespace, checked by the root export-name probe) instead of the CommonJS main that 5.x served to every consumer."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/data/search",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/core",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/core.min",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/resize",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/search",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/search.min",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/third-party/fuse",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/third-party/hljs",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/third-party/hljs-line-num",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/third-party/hljs-line-num-original",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/third-party/hljs-original",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/third-party/popper",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/third-party/tippy",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/third-party/tocbot",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        },
+        {
+          "id": "unresolved:require:@graphistry/client-api/docs/scripts/third-party/tocbot.min",
+          "reason": "Generated JSDoc site asset, not API. Its exact file path (with extension) still resolves through the ./docs/* export; only CommonJS extension probing of the extensionless path is lost. Restoring it would need docs-specific patterns that remap every other docs file."
+        }
+      ]
     }
   }
 }
