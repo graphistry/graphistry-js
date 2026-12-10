@@ -23,6 +23,8 @@ const urlReasons = new Map([
   ['fb.me', 'React development error documentation link embedded in the React bundle.'],
   ['testing-playground.com', 'Outbound testing playground links in the bundled docs renderer.'],
   ['www.graphistry.com', 'Outbound Graphistry home-page anchors; not fetched as resources.'],
+  ['graphistry.github.io', 'GitHub Pages destinations for the Storybook Vanilla example and generated API docs; outbound anchors, not fetched as resources.'],
+  ['join.slack.com', 'Graphistry community Slack invitation link; an outbound anchor, not fetched as a resource.'],
   ['www.apache.org', 'Apache license URL embedded in the client bundle banner.'],
   ['prismjs.com', 'Outbound Prism documentation link in Storybook manager code.'],
   ['yaml.org', 'Outbound YAML specification links in bundled syntax highlighters.'],
