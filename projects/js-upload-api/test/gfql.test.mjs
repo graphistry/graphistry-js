@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import fixtures from './fixtures/gfql/wire-fixtures.json' with { type: 'json' };
+import fromJsonCases from './fixtures/gfql/from-json-cases.json' with { type: 'json' };
+import jsGeneratedCases from './fixtures/gfql/js-generated-cases.json' with { type: 'json' };
 import pythonResults from './fixtures/gfql/python-from-json-results.json' with { type: 'json' };
 import * as gfql from '../dist/gfql/index.js';
 
@@ -104,7 +106,34 @@ assert.deepEqual(gfql.is_in([temporalDate, new gfql.DateValue('2024-01-02'), new
 assert.deepEqual(gfql.n({ when: gfql.is_in([temporalDate]) }).to_json(), { type: 'Node', filter_dict: { when: { type: 'IsIn', options: [temporalWire] } } });
 assert.deepEqual(gfql.call('filter_nodes_by_dict', { filter_dict: { when: gfql.is_in([temporalDate]) } }).to_json(), { type: 'Call', function: 'filter_nodes_by_dict', params: { filter_dict: { when: { type: 'IsIn', options: [temporalWire] } } } });
 assert.throws(() => gfql.call('circle_layout', { point_spacing: temporalDate }).to_json(), /only supported as direct IsIn options/);
+assert.throws(() => gfql.is_in([new gfql.DateTimeValue('2024-01-02T03:04:05+00:00'), 5]).to_json(), /cannot mix temporal and numeric/);
+assert.throws(() => gfql.is_in([new gfql.DateValue('2024-02-30')]).to_json(), /valid ISO date/);
 
+// Compare strict JavaScript decode acceptance with every pinned Python from_json case.
+// Call safelist/per-function parameter validation is intentionally enforced by PyGraphistry at execution time.
+const CALL_VALIDATION_SERVER_SIDE_ALLOWLIST = new Set(['call_unknown_function', 'call_unknown_param']);
+function assertAstOracle(name, value, result, source) {
+    assert.ok(result && typeof result.accepted === 'boolean', `${source}.${name}: Python oracle result missing`);
+    let accepted = true;
+    try { gfql.fromJSON(value); } catch { accepted = false; }
+    const expected = CALL_VALIDATION_SERVER_SIDE_ALLOWLIST.has(name) ? true : result.accepted;
+    assert.equal(accepted, expected, `${source}.${name}: JS fromJSON acceptance differs from pinned Python oracle`);
+}
+function assertPredicateOracle(name, value, result, source) {
+    assert.ok(result && typeof result.accepted === 'boolean', `${source}.${name}: Python oracle result missing`);
+    let accepted = true;
+    try { gfql.validatePredicate(value); } catch { accepted = false; }
+    assert.equal(accepted, result.accepted, `${source}.${name}: JS validatePredicate acceptance differs from pinned Python oracle`);
+}
+for (const [name, value] of Object.entries(fromJsonCases.ast)) assertAstOracle(name, value, pythonResults.ast[name], 'from-json-cases.ast');
+for (const [name, value] of Object.entries(fromJsonCases.predicates)) assertPredicateOracle(name, value, pythonResults.predicates[name], 'from-json-cases.predicates');
+for (const [name, value] of Object.entries(fixtures)) {
+    if (name === 'predicates') continue;
+    assertAstOracle(name, value, pythonResults.ast[name], 'wire-fixtures.ast');
+}
+for (const [name, value] of Object.entries(fixtures.predicates)) assertPredicateOracle(name, value, pythonResults.predicates[name], 'wire-fixtures.predicates');
+for (const [name, value] of Object.entries(jsGeneratedCases.ast)) assertAstOracle(name, value, pythonResults.js_generated.ast[name], 'js-generated-cases.ast');
+for (const [name, value] of Object.entries(jsGeneratedCases.predicates)) assertPredicateOracle(name, value, pythonResults.js_generated.predicates[name], 'js-generated-cases.predicates');
 for (const results of [pythonResults.ast, pythonResults.predicates, pythonResults.js_generated.ast, pythonResults.js_generated.predicates]) {
     for (const result of Object.values(results)) assert.equal(typeof result.accepted, 'boolean');
 }
@@ -126,4 +155,4 @@ assert.equal(pythonResults.predicates.is_in_datetime.accepted, true);
 assert.equal(pythonResults.predicates.eq_datetime.accepted, false);
 assert.equal(pythonResults.predicates.between_temporal.accepted, false);
 assert.equal(pythonResults.js_generated.predicates.contains_full_options.accepted, true);
-console.log(`PyGraphistry oracle: ${Object.keys(pythonResults.ast).length} AST, ${Object.keys(pythonResults.predicates).length} predicate, ${Object.keys(pythonResults.js_generated.ast).length + Object.keys(pythonResults.js_generated.predicates).length} JS-generated cases`);
+console.log(`PyGraphistry oracle conformance: ${Object.keys(fromJsonCases.ast).length + Object.keys(fixtures).length - 1 + Object.keys(jsGeneratedCases.ast).length} AST and ${Object.keys(fromJsonCases.predicates).length + Object.keys(fixtures.predicates).length + Object.keys(jsGeneratedCases.predicates).length} predicate inputs; Call allow-list=${CALL_VALIDATION_SERVER_SIDE_ALLOWLIST.size}`);

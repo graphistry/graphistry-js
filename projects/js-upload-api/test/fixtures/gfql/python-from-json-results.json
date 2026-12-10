@@ -22,7 +22,7 @@
     },
     "call_temporal_direct": {
       "accepted": false,
-      "error": "[type-mismatch] Invalid type for parameter 'point_spacing' in 'circle_layout' | field: params.point_spacing | value: \"dict: {'type': 'datetime', 'value': '2024-01-0... | suggestion: Check the parameter type requirements",
+      "error": "[type-mismatch] Invalid type for parameter 'point_spacing' in 'circle_layout' | field: params.point_spacing | value: \"dict: {'timezone': 'UTC', 'type': 'datetime', ... | suggestion: Check the parameter type requirements",
       "error_type": "GFQLTypeError"
     },
     "call_temporal_is_in": {
@@ -660,6 +660,18 @@
         "type": "AllOf"
       }
     },
+    "all_of_extra_key": {
+      "accepted": true,
+      "canonical_json": {
+        "predicates": [
+          {
+            "type": "GT",
+            "val": 1
+          }
+        ],
+        "type": "AllOf"
+      }
+    },
     "between": {
       "accepted": true,
       "canonical_json": {
@@ -667,6 +679,15 @@
         "lower": 2,
         "type": "Between",
         "upper": 9
+      }
+    },
+    "between_boolean_bounds": {
+      "accepted": true,
+      "canonical_json": {
+        "inclusive": true,
+        "lower": false,
+        "type": "Between",
+        "upper": true
       }
     },
     "between_default_inclusive": {
@@ -740,6 +761,13 @@
         "type": "Duplicated"
       }
     },
+    "duplicated_keep_zero": {
+      "accepted": true,
+      "canonical_json": {
+        "keep": 0,
+        "type": "Duplicated"
+      }
+    },
     "endswith": {
       "accepted": true,
       "canonical_json": {
@@ -800,6 +828,13 @@
         "val": 7
       }
     },
+    "gt_boolean": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "GT",
+        "val": true
+      }
+    },
     "is_in": {
       "accepted": true,
       "canonical_json": {
@@ -823,6 +858,45 @@
         "type": "IsIn"
       }
     },
+    "is_in_date_datetime": {
+      "accepted": true,
+      "canonical_json": {
+        "options": [
+          {
+            "timezone": "UTC",
+            "type": "datetime",
+            "value": "2024-01-02T00:00:00"
+          }
+        ],
+        "type": "IsIn"
+      }
+    },
+    "is_in_date_ordinal": {
+      "accepted": true,
+      "canonical_json": {
+        "options": [
+          {
+            "timezone": "UTC",
+            "type": "datetime",
+            "value": "2024-02-03T00:00:00"
+          }
+        ],
+        "type": "IsIn"
+      }
+    },
+    "is_in_date_week": {
+      "accepted": true,
+      "canonical_json": {
+        "options": [
+          {
+            "timezone": "UTC",
+            "type": "datetime",
+            "value": "2024-01-02T00:00:00"
+          }
+        ],
+        "type": "IsIn"
+      }
+    },
     "is_in_datetime": {
       "accepted": true,
       "canonical_json": {
@@ -832,6 +906,123 @@
             "type": "datetime",
             "value": "2024-01-02T03:04:05+00:00"
           }
+        ],
+        "type": "IsIn"
+      }
+    },
+    "is_in_datetime_24hour": {
+      "accepted": true,
+      "canonical_json": {
+        "options": [
+          {
+            "timezone": "UTC",
+            "type": "datetime",
+            "value": "2024-01-03T00:00:00+00:00"
+          }
+        ],
+        "type": "IsIn"
+      }
+    },
+    "is_in_datetime_basic": {
+      "accepted": true,
+      "canonical_json": {
+        "options": [
+          {
+            "timezone": "UTC",
+            "type": "datetime",
+            "value": "2024-01-02T03:04:05+00:00"
+          }
+        ],
+        "type": "IsIn"
+      }
+    },
+    "is_in_datetime_date_only": {
+      "accepted": true,
+      "canonical_json": {
+        "options": [
+          {
+            "timezone": "UTC",
+            "type": "datetime",
+            "value": "2024-01-02T00:00:00+00:00"
+          }
+        ],
+        "type": "IsIn"
+      }
+    },
+    "is_in_datetime_frac7": {
+      "accepted": true,
+      "canonical_json": {
+        "options": [
+          {
+            "timezone": "UTC",
+            "type": "datetime",
+            "value": "2024-01-02T03:04:05.123456+00:00"
+          }
+        ],
+        "type": "IsIn"
+      }
+    },
+    "is_in_datetime_no_timezone": {
+      "accepted": true,
+      "canonical_json": {
+        "options": [
+          {
+            "timezone": "UTC",
+            "type": "datetime",
+            "value": "2024-01-02T03:04:05+00:00"
+          }
+        ],
+        "type": "IsIn"
+      }
+    },
+    "is_in_datetime_offset_hour": {
+      "accepted": true,
+      "canonical_json": {
+        "options": [
+          {
+            "timezone": "UTC",
+            "type": "datetime",
+            "value": "2024-01-02T03:04:05+00:00"
+          }
+        ],
+        "type": "IsIn"
+      }
+    },
+    "is_in_malformed_date": {
+      "accepted": false,
+      "error": "day is out of range for month",
+      "error_type": "ValueError"
+    },
+    "is_in_malformed_datetime": {
+      "accepted": false,
+      "error": "Expected 4 digits, got 'not-'",
+      "error_type": "ValueError"
+    },
+    "is_in_malformed_time": {
+      "accepted": false,
+      "error": "time data '25:00:00' does not match format '%H:%M:%S'",
+      "error_type": "ValueError"
+    },
+    "is_in_mixed_temporal_boolean": {
+      "accepted": false,
+      "error": "Cannot mix temporal and numeric values in is_in. Found both temporal and numeric values.",
+      "error_type": "ValueError"
+    },
+    "is_in_mixed_temporal_numeric": {
+      "accepted": false,
+      "error": "Cannot mix temporal and numeric values in is_in. Found both temporal and numeric values.",
+      "error_type": "ValueError"
+    },
+    "is_in_mixed_temporal_string": {
+      "accepted": true,
+      "canonical_json": {
+        "options": [
+          {
+            "timezone": "UTC",
+            "type": "datetime",
+            "value": "2024-01-02T03:04:05+00:00"
+          },
+          "x"
         ],
         "type": "IsIn"
       }

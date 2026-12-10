@@ -1,79 +1,94 @@
 {
   "ast": {
-    "node_filter_omitted": {
-      "type": "Node"
+    "call_omitted_params": {
+      "function": "circle_layout",
+      "type": "Call"
     },
-    "node_filter_null": {
-      "type": "Node",
-      "filter_dict": null
-    },
-    "node_filter_null_values": {
-      "type": "Node",
-      "filter_dict": {
-        "drop": null,
-        "keep": "yes"
-      }
-    },
-    "node_all_of": {
-      "type": "Node",
-      "filter_dict": {
-        "score": {
-          "type": "AllOf",
-          "predicates": [
-            {
-              "type": "GT",
-              "val": 5
-            },
-            {
-              "type": "LE",
-              "val": 10
-            }
-          ]
+    "call_temporal_direct": {
+      "function": "circle_layout",
+      "params": {
+        "point_spacing": {
+          "timezone": "UTC",
+          "type": "datetime",
+          "value": "2024-01-02T03:04:05+00:00"
         }
-      }
+      },
+      "type": "Call"
     },
-    "node_untyped_nested_object": {
-      "type": "Node",
-      "filter_dict": {
-        "meta": {
-          "nested": "object"
+    "call_temporal_is_in": {
+      "function": "filter_nodes_by_dict",
+      "params": {
+        "filter_dict": {
+          "when": {
+            "options": [
+              {
+                "timezone": "UTC",
+                "type": "datetime",
+                "value": "2024-01-02T03:04:05+00:00"
+              }
+            ],
+            "type": "IsIn"
+          }
         }
-      }
+      },
+      "type": "Call"
     },
-    "node_reserved_column": {
-      "type": "Node",
-      "filter_dict": {
-        "__gfql_hidden__": 1
-      }
+    "call_unknown_function": {
+      "function": "not_a_gfql_function",
+      "params": {},
+      "type": "Call"
     },
-    "edge_defaults_omitted": {
-      "type": "Edge",
-      "direction": "forward"
+    "call_unknown_param": {
+      "function": "circle_layout",
+      "params": {
+        "not_a_param": true
+      },
+      "type": "Call"
     },
-    "edge_hops_two": {
-      "type": "Edge",
-      "direction": "forward",
-      "hops": 2
-    },
-    "edge_null_range_options": {
-      "type": "Edge",
-      "direction": "forward",
-      "min_hops": null,
-      "max_hops": null,
-      "output_min_hops": null
-    },
-    "chain_where": {
-      "type": "Chain",
+    "chain_empty_where": {
       "chain": [
         {
-          "type": "Node",
-          "name": "people"
-        },
-        {
-          "type": "Node",
-          "name": "friends"
+          "type": "Node"
         }
       ],
+      "type": "Chain",
+      "where": []
+    },
+    "chain_invalid_where": {
+      "chain": [],
+      "type": "Chain",
+      "where": {
+        "eq": {
+          "left": "a.x",
+          "right": "b.x"
+        }
+      }
+    },
+    "chain_nested_chain": {
+      "chain": [
+        {
+          "chain": [
+            {
+              "type": "Node"
+            }
+          ],
+          "type": "Chain"
+        }
+      ],
+      "type": "Chain"
+    },
+    "chain_where": {
+      "chain": [
+        {
+          "name": "people",
+          "type": "Node"
+        },
+        {
+          "name": "friends",
+          "type": "Node"
+        }
+      ],
+      "type": "Chain",
       "where": [
         {
           "eq": {
@@ -83,28 +98,9 @@
         }
       ]
     },
-    "chain_empty_where": {
-      "type": "Chain",
-      "chain": [
-        {
-          "type": "Node"
-        }
-      ],
-      "where": []
-    },
-    "chain_invalid_where": {
-      "type": "Chain",
-      "chain": [],
-      "where": {
-        "eq": {
-          "left": "a.x",
-          "right": "b.x"
-        }
-      }
-    },
     "chain_where_missing_column": {
-      "type": "Chain",
       "chain": [],
+      "type": "Chain",
       "where": [
         {
           "eq": {
@@ -113,75 +109,41 @@
         }
       ]
     },
-    "chain_nested_chain": {
-      "type": "Chain",
-      "chain": [
-        {
-          "type": "Chain",
-          "chain": [
-            {
-              "type": "Node"
-            }
-          ]
-        }
-      ]
+    "edge_defaults_omitted": {
+      "direction": "forward",
+      "type": "Edge"
     },
-    "ref_nested_chain": {
-      "type": "Ref",
-      "ref": "x",
-      "chain": [
-        {
-          "type": "Chain",
-          "chain": [
-            {
-              "type": "Node"
-            }
-          ]
-        }
-      ]
+    "edge_hops_two": {
+      "direction": "forward",
+      "hops": 2,
+      "type": "Edge"
     },
-    "querydag_legacy": {
-      "type": "QueryDAG",
-      "bindings": {
-        "x": {
-          "type": "Node",
-          "filter_dict": {
-            "age": 5
-          }
-        }
-      }
+    "edge_null_range_options": {
+      "direction": "forward",
+      "max_hops": null,
+      "min_hops": null,
+      "output_min_hops": null,
+      "type": "Edge"
     },
-    "call_omitted_params": {
-      "type": "Call",
-      "function": "circle_layout"
-    },
-    "call_unknown_function": {
-      "type": "Call",
-      "function": "not_a_gfql_function",
-      "params": {}
-    },
-    "call_unknown_param": {
-      "type": "Call",
-      "function": "circle_layout",
-      "params": {
-        "not_a_param": true
-      }
-    },
-    "node_datetime_predicate": {
-      "type": "Node",
+    "node_all_of": {
       "filter_dict": {
-        "when": {
-          "type": "EQ",
-          "val": {
-            "type": "datetime",
-            "value": "2024-01-02T03:04:05+00:00",
-            "timezone": "UTC"
-          }
+        "score": {
+          "predicates": [
+            {
+              "type": "GT",
+              "val": 5
+            },
+            {
+              "type": "LE",
+              "val": 10
+            }
+          ],
+          "type": "AllOf"
         }
-      }
+      },
+      "type": "Node"
     },
     "node_date_predicate": {
-      "type": "Node",
       "filter_dict": {
         "day": {
           "type": "EQ",
@@ -190,10 +152,86 @@
             "value": "2024-01-02"
           }
         }
-      }
+      },
+      "type": "Node"
+    },
+    "node_datetime_predicate": {
+      "filter_dict": {
+        "when": {
+          "type": "EQ",
+          "val": {
+            "timezone": "UTC",
+            "type": "datetime",
+            "value": "2024-01-02T03:04:05+00:00"
+          }
+        }
+      },
+      "type": "Node"
+    },
+    "node_filter_null": {
+      "filter_dict": null,
+      "type": "Node"
+    },
+    "node_filter_null_values": {
+      "filter_dict": {
+        "drop": null,
+        "keep": "yes"
+      },
+      "type": "Node"
+    },
+    "node_filter_omitted": {
+      "type": "Node"
+    },
+    "node_is_in_date": {
+      "filter_dict": {
+        "when": {
+          "options": [
+            {
+              "type": "date",
+              "value": "2024-01-02"
+            }
+          ],
+          "type": "IsIn"
+        }
+      },
+      "type": "Node"
+    },
+    "node_is_in_datetime": {
+      "filter_dict": {
+        "when": {
+          "options": [
+            {
+              "timezone": "UTC",
+              "type": "datetime",
+              "value": "2024-01-02T03:04:05+00:00"
+            }
+          ],
+          "type": "IsIn"
+        }
+      },
+      "type": "Node"
+    },
+    "node_is_in_time": {
+      "filter_dict": {
+        "when": {
+          "options": [
+            {
+              "type": "time",
+              "value": "03:04:05"
+            }
+          ],
+          "type": "IsIn"
+        }
+      },
+      "type": "Node"
+    },
+    "node_reserved_column": {
+      "filter_dict": {
+        "__gfql_hidden__": 1
+      },
+      "type": "Node"
     },
     "node_time_predicate": {
-      "type": "Node",
       "filter_dict": {
         "clock": {
           "type": "EQ",
@@ -202,112 +240,45 @@
             "value": "03:04:05"
           }
         }
-      }
+      },
+      "type": "Node"
     },
-    "node_is_in_datetime": {
-      "type": "Node",
+    "node_untyped_nested_object": {
       "filter_dict": {
-        "when": {
-          "type": "IsIn",
-          "options": [
+        "meta": {
+          "nested": "object"
+        }
+      },
+      "type": "Node"
+    },
+    "querydag_legacy": {
+      "bindings": {
+        "x": {
+          "filter_dict": {
+            "age": 5
+          },
+          "type": "Node"
+        }
+      },
+      "type": "QueryDAG"
+    },
+    "ref_nested_chain": {
+      "chain": [
+        {
+          "chain": [
             {
-              "type": "datetime",
-              "value": "2024-01-02T03:04:05+00:00",
-              "timezone": "UTC"
+              "type": "Node"
             }
-          ]
+          ],
+          "type": "Chain"
         }
-      }
-    },
-    "node_is_in_date": {
-      "type": "Node",
-      "filter_dict": {
-        "when": {
-          "type": "IsIn",
-          "options": [
-            {
-              "type": "date",
-              "value": "2024-01-02"
-            }
-          ]
-        }
-      }
-    },
-    "node_is_in_time": {
-      "type": "Node",
-      "filter_dict": {
-        "when": {
-          "type": "IsIn",
-          "options": [
-            {
-              "type": "time",
-              "value": "03:04:05"
-            }
-          ]
-        }
-      }
-    },
-    "call_temporal_is_in": {
-      "type": "Call",
-      "function": "filter_nodes_by_dict",
-      "params": {
-        "filter_dict": {
-          "when": {
-            "type": "IsIn",
-            "options": [
-              {
-                "type": "datetime",
-                "value": "2024-01-02T03:04:05+00:00",
-                "timezone": "UTC"
-              }
-            ]
-          }
-        }
-      }
-    },
-    "call_temporal_direct": {
-      "type": "Call",
-      "function": "circle_layout",
-      "params": {
-        "point_spacing": {
-          "type": "datetime",
-          "value": "2024-01-02T03:04:05+00:00",
-          "timezone": "UTC"
-        }
-      }
+      ],
+      "ref": "x",
+      "type": "Ref"
     }
   },
   "predicates": {
-    "between_default_inclusive": {
-      "type": "Between",
-      "lower": 1,
-      "upper": 3
-    },
-    "contains_minimal": {
-      "type": "Contains",
-      "pat": "fox"
-    },
-    "contains_full_options": {
-      "type": "Contains",
-      "pat": "fox",
-      "case": false,
-      "flags": 2,
-      "na": false,
-      "regex": false
-    },
-    "startswith_list_pat": {
-      "type": "Startswith",
-      "pat": [
-        "pre",
-        "post"
-      ]
-    },
-    "duplicated_keep_false": {
-      "type": "Duplicated",
-      "keep": false
-    },
     "all_of": {
-      "type": "AllOf",
       "predicates": [
         {
           "type": "GT",
@@ -317,19 +288,70 @@
           "type": "LT",
           "val": 9
         }
-      ]
+      ],
+      "type": "AllOf"
     },
-    "eq_string_divergence": {
-      "type": "EQ",
-      "val": "person"
+    "all_of_extra_key": {
+      "extra": 1,
+      "predicates": [
+        {
+          "type": "GT",
+          "val": 1
+        }
+      ],
+      "type": "AllOf"
     },
-    "eq_datetime": {
+    "between_boolean_bounds": {
+      "lower": false,
+      "type": "Between",
+      "upper": true
+    },
+    "between_default_inclusive": {
+      "lower": 1,
+      "type": "Between",
+      "upper": 3
+    },
+    "between_string_bounds": {
+      "lower": "a",
+      "type": "Between",
+      "upper": "z"
+    },
+    "between_temporal": {
+      "lower": {
+        "type": "date",
+        "value": "2024-01-01"
+      },
+      "type": "Between",
+      "upper": {
+        "type": "date",
+        "value": "2024-01-31"
+      }
+    },
+    "comparison_object_value": {
       "type": "EQ",
       "val": {
-        "type": "datetime",
-        "value": "2024-01-02T03:04:05+00:00",
-        "timezone": "UTC"
+        "x": 1
       }
+    },
+    "contains_full_options": {
+      "case": false,
+      "flags": 2,
+      "na": false,
+      "pat": "fox",
+      "regex": false,
+      "type": "Contains"
+    },
+    "contains_minimal": {
+      "pat": "fox",
+      "type": "Contains"
+    },
+    "duplicated_keep_false": {
+      "keep": false,
+      "type": "Duplicated"
+    },
+    "duplicated_keep_zero": {
+      "keep": 0,
+      "type": "Duplicated"
     },
     "eq_date": {
       "type": "EQ",
@@ -338,6 +360,18 @@
         "value": "2024-01-02"
       }
     },
+    "eq_datetime": {
+      "type": "EQ",
+      "val": {
+        "timezone": "UTC",
+        "type": "datetime",
+        "value": "2024-01-02T03:04:05+00:00"
+      }
+    },
+    "eq_string_divergence": {
+      "type": "EQ",
+      "val": "person"
+    },
     "eq_time": {
       "type": "EQ",
       "val": {
@@ -345,60 +379,191 @@
         "value": "03:04:05"
       }
     },
-    "between_temporal": {
-      "type": "Between",
-      "lower": {
-        "type": "date",
-        "value": "2024-01-01"
-      },
-      "upper": {
-        "type": "date",
-        "value": "2024-01-31"
-      }
-    },
-    "predicate_extra_key": {
+    "gt_boolean": {
       "type": "GT",
-      "val": 5,
-      "extra": true
-    },
-    "comparison_object_value": {
-      "type": "EQ",
-      "val": {
-        "x": 1
-      }
-    },
-    "between_string_bounds": {
-      "type": "Between",
-      "lower": "a",
-      "upper": "z"
-    },
-    "is_in_datetime": {
-      "type": "IsIn",
-      "options": [
-        {
-          "type": "datetime",
-          "value": "2024-01-02T03:04:05+00:00",
-          "timezone": "UTC"
-        }
-      ]
+      "val": true
     },
     "is_in_date": {
-      "type": "IsIn",
       "options": [
         {
           "type": "date",
           "value": "2024-01-02"
         }
-      ]
+      ],
+      "type": "IsIn"
+    },
+    "is_in_date_datetime": {
+      "options": [
+        {
+          "type": "date",
+          "value": "2024-01-02T03:04:05"
+        }
+      ],
+      "type": "IsIn"
+    },
+    "is_in_date_ordinal": {
+      "options": [
+        {
+          "type": "date",
+          "value": "2024-034"
+        }
+      ],
+      "type": "IsIn"
+    },
+    "is_in_date_week": {
+      "options": [
+        {
+          "type": "date",
+          "value": "2024-W01-2"
+        }
+      ],
+      "type": "IsIn"
+    },
+    "is_in_datetime": {
+      "options": [
+        {
+          "timezone": "UTC",
+          "type": "datetime",
+          "value": "2024-01-02T03:04:05+00:00"
+        }
+      ],
+      "type": "IsIn"
+    },
+    "is_in_datetime_24hour": {
+      "options": [
+        {
+          "type": "datetime",
+          "value": "2024-01-02T24:00"
+        }
+      ],
+      "type": "IsIn"
+    },
+    "is_in_datetime_basic": {
+      "options": [
+        {
+          "type": "datetime",
+          "value": "20240102T030405Z"
+        }
+      ],
+      "type": "IsIn"
+    },
+    "is_in_datetime_date_only": {
+      "options": [
+        {
+          "type": "datetime",
+          "value": "2024-01-02"
+        }
+      ],
+      "type": "IsIn"
+    },
+    "is_in_datetime_frac7": {
+      "options": [
+        {
+          "type": "datetime",
+          "value": "2024-01-02T03:04:05.1234567"
+        }
+      ],
+      "type": "IsIn"
+    },
+    "is_in_datetime_no_timezone": {
+      "options": [
+        {
+          "type": "datetime",
+          "value": "2024-01-02T03:04:05"
+        }
+      ],
+      "type": "IsIn"
+    },
+    "is_in_datetime_offset_hour": {
+      "options": [
+        {
+          "type": "datetime",
+          "value": "2024-01-02T03:04:05+00"
+        }
+      ],
+      "type": "IsIn"
+    },
+    "is_in_malformed_date": {
+      "options": [
+        {
+          "type": "date",
+          "value": "2024-02-30"
+        }
+      ],
+      "type": "IsIn"
+    },
+    "is_in_malformed_datetime": {
+      "options": [
+        {
+          "timezone": "UTC",
+          "type": "datetime",
+          "value": "not-a-date"
+        }
+      ],
+      "type": "IsIn"
+    },
+    "is_in_malformed_time": {
+      "options": [
+        {
+          "type": "time",
+          "value": "25:00:00"
+        }
+      ],
+      "type": "IsIn"
+    },
+    "is_in_mixed_temporal_boolean": {
+      "options": [
+        {
+          "timezone": "UTC",
+          "type": "datetime",
+          "value": "2024-01-02T03:04:05+00:00"
+        },
+        true
+      ],
+      "type": "IsIn"
+    },
+    "is_in_mixed_temporal_numeric": {
+      "options": [
+        {
+          "timezone": "UTC",
+          "type": "datetime",
+          "value": "2024-01-02T03:04:05+00:00"
+        },
+        5
+      ],
+      "type": "IsIn"
+    },
+    "is_in_mixed_temporal_string": {
+      "options": [
+        {
+          "timezone": "UTC",
+          "type": "datetime",
+          "value": "2024-01-02T03:04:05+00:00"
+        },
+        "x"
+      ],
+      "type": "IsIn"
     },
     "is_in_time": {
-      "type": "IsIn",
       "options": [
         {
           "type": "time",
           "value": "03:04:05"
         }
-      ]
+      ],
+      "type": "IsIn"
+    },
+    "predicate_extra_key": {
+      "extra": true,
+      "type": "GT",
+      "val": 5
+    },
+    "startswith_list_pat": {
+      "pat": [
+        "pre",
+        "post"
+      ],
+      "type": "Startswith"
     }
   }
 }

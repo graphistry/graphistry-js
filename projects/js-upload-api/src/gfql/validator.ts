@@ -37,22 +37,75 @@ const predicateTypes = new Set<string>([...Array.from(noArgPredicates), ...Objec
 function rejectExtraKeys(value: JsonObject, allowed: string[], path: string): void {
     for (const key of Object.keys(value)) if (!allowed.includes(key)) fail(`${path}.${key}`, 'unexpected field');
 }
+function validCalendarDate(year: number, month: number, day: number): boolean {
+    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    return year > 0 && month >= 1 && month <= 12 && day >= 1 && day <= days[month - 1];
+}
+function validIsoDate(value: string): boolean {
+    let match = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(value);
+    if (match) return validCalendarDate(Number(match[1]), Number(match[2] ?? 1), Number(match[3] ?? 1));
+    match = /^(\d{4})(\d{2})(\d{2})?$/.exec(value);
+    if (match) return validCalendarDate(Number(match[1]), Number(match[2]), Number(match[3] ?? 1));
+    match = /^(\d{4})-?(\d{3})$/.exec(value);
+    if (match) {
+        const year = Number(match[1]), ordinal = Number(match[2]);
+        const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+        return year > 0 && ordinal >= 1 && ordinal <= (leap ? 366 : 365);
+    }
+    match = /^(\d{4})-?W(\d{2})(?:-?([1-7]))?$/i.exec(value);
+    if (match) {
+        const year = Number(match[1]), week = Number(match[2]), day = Number(match[3] ?? 1);
+        const jan4 = new Date(0);
+        jan4.setUTCFullYear(year, 0, 4);
+        jan4.setUTCHours(0, 0, 0, 0);
+        const weekOneMonday = jan4.getTime() - ((jan4.getUTCDay() + 6) % 7) * 86400000;
+        const actual = new Date(weekOneMonday + ((week - 1) * 7 + day - 1) * 86400000);
+        return year > 0 && week >= 1 && week <= 53 && actual.getUTCFullYear() === year;
+    }
+    return false;
+}
+function validIsoTime(value: string, allowTimezone: boolean): boolean {
+    const match = /^(\d{2})(?::?(\d{2}))?(?::?(\d{2})(?:[.,](\d+))?)?(Z|[+-]\d{2}(?::?\d{2})?)?$/i.exec(value);
+    if (!match || (!allowTimezone && match[5])) return false;
+    const hour = Number(match[1]), minute = Number(match[2] ?? 0), second = Number(match[3] ?? 0);
+    const fraction = match[4];
+    const offset = match[5];
+    const offsetMatch = offset && /^[+-](\d{2})(?::?(\d{2}))?$/.exec(offset);
+    if (hour > 24 || minute > 59 || second > 59) return false;
+    if (hour === 24 && (minute !== 0 || second !== 0 || (fraction !== undefined && /[1-9]/.test(fraction)))) return false;
+    return !offsetMatch || (Number(offsetMatch[1]) <= 23 && Number(offsetMatch[2] ?? 0) <= 59);
+}
+function validIsoDateTime(value: string): boolean {
+    const separator = value.search(/[Tt ]/);
+    const date = separator < 0 ? value : value.slice(0, separator);
+    const time = separator < 0 ? undefined : value.slice(separator + 1);
+    return validIsoDate(date) && (time === undefined || (time.length > 0 && validIsoTime(time, true)));
+}
+function validTemporalString(type: 'datetime' | 'date' | 'time', value: string): boolean {
+    if (type === 'datetime' || type === 'date') return validIsoDateTime(value);
+    if (/[Tt ]/.test(value)) return validIsoDateTime(value);
+    // PyGraphistry parses a bare TimeValue with strptime('%H:%M:%S').
+    const match = /^(\d{2}):(\d{2}):(\d{2})$/.exec(value);
+    return !!match && Number(match[1]) < 24 && Number(match[2]) < 60 && Number(match[3]) < 60;
+}
 function temporalValue(value: unknown, path: string): boolean {
     if (!object(value) || !['datetime', 'date', 'time'].includes(String(value.type))) return false;
-    const type = value.type;
+    const type = value.type as 'datetime' | 'date' | 'time';
     const keys = type === 'datetime' ? ['type', 'value', 'timezone'] : ['type', 'value'];
     rejectExtraKeys(value, keys, path);
     required(value, ['type', 'value'], path);
     string(value.value, `${path}.value`);
+    if (!validTemporalString(type, value.value as string)) fail(`${path}.value`, `expected valid ISO ${type}`);
     if (type === 'datetime' && 'timezone' in value) string(value.timezone, `${path}.timezone`);
     return true;
 }
 function comparisonValue(value: unknown, path: string, allowBuilderExtensions: boolean): void {
-    if ((allowBuilderExtensions && typeof value === 'string') || (typeof value === 'number' && Number.isFinite(value))) return;
+    if ((allowBuilderExtensions && typeof value === 'string') || (typeof value === 'number' && Number.isFinite(value)) || typeof value === 'boolean') return;
     return fail(path, 'expected a number');
 }
 function betweenValue(value: unknown, path: string): 'number' {
-    if (typeof value === 'number' && Number.isFinite(value)) return 'number';
+    if ((typeof value === 'number' && Number.isFinite(value)) || typeof value === 'boolean') return 'number';
     return fail(path, 'expected a number');
 }
 function rejectTemporalOutsideIsInOptions(value: unknown, path: string): void {
@@ -78,7 +131,6 @@ function validatePredicateInternal(value: unknown, path: string, allowStringComp
     if (!predicateTypes.has(type)) return fail(`${path}.type`, `unsupported predicate type '${type}'`);
     if (noArgPredicates.has(type as PredicateType)) { rejectExtraKeys(value, ['type'], path); return; }
     if (type === 'AllOf') {
-        rejectExtraKeys(value, ['type', 'predicates'], path);
         required(value, ['predicates'], path);
         if (!Array.isArray(value.predicates) || value.predicates.length < 1) fail(`${path}.predicates`, 'expected a non-empty array');
         const predicates = value.predicates as unknown[];
@@ -97,8 +149,18 @@ function validatePredicateInternal(value: unknown, path: string, allowStringComp
             if ('inclusive' in value) bool(value.inclusive, `${path}.inclusive`);
             return;
         }
-        case 'IsIn': required(value, ['options'], path); if (!Array.isArray(value.options)) fail(`${path}.options`, 'expected array'); rejectTemporalOutsideIsInOptions(value, path); jsonValue(value.options, `${path}.options`); return;
-        case 'Duplicated': if ('keep' in value && value.keep !== false && value.keep !== 'first' && value.keep !== 'last') fail(`${path}.keep`, "expected 'first', 'last', or false"); return;
+        case 'IsIn': {
+            required(value, ['options'], path);
+            if (!Array.isArray(value.options)) fail(`${path}.options`, 'expected array');
+            const options = value.options as unknown[];
+            const temporal = options.some((option, i) => temporalValue(option, `${path}.options[${i}]`));
+            const numeric = options.some((option) => typeof option === 'number' || typeof option === 'boolean');
+            if (temporal && numeric) fail(`${path}.options`, 'cannot mix temporal and numeric values in IsIn');
+            rejectTemporalOutsideIsInOptions(value, path);
+            jsonValue(value.options, `${path}.options`);
+            return;
+        }
+        case 'Duplicated': if ('keep' in value && value.keep !== false && value.keep !== 0 && value.keep !== 'first' && value.keep !== 'last') fail(`${path}.keep`, "expected 'first', 'last', or false"); return;
         case 'Contains': case 'Match': case 'Fullmatch':
             required(value, ['pat'], path); string(value.pat, `${path}.pat`);
             if ('case' in value) bool(value.case, `${path}.case`);
