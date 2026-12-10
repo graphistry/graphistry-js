@@ -193,7 +193,7 @@ jobs:
         run: node projects/compat-tests/consumer-smoke.mjs
 
   react-compat-matrix:
-    name: React ${{ matrix.fixture }} compatibility (imports, upload, warning audit)
+    name: React ${{ matrix.fixture }}
     needs: build-pack
     runs-on: ubuntu-latest
     timeout-minutes: 20
