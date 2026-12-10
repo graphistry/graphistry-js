@@ -3,6 +3,7 @@ import { build } from 'esbuild';
 import { copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { readdirSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -22,8 +23,8 @@ const tarballs = Object.fromEntries(names.map((name) => {
 const work = await mkdtemp(resolve(tmpdir(), 'graphistry-react-tarball-matrix-'));
 
 function run(command, args, cwd, options = {}) {
-    const result = spawnSync(command, args, { cwd, stdio: options.capture ? 'pipe' : 'inherit', encoding: 'utf8' });
-    if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} failed (${result.status}): ${result.stderr || ''}`);
+    const result = spawnSync(command, args, { cwd, stdio: options.capture ? 'pipe' : 'inherit', encoding: 'utf8', env: options.env });
+    if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} failed (${result.status}): ${result.stderr || result.stdout || ''}`);
     return result.stdout || '';
 }
 
@@ -64,9 +65,11 @@ for (const fixture of fixtures) {
     await writeFile(resolve(cwd, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
     await copyFile(resolve(source, 'package-lock.json'), resolve(cwd, 'package-lock.json'));
     await copyFile(resolve(here, 'react-fixture-runner.cjs'), resolve(cwd, 'test.cjs'));
+    await copyFile(resolve(here, 'react-fixture-runner-esm.mjs'), resolve(cwd, 'test-esm.mjs'));
     await copyFile(resolve(here, 'defaults-only.cjs'), resolve(cwd, 'defaults-only.cjs'));
     if (fixture === 'react18-strict' || fixture === 'react19') {
         await copyFile(resolve(here, 'packed/s5-types.tsx'), resolve(cwd, 's5-types.tsx'));
+        await copyFile(resolve(here, 'published-react-lifecycle.test.mjs'), resolve(cwd, 'published-react-lifecycle.test.mjs'));
     }
     await writeFile(resolve(cwd, 'Graphistry.cjs'), "module.exports = require('@graphistry/client-api-react');\n");
     run('npm', ['install', '--no-audit', '--no-fund', '--legacy-peer-deps'], cwd);
@@ -88,6 +91,8 @@ for (const fixture of fixtures) {
             '--esModuleInterop', '--moduleResolution', 'node', '--module', 'commonjs',
             '--target', 'es2020', 's5-types.tsx'], cwd);
         console.log(`S5 TypeScript 4.6 legacy node floor PASS (${fixture})`);
+        // Hooks + real Graphistry lifecycle on the published package (react-dom/client, StrictMode).
+        run(process.execPath, ['published-react-lifecycle.test.mjs'], cwd);
     }
     const importEntry = resolve(cwd, 'import-smoke.mjs');
     await writeFile(importEntry, [
@@ -114,6 +119,26 @@ for (const fixture of fixtures) {
     assert.equal(directFailures.length, 0,
         fixture + ': direct Node ESM import failed\n' + JSON.stringify(directFailures, null, 2));
     console.log(fixture + ': direct Node package-root and deep ESM imports PASS');
-    run('npm', ['test'], cwd);
+    // Behavioral runner, twice: package root via require (CJS build) and via import (ESM build).
+    // REACT_FIXTURE comes from the fixture's own `npm test` script so both modes match it exactly.
+    const reactFixture = /REACT_FIXTURE=(\S+)/.exec(manifest.scripts?.test || '')?.[1];
+    assert.ok(reactFixture, `${fixture} package.json test script must set REACT_FIXTURE`);
+    const fixtureEnv = { ...process.env, REACT_FIXTURE: reactFixture };
+    const runBehavior = (entry) => {
+        const result = spawnSync(process.execPath, [entry], { cwd, encoding: 'utf8',
+            env: { ...fixtureEnv, A5_WIRE_TRACE_FILE: resolve(cwd, `${entry}.wire.json`) } });
+        assert.equal(result.status, 0, `${fixture} ${entry} failed: ${result.stderr || result.stdout}`);
+        writeFileSync(resolve(cwd, `${entry}.stdout.log`), result.stdout);
+        writeFileSync(resolve(cwd, `${entry}.stderr.log`), result.stderr);
+        return result;
+    };
+    const cjsLog = runBehavior('test.cjs');
+    const esmLog = runBehavior('test-esm.mjs');
+    assert.ok(cjsLog.stdout.trim(), `${fixture}: behavioral runner printed its log`);
+    assert.equal(esmLog.stdout, cjsLog.stdout, `${fixture}: behavioral ESM and CJS stdout logs differ`);
+    assert.equal(esmLog.stderr, cjsLog.stderr, `${fixture}: behavioral ESM and CJS stderr logs differ`);
+    process.stdout.write(cjsLog.stdout);
+    const digest = createHash('sha256').update(cjsLog.stdout).update('\0').update(cjsLog.stderr).digest('hex');
+    console.log(`${fixture}: behavioral CJS/ESM log parity PASS (stdout+stderr sha256 ${digest})`);
 }
 console.log(`Fresh tarball installs PASS: ${fixtures.join(', ')}; npm ls reports exactly one React version per app.`);

@@ -7,7 +7,8 @@
     "test:react-fixture": "node build-react-fixtures.mjs",
     "test:packed": "node test/react-version-check.test.mjs && node packed-smoke.mjs",
     "test:differential": "node offline-differential.mjs",
-    "test:licenses": "node license-metadata.mjs"
+    "test:licenses": "node license-metadata.mjs",
+    "test:framework-consumers": "node build-framework-fixtures.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",
