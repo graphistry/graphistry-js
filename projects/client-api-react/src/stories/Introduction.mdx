@@ -12,6 +12,8 @@ Choose the client that matches your runtime:
 - [`@graphistry/node-api`](https://github.com/graphistry/graphistry-js/tree/master/projects/node-api): uploads from trusted Node.js services.
 - [`@graphistry/js-upload-api/gfql`](https://github.com/graphistry/graphistry-js/tree/master/projects/js-upload-api): client-side GFQL builders and validation.
 
+See the [JS API TypeDoc](https://graphistry.github.io/graphistry-js/jsdocs/) and [Node API TypeDoc](https://graphistry.github.io/graphistry-js/node-tsdocs/) for generated API references. Browser interaction examples use RxJS observables; consult the [RxJS guide](https://rxjs.dev/guide/overview). The [React story source](https://github.com/graphistry/graphistry-js/blob/master/projects/client-api-react/src/stories/Graphistry.stories.jsx) shows how stories are built. In Storybook, use Controls to change dataset and visualization props and inspect the resulting embed.
+
 The `Graphistry` component embeds a visualization. The React `/hooks` API lets dashboard components share its connection and subscribe to selection, labels, and simulation events.
 
 **Security:** keep credentials in a trusted server. Never place Graphistry credentials in browser code or bundles. The Node `Client` and `ClientPKey` upload classes are server-side APIs. Read the [secure architecture guide](https://github.com/graphistry/graphistry-js/blob/master/docs/SECURE_ARCHITECTURE.md) before designing an integration.

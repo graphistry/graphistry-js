@@ -33,7 +33,7 @@ export function Dashboard() {
 }
 ```
 
-The hooks entry point is `@graphistry/client-api-react/hooks` and is available since the release that includes it. `GraphistryProvider` owns the iframe setup; `useGraphistry`, `useSelection`, `useLabels`, `usePlayComplete`, and `useFilters` share that connection and clean up their subscriptions. `useSelection` accepts `withColumns` and `pageSize`; keep one live selection hook per frame and mount it with the option set you need. Selection updates require the server feature flag `flag_unsafe_jsapi_export_row`.
+The hooks entry point is `@graphistry/client-api-react/hooks` and was added in the release recorded in [CHANGELOG.md](https://github.com/graphistry/graphistry-js/blob/master/CHANGELOG.md). `GraphistryProvider` owns the iframe setup; `useGraphistry`, `useSelection`, `useLabels`, `usePlayComplete`, and `useFilters` share that connection and clean up their subscriptions. `useSelection` accepts `withColumns` and `pageSize`; keep one live selection hook per frame and mount it with the option set you need. Selection updates require the server feature flag `flag_unsafe_jsapi_export_row`.
 
 The root component remains available for simpler embeds:
 
@@ -50,6 +50,8 @@ export function App() {
 The package exports frozen `REACT_SETTING_NAMES` and `URL_PARAM_NAMES` arrays. React 16.8.6 and newer are supported. CI checks React 16.14, 17, 18 StrictMode, and 19 StrictMode. See the [compatibility fixtures](../compat-tests/README.md) for the current matrix. The `/hooks` subpath has import/require type declarations; use a TypeScript resolver that honors package exports, such as `node16`, `nodenext`, or `bundler`.
 
 Use the correctly spelled `neighborhoodHighlight` and `neighborhoodHighlightHops` props. Historical `neighbhorhoodHighlight` spellings remain supported with warnings. The `apiKey` prop is deprecated; do not put credentials in browser props or bundles.
+
+See the [React reference](REFERENCE.md) for disconnect callback semantics, pre-connection hook values, icon alias precedence, option merging, standalone bundles, and legacy Less styles.
 
 ## Security and more information
 

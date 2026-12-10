@@ -11,7 +11,7 @@ Graphistry's JavaScript packages cover browser embeds, React dashboards, Node.js
 | Upload files and datasets from a trusted Node.js service | [`@graphistry/node-api`](projects/node-api/README.md) | [Node API reference](https://graphistry.github.io/graphistry-js/node-tsdocs/) |
 | Build and validate GFQL ASTs in JavaScript or TypeScript | [`@graphistry/js-upload-api/gfql`](projects/js-upload-api/README.md) | [GFQL package guide](projects/js-upload-api/README.md#gfql) |
 
-Install the package for the runtime you use; aligned packages work together. The React `/hooks` and GFQL `/gfql` exports are available since the release that includes those exports. Package exports provide ESM/CommonJS declarations for supported Node and TypeScript resolvers.
+Install the package for the runtime you use; aligned packages work together. The React `/hooks` and GFQL `/gfql` exports were added in the releases listed in [CHANGELOG.md](CHANGELOG.md). Package exports provide ESM/CommonJS declarations for supported Node and TypeScript resolvers.
 
 ## Browser embed
 
@@ -31,4 +31,4 @@ The Node package is tested on Node.js 22, 24, and 26. Node.js 20 is a non-blocki
 
 ## Development
 
-See [DEVELOP.md](DEVELOP.md) for repository setup and checks. The packages are npm workspaces; local builds and tests are for contributors, not required to consume published packages.
+See [architecture and sharing](docs/ARCHITECTURE.md) for upload/download separation, file reuse, privacy, and self-hosted deployments. See [DEVELOP.md](DEVELOP.md) for repository setup and checks. The packages are npm workspaces; local builds and tests are for contributors, not required to consume published packages.

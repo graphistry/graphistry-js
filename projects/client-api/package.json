@@ -20,7 +20,8 @@
     "docs",
     "jsdocs",
     "src",
-    "README.md"
+    "README.md",
+    "REFERENCE.md"
   ],
   "scripts": {
     "build": "npm run build:js && npm run build:js:full && npm run build:types && npm run build:docs",

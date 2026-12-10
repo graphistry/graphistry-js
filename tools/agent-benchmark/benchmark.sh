@@ -15,6 +15,10 @@ usage() {
 
 if [[ "$mode" == prepare ]]; then
   [[ -n "$repo_root" && -n "$out" && -f "$repo_root/package.json" ]] || usage
+  repo_abs=$(realpath "$repo_root")
+  out_abs=$(realpath -m "$out")
+  case "$out_abs/" in "$repo_abs/"*) echo "Output must be outside candidate checkout: $out_abs" >&2; exit 1;; esac
+  out=$out_abs
   mkdir -p "$out"
   if find "$out" -mindepth 1 -print -quit | grep -q .; then
     echo "Output directory must be empty: $out" >&2
@@ -41,12 +45,10 @@ if [[ "$mode" == prepare ]]; then
     local app_name=$1
     local app_dir="$out/$app_name"
     mkdir -p "$app_dir/docs" "$app_dir/packages"
-    cp "$repo_root/README.md" "$app_dir/docs/root-README.md"
-    cp "$repo_root/docs/SECURE_ARCHITECTURE.md" "$app_dir/docs/SECURE_ARCHITECTURE.md"
-    cp "$repo_root/projects/client-api/README.md" "$app_dir/docs/client-api.md"
-    cp "$repo_root/projects/client-api-react/README.md" "$app_dir/docs/client-api-react.md"
-    cp "$repo_root/projects/node-api/README.md" "$app_dir/docs/node-api.md"
-    cp "$repo_root/projects/js-upload-api/README.md" "$app_dir/docs/js-upload-api.md"
+    for relative in README.md CHANGELOG.md DEVELOP.md docs/SECURE_ARCHITECTURE.md docs/ARCHITECTURE.md projects/client-api/README.md projects/client-api/REFERENCE.md projects/client-api-react/README.md projects/client-api-react/REFERENCE.md projects/node-api/README.md projects/node-api/REFERENCE.md projects/js-upload-api/README.md projects/compat-tests/README.md; do
+      mkdir -p "$app_dir/docs/$(dirname "$relative")"
+      cp "$repo_root/$relative" "$app_dir/docs/$relative"
+    done
     cp "$packs"/*.tgz "$app_dir/packages/"
     printf '{"name":"%s","version":"0.0.0","private":true,"type":"module","scripts":{"dev":"vite --host 0.0.0.0","typecheck":"tsc --noEmit","build":"vite build"}}\n' "$app_name" > "$app_dir/package.json"
     local pack_json package_path package_name filename rel_tar
@@ -56,7 +58,7 @@ if [[ "$mode" == prepare ]]; then
       rel_tar=$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$app_dir/packages/$filename" "$app_dir")
       npm --prefix "$app_dir" install --save-exact "file:$rel_tar"
     done
-    npm --prefix "$app_dir" install --save-dev --save-exact rxjs@7.8.2 typescript@4.7.4 vite@7.3.8 playwright@1.65.1
+    npm --prefix "$app_dir" install --save-dev --save-exact rxjs@7.8.2 typescript@5.9.3 vite@7.3.8 playwright@1.65.1
     if [[ "$app_name" == "react-dashboard" ]]; then
       npm --prefix "$app_dir" install --save-exact react@17.0.2 react-dom@17.0.2
       npm --prefix "$app_dir" install --save-dev --save-exact @types/react@18.3.32 @types/react-dom@18

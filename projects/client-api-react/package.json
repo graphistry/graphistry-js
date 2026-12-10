@@ -14,7 +14,8 @@
     "assets",
     "dist",
     "docs",
-    "README.md"
+    "README.md",
+    "REFERENCE.md"
   ],
   "description": "React component and hooks for embedding and interacting with Graphistry visualizations.",
   "scripts": {
