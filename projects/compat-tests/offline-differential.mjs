@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { createRequire } from 'node:module';
@@ -29,6 +30,15 @@ const allowlist = JSON.parse(readFileSync(allowlistPath, 'utf8'));
 const baselineAllowlist = allowlist.baselines?.[baselineVersion]
     || (allowlist.baseline === baselineVersion ? allowlist : undefined);
 const expectedFixes = Object.fromEntries((baselineAllowlist?.entries || []).map(({ id, reason }) => [id, reason]));
+// A wire approval names the exact candidate result it approves (sha256 of the sorted candidate
+// trace), so an approved message or value delta cannot silently absorb a further change in the
+// same scenario. Re-approve by reviewing the report's `after` and updating candidateSha256.
+const approvedCandidateDigests = Object.fromEntries((baselineAllowlist?.entries || [])
+    .filter(({ id }) => id.startsWith('wire.'))
+    .map(({ id, candidateSha256 }) => {
+        assert.match(candidateSha256 || '', /^[0-9a-f]{64}$/, `wire approval ${id} must pin candidateSha256`);
+        return [id, candidateSha256];
+    }));
 console.log(`Differential baseline=${baselineVersion} candidate=${candidateVersion} allowlist=${baselineAllowlist ? 'matched' : 'empty (baseline changed)'}`);
 
 function sorted(value) {
@@ -225,10 +235,18 @@ const apiCases = {
     updateZoom: [[1.75]],
 };
 
+const digest = (value) => createHash('sha256').update(JSON.stringify(sorted(value))).digest('hex');
+
 function compare(id, before, after, differences) {
     if (same(before, after)) return;
-    const expectedFix = expectedFixes[id] || null;
-    differences.push({ id, expectedFix, before: sorted(before), after: sorted(after) });
+    const candidateSha256 = digest(after);
+    const pinned = approvedCandidateDigests[id];
+    const expectedFix = (pinned && pinned !== candidateSha256) ? null : (expectedFixes[id] || null);
+    differences.push({
+        id, expectedFix, candidateSha256,
+        ...(pinned ? { approvedCandidateSha256: pinned } : {}),
+        before: sorted(before), after: sorted(after),
+    });
 }
 
 function propValue(binding) {

@@ -214,43 +214,53 @@
     },
     {
       "id": "wire.session.messages",
-      "reason": "The iframe handshake pins graphistry-init-ack, and every later subscription message, to the origin learned from the iframe instead of posting to every origin."
+      "reason": "The iframe handshake pins graphistry-init-ack, and every later subscription message, to the origin learned from the iframe instead of posting to every origin.",
+      "candidateSha256": "0f6244d9cc5fd5ab112a4d0a8f0811bcfc725f241375c0dc143d35abdf4e6b46"
     },
     {
       "id": "wire.selection.messages",
-      "reason": "Selection subscribers share one .selection.labels wire subscription: adding a subscriber with different options replaces the upstream subscription with the merged options instead of opening a second one."
+      "reason": "Selection subscribers share one .selection.labels wire subscription: adding a subscriber with different options replaces the upstream subscription with the merged options instead of opening a second one.",
+      "candidateSha256": "93812576092fec892021bbb17074030dca0bd9c8bc8b2d9b12f3b0d7f695bade"
     },
     {
       "id": "wire.selection.values",
-      "reason": "Each selection subscriber receives its own pageSize/withColumns projection of the shared stream; the basic subscriber (pageSize=2, no columns) no longer sees the detailed subscriber's five points and columns."
+      "reason": "Each selection subscriber receives its own pageSize/withColumns projection of the shared stream; the basic subscriber (pageSize=2, no columns) no longer sees the detailed subscriber's five points and columns.",
+      "candidateSha256": "bb07cd39b7fe66113bdeca2aad7eeaab33f48fa71a8644f2fd376c56ce07a676"
     },
     {
       "id": "wire.labelsPlay.messages",
-      "reason": "labelUpdates and playUpdates share one ref-counted .labels wire subscription per iframe instead of one subscription each."
+      "reason": "labelUpdates and playUpdates share one ref-counted .labels wire subscription per iframe instead of one subscription each.",
+      "candidateSha256": "87ef208b833dd40d165cfd08c56cd689e37bf609460d6aaa1dcc7cd313cc1bc6"
     },
     {
       "id": "wire.reboot.messages",
-      "reason": "After an iframe reboot the shared protocol streams release the stale subscription and subscribe again on the new page (unsubscribe+subscribe per path) instead of re-sending a second subscribe."
+      "reason": "After an iframe reboot the shared protocol streams release the stale subscription and subscribe again on the new page (unsubscribe+subscribe per path) instead of re-sending a second subscribe.",
+      "candidateSha256": "c0ca6ef87519bc6760ff5d4d8d54e97b85a931a82cd0f3ab6dfa5ae99620c26d"
     },
     {
       "id": "wire.reboot.values",
-      "reason": "After an iframe reboot selection and play subscribers are restored: the same selection is re-emitted and a post-reboot play completion is delivered; the older baseline never re-subscribed."
+      "reason": "After an iframe reboot selection and play subscribers are restored: the same selection is re-emitted and a post-reboot play completion is delivered; the older baseline never re-subscribed.",
+      "candidateSha256": "52a8ffdee0924bbb69039969ed62ecd05badf334071101cbf9cf83c35bdaf214"
     },
     {
       "id": "wire.lateLabels.messages",
-      "reason": "A late label subscriber reuses the shared .labels wire subscription instead of opening a second one."
+      "reason": "A late label subscriber reuses the shared .labels wire subscription instead of opening a second one.",
+      "candidateSha256": "87ef208b833dd40d165cfd08c56cd689e37bf609460d6aaa1dcc7cd313cc1bc6"
     },
     {
       "id": "wire.lateLabels.values",
-      "reason": "A late label subscriber receives the current label snapshot (replay) instead of waiting for the next update from the page."
+      "reason": "A late label subscriber receives the current label snapshot (replay) instead of waiting for the next update from the page.",
+      "candidateSha256": "9fb469dc3d9f6076f1fe262589ab31a1e5438f05a3b2751ca2a222a8801c83ec"
     },
     {
       "id": "wire.detached.messages",
-      "reason": "Subscription APIs called after the iframe detaches no longer post a subscribe for the detached frame; only the still-active subscribers' subscribe/unsubscribe pair is sent."
+      "reason": "Subscription APIs called after the iframe detaches no longer post a subscribe for the detached frame; only the still-active subscribers' subscribe/unsubscribe pair is sent.",
+      "candidateSha256": "a5086cca00bac6edfa15156825ddd58fdedefc233d782145e4b707bfab960ef2"
     },
     {
       "id": "wire.detached.values",
-      "reason": "Subscription APIs on a detached iframe report a descriptive 'iframe is detached' error instead of a TypeError from posting to a null contentWindow."
+      "reason": "Subscription APIs on a detached iframe report a descriptive 'iframe is detached' error instead of a TypeError from posting to a null contentWindow.",
+      "candidateSha256": "a2aae0bc8bc2ddbbb47c87afa3a78a94c44b38055cb6c942edd0f570f1bd9ca9"
     }
   ],
   "baselines": {
@@ -317,35 +327,43 @@
       "entries": [
         {
           "id": "wire.selection.messages",
-          "reason": "Selection subscribers share one .selection.labels wire subscription: adding a subscriber with different options replaces the upstream subscription with the merged options instead of opening a second one."
+          "reason": "Selection subscribers share one .selection.labels wire subscription: adding a subscriber with different options replaces the upstream subscription with the merged options instead of opening a second one.",
+          "candidateSha256": "93812576092fec892021bbb17074030dca0bd9c8bc8b2d9b12f3b0d7f695bade"
         },
         {
           "id": "wire.selection.values",
-          "reason": "Each selection subscriber receives its own pageSize/withColumns projection of the shared stream; the basic subscriber (pageSize=2, no columns) no longer sees the detailed subscriber's five points and columns."
+          "reason": "Each selection subscriber receives its own pageSize/withColumns projection of the shared stream; the basic subscriber (pageSize=2, no columns) no longer sees the detailed subscriber's five points and columns.",
+          "candidateSha256": "bb07cd39b7fe66113bdeca2aad7eeaab33f48fa71a8644f2fd376c56ce07a676"
         },
         {
           "id": "wire.labelsPlay.messages",
-          "reason": "labelUpdates and playUpdates share one ref-counted .labels wire subscription per iframe instead of one subscription each."
+          "reason": "labelUpdates and playUpdates share one ref-counted .labels wire subscription per iframe instead of one subscription each.",
+          "candidateSha256": "87ef208b833dd40d165cfd08c56cd689e37bf609460d6aaa1dcc7cd313cc1bc6"
         },
         {
           "id": "wire.reboot.messages",
-          "reason": "After an iframe reboot the shared protocol streams release the stale subscription and subscribe again on the new page (unsubscribe+subscribe per path) instead of re-sending a second subscribe."
+          "reason": "After an iframe reboot the shared protocol streams release the stale subscription and subscribe again on the new page (unsubscribe+subscribe per path) instead of re-sending a second subscribe.",
+          "candidateSha256": "c0ca6ef87519bc6760ff5d4d8d54e97b85a931a82cd0f3ab6dfa5ae99620c26d"
         },
         {
           "id": "wire.lateLabels.messages",
-          "reason": "A late label subscriber reuses the shared .labels wire subscription instead of opening a second one."
+          "reason": "A late label subscriber reuses the shared .labels wire subscription instead of opening a second one.",
+          "candidateSha256": "87ef208b833dd40d165cfd08c56cd689e37bf609460d6aaa1dcc7cd313cc1bc6"
         },
         {
           "id": "wire.lateLabels.values",
-          "reason": "A late label subscriber receives the current label snapshot (replay) instead of waiting for the next update from the page."
+          "reason": "A late label subscriber receives the current label snapshot (replay) instead of waiting for the next update from the page.",
+          "candidateSha256": "9fb469dc3d9f6076f1fe262589ab31a1e5438f05a3b2751ca2a222a8801c83ec"
         },
         {
           "id": "wire.detached.messages",
-          "reason": "Subscription APIs called after the iframe detaches no longer post a subscribe for the detached frame; only the still-active subscribers' subscribe/unsubscribe pair is sent."
+          "reason": "Subscription APIs called after the iframe detaches no longer post a subscribe for the detached frame; only the still-active subscribers' subscribe/unsubscribe pair is sent.",
+          "candidateSha256": "a5086cca00bac6edfa15156825ddd58fdedefc233d782145e4b707bfab960ef2"
         },
         {
           "id": "wire.detached.values",
-          "reason": "Subscription APIs on a detached iframe report a descriptive 'iframe is detached' error instead of a TypeError from posting to a null contentWindow."
+          "reason": "Subscription APIs on a detached iframe report a descriptive 'iframe is detached' error instead of a TypeError from posting to a null contentWindow.",
+          "candidateSha256": "a2aae0bc8bc2ddbbb47c87afa3a78a94c44b38055cb6c942edd0f570f1bd9ca9"
         }
       ],
       "uploadEntries": [
