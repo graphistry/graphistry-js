@@ -1,5 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { ClientType } from './types.js';
+import { GraphistryApiError } from './errors.js';
+
+function responseFromError(error: unknown): unknown {
+    return error instanceof GraphistryApiError && error.response !== undefined ? error.response : error;
+}
 
 
 /**
@@ -249,13 +254,19 @@ export class File {
             return this._fileCreated;
         }
 
-        const fileJsonResults = await client.post(
-            'api/v2/files/',
-            {
-                file_type: this.fileFormat,
-                ...(client.org ? { org_name: client.org } : {}),
-                ...this.createOpts
-            });
+        let fileJsonResults: any;
+        try {
+            fileJsonResults = await client.post(
+                'api/v2/files/',
+                {
+                    file_type: this.fileFormat,
+                    ...(client.org ? { org_name: client.org } : {}),
+                    ...this.createOpts
+                });
+        } catch (error) {
+            this._fileCreateResponse = responseFromError(error);
+            throw error;
+        }
         this._fileCreateResponse = fileJsonResults;
         this._fileID = fileJsonResults.file_id;
         this._fileCreated = !!fileJsonResults.file_id;
@@ -279,11 +290,17 @@ export class File {
             return this._fileUploaded;
         }
         this.fillMetadata(this._data, client);
-        const results = await client.post(
-            `api/v2/upload/files/${this._fileID}${ this.uploadUrlOpts ? `?${this.uploadUrlOpts}` : ''}`,
-            this._data,
-            this.fileFormat != 'json' ? {} : undefined
-        );
+        let results: any;
+        try {
+            results = await client.post(
+                `api/v2/upload/files/${this._fileID}${ this.uploadUrlOpts ? `?${this.uploadUrlOpts}` : ''}`,
+                this._data,
+                this.fileFormat != 'json' ? {} : undefined
+            );
+        } catch (error) {
+            this._fileUploadResponse = responseFromError(error);
+            throw error;
+        }
         this._fileUploadResponse = results;
         this._fileUploaded = !!results.is_uploaded;
         this._fileValidated = !!results.is_valid;

@@ -1,5 +1,5 @@
 import type { RequestOptions } from './types.js';
-import { GraphistryAbortError, GraphistryApiError, GraphistryHttpError, GraphistryNetworkError, GraphistryResponseError, GraphistryTimeoutError } from './errors.js';
+import { GraphistryAbortError, GraphistryApiError, GraphistryAuthError, GraphistryHttpError, GraphistryNetworkError, GraphistryResponseError, GraphistryTimeoutError } from './errors.js';
 
 export abstract class AbstractClient {
     public readonly protocol: string;
@@ -96,6 +96,15 @@ export abstract class AbstractClient {
         return await this.readJson(response, uri);
     }
 
+    protected asAuthError(error: unknown): unknown {
+        if (error instanceof GraphistryHttpError) {
+            return new GraphistryAuthError('Auth token failure', {
+                url: error.url, status: error.status, response: error.response, cause: error
+            });
+        }
+        return error;
+    }
+
     /**
      * @internal
      * Start a login and share it with concurrent requests. A failed login is cleared instead of
@@ -188,7 +197,8 @@ export abstract class AbstractClient {
         }
 
         try {
-            const request = Promise.resolve().then(() => this.fetch(url, { ...init, signal: controller.signal }));
+            const fetchImpl = this.fetch;
+            const request = Promise.resolve().then(() => fetchImpl(url, { ...init, signal: controller.signal }));
             return await Promise.race([request, abortPromise]);
         } catch (error) {
             if (error instanceof GraphistryApiError) throw error;

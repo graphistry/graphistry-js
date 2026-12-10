@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client';
 import '@graphistry/client-api-react/assets/index.css';
 import './style.css';
 import { GraphistryProvider, useFilters, useGraphistry, useSelection } from '@graphistry/client-api-react/hooks';
+import { selectionUpdates } from '@graphistry/client-api-react';
+
+(window as unknown as Window & { graphistrySelectionUpdates: typeof selectionUpdates }).graphistrySelectionUpdates = selectionUpdates;
 
 type SelectedElement = { kind: 'point' | 'edge'; value: unknown; index: number };
 

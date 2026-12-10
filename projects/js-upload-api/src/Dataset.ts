@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { ClientType } from './types.js';
+import { GraphistryApiError } from './errors.js';
 import { File, FileType, EdgeFile, NodeFile } from './File.js';
 import { Mode, ModeAction, Privacy } from './Privacy.js';
 
@@ -340,7 +341,15 @@ export class Dataset {
 
     private async createDataset(client: ClientType, bindings: Record<string, unknown>): Promise<string> {
         this.fillMetadata(bindings, client);
-        const dataJsonResults = await client.post('api/v2/upload/datasets/', bindings);
+        let dataJsonResults: any;
+        try {
+            dataJsonResults = await client.post('api/v2/upload/datasets/', bindings);
+        } catch (error) {
+            this._createDatasetResponse = error instanceof GraphistryApiError && error.response !== undefined
+                ? error.response
+                : error;
+            throw error;
+        }
         this._createDatasetResponse = dataJsonResults;
         const datasetID = dataJsonResults && dataJsonResults.data && dataJsonResults.data.dataset_id;
         this._datasetID = datasetID;

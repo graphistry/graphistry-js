@@ -12,8 +12,14 @@ assert.equal(typeof upload.GraphistryApiError, 'function');
 assert.equal(typeof node.GraphistryTimeoutError, 'function');
 const legacyClient = require('@graphistry/client-api/dist/index.full.cjs.min.js');
 assert.equal(typeof legacyClient.graphistryJS, 'function');
+const extensionlessClient = require('@graphistry/client-api/dist/index.full.cjs.min');
+assert.equal(typeof extensionlessClient.graphistryJS, 'function');
+for (const subpath of ['@graphistry/client-api/README.md', '@graphistry/client-api/docs/index.html']) {
+    assert.ok(require.resolve(subpath), 'unresolvable published subpath: ' + subpath);
+}
 assert.equal(typeof react.Graphistry, 'object');
-for (const name of ['GraphistryProvider', 'useGraphistry', 'useSelection', 'useLabels', 'usePlayComplete', 'useFilters']) assert.equal(typeof hooks[name], 'function', name);
+assert.equal(typeof hooks.GraphistryProvider, 'object', 'forwardRef provider is a React component object');
+for (const name of ['useGraphistry', 'useSelection', 'useLabels', 'usePlayComplete', 'useFilters']) assert.equal(typeof hooks[name], 'function', name);
 const HookConsumer = () => {
     const graph = hooks.useGraphistry();
     const { selection } = hooks.useSelection();

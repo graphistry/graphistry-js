@@ -6,7 +6,7 @@ const shared = {
     bundle: true,
     target: 'es6',
     loader: { '.js': 'jsx' },
-    external: ['react', 'react-dom'],
+    external: ['react', 'react-dom', '@graphistry/client-api', '@graphistry/client-api-react'],
     banner: { js: "'use client';" }
 };
 
