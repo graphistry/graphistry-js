@@ -11,6 +11,53 @@ global.MessageEvent = dom.window.MessageEvent;
 global.requestAnimationFrame = dom.window.requestAnimationFrame.bind(dom.window);
 global.cancelAnimationFrame = dom.window.cancelAnimationFrame.bind(dom.window);
 
+const uploadRequests = [];
+class MockUploadXMLHttpRequest {
+  constructor() {
+    this.listeners = new Map();
+    this.headers = {};
+    this.status = 0;
+    this.readyState = 0;
+    this.response = null;
+  }
+  addEventListener(name, callback) {
+    const listeners = this.listeners.get(name) || [];
+    listeners.push(callback);
+    this.listeners.set(name, listeners);
+  }
+  removeEventListener(name, callback) {
+    this.listeners.set(name, (this.listeners.get(name) || []).filter((item) => item !== callback));
+  }
+  dispatch(name) {
+    for (const callback of this.listeners.get(name) || []) callback.call(this, { type: name, target: this });
+  }
+  open(method, url) {
+    this.method = method;
+    this.url = url;
+    this.readyState = 1;
+  }
+  setRequestHeader(name, value) { this.headers[name] = value; }
+  getAllResponseHeaders() { return 'content-type: application/json\r\n'; }
+  getResponseHeader(name) { return name.toLowerCase() === 'content-type' ? 'application/json' : null; }
+  send(body) {
+    this.body = body;
+    uploadRequests.push(this);
+    setTimeout(async () => {
+      await act(async () => {
+        this.status = 200;
+        this.statusText = 'OK';
+        this.readyState = 4;
+        this.response = { success: true, dataset: 'mock-upload-dataset' };
+        this.dispatch('load');
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    }, 0);
+  }
+  abort() { this.dispatch('abort'); }
+}
+global.XMLHttpRequest = MockUploadXMLHttpRequest;
+dom.window.XMLHttpRequest = MockUploadXMLHttpRequest;
+
 const React = require('react');
 const { jsx } = require('react/jsx-runtime');
 const ReactDOM = require('react-dom');
@@ -175,6 +222,17 @@ function element(session, backgroundColor, callback = onConnected, dataset = 'da
     onUpdateObservableG: (error, value) => updateObservable.push([error, value])
   });
 }
+async function assertPublishedImportStyles() {
+  const rootCjs = require('@graphistry/client-api-react');
+  const rootEsm = await import('@graphistry/client-api-react');
+  const deepCjs = require('@graphistry/client-api-react/dist/index.cjs.js');
+  for (const [style, module] of [['root CJS require', rootCjs], ['dist/index.cjs.js', deepCjs]]) {
+    assert.ok(module.Graphistry, style + ' exposes the Graphistry component');
+  }
+  assert.ok(rootEsm.default && rootEsm.default.Graphistry,
+    'root ESM import exposes the CommonJS package namespace as its default');
+}
+
 function render(value) {
   act(() => {
     if (root) root.render(value);
@@ -196,6 +254,32 @@ async function waitForIdle() {
 
 (async () => {
   const isStrict = process.env.REACT_FIXTURE.endsWith('-strict');
+  await assertPublishedImportStyles();
+  render(React.createElement(Graphistry, {
+    graphistryHost: vizOrigin,
+    apiKey: 'fixture-api-key',
+    nodes: [{ id: 'node-1' }, { id: 'node-2' }],
+    edges: [{ source: 'node-1', target: 'node-2' }],
+    bindings: { idField: 'id', sourceField: 'source', destinationField: 'target' },
+    showLoadingIndicator: false,
+    showSplashScreen: false,
+    onClientAPIConnected: onConnected,
+    onUpdateObservableG: (error, value) => updateObservable.push([error, value])
+  }));
+  await settle();
+  await waitForIdle();
+  assert.equal(uploadRequests.length, 1, 'Graphistry nodes/edges rendered ETLUploader exactly once');
+  const upload = uploadRequests[0];
+  assert.equal(upload.method, 'POST', 'ETLUploader used POST');
+  assert.equal(new URL(upload.url).origin, vizOrigin, 'ETLUploader targeted the mocked Hub origin');
+  assert.equal(new URL(upload.url).pathname, '/etl', 'ETLUploader targeted the upload endpoint');
+  const payload = JSON.parse(upload.body);
+  assert.equal(payload.type, 'edgelist', 'ETLUploader selected the edge-list API');
+  assert.equal(payload.graph.length, 1, 'ETLUploader sent graph edges');
+  assert.equal(payload.labels.length, 2, 'ETLUploader sent node labels');
+  assert.deepEqual(payload.bindings, { idField: 'id', sourceField: 'source', destinationField: 'target' },
+    'ETLUploader sent graph bindings');
+
   await assertDefaultsOnly({ React, jsx, Graphistry, render, strict: isStrict, settle, waitForIdle, rootNode, calls,
     isInitialSetPending: () => delayInitialSetReply });
   render(isStrict ? React.createElement(React.StrictMode, null, element('s1', 'red')) : element('s1', 'red'));
@@ -358,7 +442,14 @@ async function waitForIdle() {
   const clearsAfterUnmount = updateObservable.filter(([error, value]) => error === undefined && value === undefined).length;
   assert.ok(clearsAfterUnmount > clearsBeforeUnmount, 'unmount cleared onUpdateObservableG handles');
   assert.ok(Graphistry.defaultProps && Graphistry.defaultProps.play === 5, 'the component retains its documented defaultProps metadata');
-  if (checksLegacyRef) assert.deepStrictEqual(errors, [], 'detach/unmount produced no React or Falcor transport errors');
+  const unexpectedWarnings = warnings.filter((message) =>
+    !message.includes('ETLUploader will be switching to JWT based methods') &&
+    !/neighbhorhoodHighlight(?:Hops)?" is deprecated/.test(message));
+  assert.deepStrictEqual(unexpectedWarnings, [], 'the full fixture emitted no unexpected console.warn messages');
+  assert.deepStrictEqual(errors, [], 'the full fixture emitted no unexpected console.error messages');
+  const unexpectedActWarnings = actWarnings.filter((message) =>
+    !/^(?:Warning: )?You seem to have overlapping act\(\) calls/.test(message));
+  assert.deepStrictEqual(unexpectedActWarnings, [], 'the full fixture emitted no unexpected React act warnings');
   process.stdout.write(JSON.stringify({ react: React.version, strict: isStrict, connected: connected.length, cleared: clearsAfterUnmount,
     defaultPropsMetadata: Graphistry.defaultProps.play, peerRange: require('@graphistry/client-api-react/package.json').peerDependencies,
     warnings, errors, actWarnings }) + '\n');

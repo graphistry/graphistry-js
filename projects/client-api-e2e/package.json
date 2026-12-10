@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:e2e:browser": "node --test test/*.test.mjs"
+    "test:e2e:browser": "node --test test/*.test.mjs",
+    "test:docs-airgap": "node test/docs-airgap.mjs"
   },
   "devDependencies": {
     "playwright": "^1.65.1",
