@@ -144,7 +144,7 @@ jobs:
           A5_PACK_DIR: ${{ runner.temp }}/a5-packages
         run: |
           npm --prefix projects/compat-tests run test:packed
-      - name: Compare the latest published baseline with the packed candidate
+      - name: Compare pinned published baselines with the packed candidate (strict R2/R3/R4)
         run: projects/compat-tests/run-packed-differential.sh "$RUNNER_TEMP/a5-packages"
 
   stub-browser:

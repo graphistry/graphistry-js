@@ -230,7 +230,10 @@ async function assertPublishedImportStyles() {
     assert.ok(module.Graphistry, style + ' exposes the Graphistry component');
   }
   assert.ok(rootEsm.Graphistry, 'root ESM import exposes the named Graphistry export');
-  assert.equal(rootEsm.default, undefined, 'root ESM import does not fall back to a CommonJS default');
+  assert.ok(rootEsm.default?.Graphistry, 'root ESM default import preserves the published namespace shape');
+  for (const name of ['Client', 'ClientPKey', 'ETLUploader', 'REACT_SETTING_NAMES', 'URL_PARAM_NAMES']) {
+    assert.ok(rootEsm.default[name], `root ESM default namespace includes ${name}`);
+  }
 }
 
 function render(value) {

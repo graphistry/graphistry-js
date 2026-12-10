@@ -26,7 +26,8 @@
     "dist",
     "docs",
     "src",
-    "README.md"
+    "README.md",
+    "README.json"
   ],
   "scripts": {
     "build": "npm run clean:build && npm run build:package && npm run build:tsc && npm run docs:build",

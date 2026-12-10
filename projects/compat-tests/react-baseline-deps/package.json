@@ -1,0 +1,10 @@
+{
+  "name": "@graphistry/private-react-baseline-deps",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Locked React runtime used to render extracted baseline and candidate React bundles in run-packed-differential.sh.",
+  "dependencies": {
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  }
+}

@@ -121,6 +121,8 @@
     "./package.json": "./package.json",
     "./docs/*": "./docs/*",
     "./jsdocs/*": "./jsdocs/*",
-    "./README.md": "./README.md"
+    "./README.md": "./README.md",
+    "./LICENSE": "./LICENSE",
+    "./package": "./package.json"
   }
 }

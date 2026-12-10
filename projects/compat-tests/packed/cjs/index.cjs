@@ -46,6 +46,6 @@ assert.deepEqual(react.URL_PARAM_NAMES, ['play', 'info', 'menu', 'splashAfter', 
 assert.equal(typeof upload.Client, 'function');
 assert.equal(typeof node.Client, 'function');
 const version = require('@graphistry/node-api/package.json').version;
-assert.match(version, /^\d+\.\d+\.\d+$/);
+assert.match(version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/);
 assert.equal(new node.Client('user', 'password').version, version);
 console.log('packed CJS imports PASS');

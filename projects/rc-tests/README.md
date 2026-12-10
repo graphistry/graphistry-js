@@ -1,6 +1,6 @@
 # Release candidate harness
 
-The harness compares with the baseline (latest published, currently 5&#46;1&#46;8). It builds the four public packages, runs their normal prepack/build lifecycle, and saves the resulting `.tgz` files as the release artifact. Tier 1, Tier 2, the nightly smoke, and `tools/rc-test.sh` consume the same tarball layout. The publish job downloads that artifact and publishes those files without rebuilding. Pull-request validation never publishes; publication is gated to an explicitly enabled manual dispatch from `master` or `release/*`.
+The harness compares with every pinned baseline in `baselineRuns` of `projects/compat-tests/intended-diffs.json`. It builds the four public packages, runs their normal prepack/build lifecycle, and saves the resulting `.tgz` files as the release artifact. Tier 1, Tier 2, the nightly smoke, and `tools/rc-test.sh` consume the same tarball layout. The publish job downloads that artifact and publishes those files without rebuilding. Pull-request validation never publishes; publication is gated to an explicitly enabled manual dispatch from `master` or `release/*`.
 
 ## One-time GitHub setup before publishing
 
