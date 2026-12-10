@@ -26,7 +26,7 @@ console.debug = () => {};
 console.info = () => {};
 const messageListeners = () => Array.from(listeners.values()).reduce((a, b) => a + b, 0);
 
-const { graphistryJS, labelUpdates, selectionUpdates, playUpdates, updateSetting, encodeAxis } = await import('../src/index.js');
+const { graphistryJS, labelUpdates, selectionUpdates, subscribeLabels, subscribeSelections, playUpdates, updateSetting, encodeAxis } = await import('../src/index.js');
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -59,8 +59,10 @@ class FakeFrame {
         this.title = 'first cache';
         this.received = [];
         this.dropped = [];
-        // subscription counts per path; the page starts with none, like the viz page
+        // Active subscription counts per path and exact wire options.
         this.subscriptions = {};
+        this.activeSubscriptionOptions = {};
+        this.subscriptionCountsByOptions = {};
         // when set, the next get is answered with this Falcor error
         this.failNextGet = null;
         this.window = { postMessage: (data, targetOrigin) => this.receive(data, targetOrigin) };
@@ -68,6 +70,8 @@ class FakeFrame {
     // the page in the iframe reloads: its subscriptions start empty and it says hello again
     reloadPage(iframe) {
         this.subscriptions = {};
+        this.activeSubscriptionOptions = {};
+        this.subscriptionCountsByOptions = {};
         iframe.load();
         this.init();
     }
@@ -96,9 +100,15 @@ class FakeFrame {
         if (!(this.subscriptions['.labels'] > 0)) return;
         this.toParent({ type: 'graphistry-sub-update', agent: 'graphistryjs', path: '.labels', data: { labels, simulating } });
     }
-    selection(point, edge = []) {
+    selection(point, edge = [], columns = undefined) {
         if (!(this.subscriptions['.selection.labels'] > 0)) return;
-        this.toParent({ type: 'graphistry-sub-update', agent: 'graphistryjs', path: '.selection.labels', data: { point, edge } });
+        const data = { point, edge };
+        if (columns !== undefined) data.columns = columns;
+        this.toParent({ type: 'graphistry-sub-update', agent: 'graphistryjs', path: '.selection.labels', data });
+    }
+    countForOptions(type, path, options) {
+        const key = `${path}:${JSON.stringify(options || null)}`;
+        return this.subscriptionCountsByOptions[`${type}:${key}`] || 0;
     }
     receive(data, targetOrigin) {
         this.received.push({ data, targetOrigin });
@@ -109,8 +119,22 @@ class FakeFrame {
         if (data.type === 'ready') {
             this.init();
         } else if (data.type === 'graphistry-subscribe' || data.type === 'graphistry-unsubscribe') {
-            const count = this.subscriptions[data.path] || 0;
-            this.subscriptions[data.path] = data.type === 'graphistry-subscribe' ? count + 1 : Math.max(0, count - 1);
+            const optionsKey = `${data.path}:${JSON.stringify(data.options || null)}`;
+            if (data.type === 'graphistry-subscribe') {
+                const active = this.activeSubscriptionOptions[data.path] || (this.activeSubscriptionOptions[data.path] = []);
+                active.push(optionsKey);
+                this.subscriptions[data.path] = active.length;
+                const countKey = `subscribe:${optionsKey}`;
+                this.subscriptionCountsByOptions[countKey] = (this.subscriptionCountsByOptions[countKey] || 0) + 1;
+            } else {
+                const active = this.activeSubscriptionOptions[data.path] || [];
+                const removedKey = active.pop();
+                this.subscriptions[data.path] = active.length;
+                if (removedKey) {
+                    const countKey = `unsubscribe:${removedKey}`;
+                    this.subscriptionCountsByOptions[countKey] = (this.subscriptionCountsByOptions[countKey] || 0) + 1;
+                }
+            }
         } else if (data.type === 'falcor-operation' && data.method === 'get' && this.failNextGet) {
             const error = this.failNextGet;
             this.failNextGet = null;
@@ -289,19 +313,34 @@ test('same-option selection subscribers share a ref-counted stream across Graphi
     a.sub.unsubscribe();
 });
 
-test('selection options use separate streams and late play subscribers receive only future completions', async () => {
+test('selection options merge on one path, project per subscriber, and play completion is future-only', async () => {
     const frame = new FakeFrame({ workbook: 'w-options', view: 'v-options' });
     const a = connect(new FakeIframe(frame));
     await waitFor(() => a.states.length >= 1, 'state');
-    const basic = selectionUpdates(a.latest()).subscribe(() => {});
-    const detailed = selectionUpdates(a.latest().clone(), { withColumns: true, pageSize: 25 }).subscribe(() => {});
-    const selectionSubscribes = frame.received.filter(({ data }) => data.type === 'graphistry-subscribe' && data.path === '.selection.labels');
-    assert.equal(selectionSubscribes.length, 2, 'different option sets have independent protocol subscriptions');
-    assert.deepStrictEqual(selectionSubscribes.map(({ data }) => data.options), [
-        { withColumns: false, pageSize: 1000 }, { withColumns: true, pageSize: 25 }
-    ]);
-    basic.unsubscribe();
+    const basicSeen = [];
+    const detailedSeen = [];
+    const basicOptions = { withColumns: false, pageSize: 2 };
+    const detailedOptions = { withColumns: true, pageSize: 5 };
+    const basic = selectionUpdates(a.latest(), basicOptions).subscribe((value) => basicSeen.push(value));
+    await waitFor(() => frame.countForOptions('subscribe', '.selection.labels', basicOptions) === 1, 'basic selection subscription');
+    const detailed = selectionUpdates(a.latest().clone(), detailedOptions).subscribe((value) => detailedSeen.push(value));
+    await waitFor(() => frame.countForOptions('subscribe', '.selection.labels', { withColumns: true, pageSize: 5 }) === 1, 'merged selection subscription');
+    assert.equal(frame.subscriptions['.selection.labels'], 1, 'only one upstream subscription exists for the path');
+    assert.equal(frame.countForOptions('unsubscribe', '.selection.labels', basicOptions), 1, 'the old options were unsubscribed before replacing them');
+
+    frame.selection([1, 2, 3, 4, 5, 6], ['e1', 'e2', 'e3'], { point: ['name'], edge: ['weight'] });
+    await waitFor(() => basicSeen.length === 1 && detailedSeen.length === 1, 'both option projections');
+    assert.deepEqual(basicSeen[0], { point: [1, 2], edge: ['e1', 'e2'] }, 'basic subscriber is sliced and columns are stripped');
+    assert.deepEqual(detailedSeen[0], { point: [1, 2, 3, 4, 5], edge: ['e1', 'e2', 'e3'], columns: { point: ['name'], edge: ['weight'] } });
+
     detailed.unsubscribe();
+    await waitFor(() => frame.countForOptions('subscribe', '.selection.labels', basicOptions) === 2, 'survivor-only resubscription');
+    assert.equal(frame.subscriptions['.selection.labels'], 1, 'surviving subscriber keeps the path active');
+    frame.selection([7, 8, 9], [], { point: ['extra'] });
+    await waitFor(() => basicSeen.length === 2, 'survivor receives projected update');
+    assert.deepEqual(basicSeen[1], { point: [7, 8], edge: [] });
+    basic.unsubscribe();
+    await waitFor(() => frame.subscriptions['.selection.labels'] === 0, 'last selection unsubscribe');
 
     const firstCompletions = [];
     const firstPlay = playUpdates(a.latest()).subscribe((value) => firstCompletions.push(value));
@@ -319,6 +358,97 @@ test('selection options use separate streams and late play subscribers receive o
     frame.labels([], false);
     await waitFor(() => lateCompletions.length === 1, 'future play completion reaches late subscriber');
     latePlay.unsubscribe();
+    a.sub.unsubscribe();
+});
+
+test('late label subscribers receive the current labels snapshot', async () => {
+    const frame = new FakeFrame({ workbook: 'w-label-replay', view: 'v-label-replay' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    const firstEvents = [];
+    const first = subscribeLabels({ g: a.latest(), onChange: (event) => firstEvents.push(event) });
+    await waitFor(() => frame.subscriptions['.labels'] === 1, 'one labels protocol stream');
+    frame.labels([{ id: 'visible', pageX: 12, pageY: 34 }]);
+    await waitFor(() => firstEvents.some(({ id, tag }) => id === 'visible' && tag === 'added'), 'initial label event');
+
+    const lateEvents = [];
+    const late = subscribeLabels({ g: a.latest().clone(), onChange: (event) => lateEvents.push(event) });
+    await waitFor(() => lateEvents.some(({ id, tag }) => id === 'visible' && tag === 'added'), 'replayed label snapshot');
+    assert.equal(frame.received.filter(({ data }) => data.type === 'graphistry-subscribe' && data.path === '.labels').length, 1);
+    first.unsubscribe();
+    late.unsubscribe();
+    a.sub.unsubscribe();
+});
+
+test('subscription APIs report detached frames and reject conflicting origins', async () => {
+    const detached = { subscriptionAPIVersion: 1, iFrame: { contentWindow: null }, expectedOrigin: 'https://viz.test' };
+    for (const [name, stream] of [
+        ['selectionUpdates', selectionUpdates(detached)], ['labelUpdates', labelUpdates(detached)], ['playUpdates', playUpdates(detached)]
+    ]) await new Promise((resolve, reject) => stream.subscribe({ error: (error) => { assert.match(error.message, /detached/); resolve(); }, complete: () => reject(new Error(`${name} completed instead of reporting detach`)) }));
+    const selectionErrors = [];
+    subscribeSelections({ g: detached, onChange: () => {}, onError: (error) => selectionErrors.push(error) });
+    await waitFor(() => selectionErrors.length === 1, 'subscribeSelections detach error');
+    const labelErrors = [];
+    subscribeLabels({ g: detached, onChange: () => {}, onError: (error) => labelErrors.push(error) });
+    await waitFor(() => labelErrors.length === 1, 'subscribeLabels detach error');
+
+    const attachedFrame = new FakeFrame({ workbook: 'w-detach-live', view: 'v-detach-live' });
+    const attachedIframe = new FakeIframe(attachedFrame);
+    const attached = connect(attachedIframe);
+    await waitFor(() => attached.states.length >= 1, 'attached graph state');
+    const activeSelection = selectionUpdates(attached.latest()).subscribe(() => {});
+    const activeLabels = labelUpdates(attached.latest()).subscribe(() => {});
+    const activePlay = playUpdates(attached.latest()).subscribe(() => {});
+    await waitFor(() => attachedFrame.subscriptions['.selection.labels'] === 1 && attachedFrame.subscriptions['.labels'] === 1, 'active protocol paths');
+    attachedIframe.contentWindow = null;
+    for (const [name, stream] of [
+        ['selectionUpdates after detach', selectionUpdates(attached.latest().clone())],
+        ['labelUpdates after detach', labelUpdates(attached.latest().clone())],
+        ['playUpdates after detach', playUpdates(attached.latest().clone())]
+    ]) await new Promise((resolve, reject) => stream.subscribe({ error: (error) => { assert.match(error.message, /detached/); resolve(); }, complete: () => reject(new Error(`${name} completed instead of reporting detach`)) }));
+    activeSelection.unsubscribe(); activeLabels.unsubscribe(); activePlay.unsubscribe(); attached.sub.unsubscribe();
+
+    const frame = new FakeFrame({ workbook: 'w-origins', view: 'v-origins' });
+    const a = connect(new FakeIframe(frame), { expectedOrigin: frame.origin });
+    await waitFor(() => a.states.length >= 1, 'state');
+    const first = selectionUpdates(a.latest()).subscribe(() => {});
+    const conflicting = a.latest().clone();
+    conflicting.expectedOrigin = 'https://other.test';
+    const originErrors = [];
+    const second = selectionUpdates(conflicting).subscribe({ error: (error) => originErrors.push(error) });
+    await waitFor(() => originErrors.length === 1, 'conflicting origin error');
+    assert.match(originErrors[0].message, /conflicting origins/);
+    first.unsubscribe();
+    second.unsubscribe();
+    a.sub.unsubscribe();
+});
+
+test('selection distinctness and play pairwise state reset after iframe reboot', async () => {
+    const frame = new FakeFrame({ workbook: 'w-reboot-subscriptions', view: 'v-reboot-subscriptions' });
+    const iframe = new FakeIframe(frame);
+    const a = connect(iframe);
+    await waitFor(() => a.states.length >= 1, 'state');
+    const selections = [];
+    const selectionSub = selectionUpdates(a.latest()).subscribe((value) => selections.push(value.point.join(',')));
+    await waitFor(() => frame.subscriptions['.selection.labels'] === 1, 'selection subscription');
+    frame.selection([1]);
+    await waitFor(() => selections.length === 1, 'initial selection');
+    const completions = [];
+    const playSub = playUpdates(a.latest()).subscribe((value) => completions.push(value));
+    await waitFor(() => frame.subscriptions['.labels'] === 1, 'play labels subscription');
+    frame.labels([], true);
+    frame.reloadPage(iframe);
+    await waitFor(() => frame.subscriptions['.selection.labels'] === 1 && frame.subscriptions['.labels'] === 1, 'subscriptions restored after reload');
+    frame.selection([1]);
+    await waitFor(() => selections.length === 2, 'same selection is emitted after reboot resets distinctness');
+    frame.labels([], false);
+    await tick(20);
+    assert.equal(completions.length, 0, 'pre-reboot simulation state does not form a completion pair across frames');
+    frame.labels([], true);
+    frame.labels([], false);
+    await waitFor(() => completions.length === 1, 'post-reboot play completion');
+    selectionSub.unsubscribe();
+    playSub.unsubscribe();
     a.sub.unsubscribe();
 });
 
