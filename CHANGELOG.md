@@ -25,6 +25,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 * Fixed React prop updates, panel closing, in-flight update handling, and unmount cleanup across supported React versions.
 * Avoided default-only background writes, deduplicated initial settings per iframe Model, and kept prop updates bound to a reloaded Model.
 * Fixed CommonJS package version reporting and the minified full-bundle build output.
+* Fixed direct Node ESM imports with React 16/17 by removing the JSX runtime subpath import from the React package build.
 * Fixed upload URL encoding, stale-setting checks, and error reporting for failed authentication and uploads.
 
 ### Security
