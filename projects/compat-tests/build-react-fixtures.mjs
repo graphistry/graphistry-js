@@ -96,6 +96,19 @@ for (const fixture of fixtures) {
         outfile: importBundle, logLevel: 'silent' });
     await import(pathToFileURL(importBundle));
     console.log(fixture + ': packed root/deep ESM imports PASS');
+    const directNodeImports = [
+        ['package root', "import * as root from '@graphistry/client-api-react'; if (!root.Graphistry) throw new Error('Missing root Graphistry export');"],
+        ['deep ESM file', "import { Graphistry } from '@graphistry/client-api-react/dist/index.esm.js'; if (!Graphistry) throw new Error('Missing deep Graphistry export');"]
+    ].map(([label, source]) => {
+        const result = spawnSync(process.execPath, ['--input-type=module', '--eval', source], {
+            cwd, encoding: 'utf8'
+        });
+        return { label, status: result.status, stdout: result.stdout, stderr: result.stderr };
+    });
+    const directFailures = directNodeImports.filter(({ status }) => status !== 0);
+    assert.equal(directFailures.length, 0,
+        fixture + ': direct Node ESM import failed\n' + JSON.stringify(directFailures, null, 2));
+    console.log(fixture + ': direct Node package-root and deep ESM imports PASS');
     run('npm', ['test'], cwd);
 }
 console.log(`Fresh tarball installs PASS: ${fixtures.join(', ')}; npm ls reports exactly one React version per app.`);
