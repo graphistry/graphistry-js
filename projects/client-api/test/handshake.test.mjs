@@ -880,6 +880,111 @@ test('encodeAxis accepts row arrays and { rows } and rejects invalid shapes', as
 });
 
 
+test('selection option changes suppress identical resubscribe snapshots', async () => {
+    const frame = new FakeFrame({ workbook: 'w-resub-snapshot', view: 'v-resub-snapshot' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    const seen = [];
+    const basic = selectionUpdates(a.latest(), { withColumns: false, pageSize: 2 }).subscribe((value) => seen.push(value));
+    await waitFor(() => frame.subscriptions['.selection.labels'] === 1, 'basic subscription');
+    frame.selection([1, 2, 3], ['e1', 'e2'], { point: ['name'] });
+    await waitFor(() => seen.length === 1, 'initial snapshot');
+    const detailed = selectionUpdates(a.latest().clone(), { withColumns: true, pageSize: 5 }).subscribe(() => {});
+    await waitFor(() => frame.countForOptions('subscribe', '.selection.labels', { withColumns: true, pageSize: 5 }) === 1, 'wider resubscribe');
+    frame.selection([1, 2, 3], ['e1', 'e2'], { point: ['name'] });
+    await tick(20);
+    assert.equal(seen.length, 1, 'an identical snapshot after option resubscribe is not duplicated');
+    detailed.unsubscribe();
+    basic.unsubscribe();
+    a.sub.unsubscribe();
+});
+
+test('selection subscribers receive isolated columns and null/zero pageSize passes through', async () => {
+    const frame = new FakeFrame({ workbook: 'w-selection-isolation', view: 'v-selection-isolation' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    const mutated = [];
+    const untouched = [];
+    const first = selectionUpdates(a.latest(), { withColumns: true, pageSize: 2 }).subscribe((value) => {
+        mutated.push(value);
+        if (value.columns) value.columns.point[0] = 'changed';
+    });
+    const second = selectionUpdates(a.latest().clone(), { withColumns: true, pageSize: 4 }).subscribe((value) => untouched.push(value));
+    await waitFor(() => frame.subscriptions['.selection.labels'] === 1, 'shared selection subscription');
+    frame.selection([1, 2, 3, 4, 5], ['a', 'b', 'c', 'd', 'e'], { point: ['name', 'age'], edge: ['weight'] });
+    await waitFor(() => mutated.length === 1 && untouched.length === 1, 'isolated projections');
+    assert.deepEqual(mutated[0].point, [1, 2]);
+    assert.deepEqual(mutated[0].edge, ['a', 'b']);
+    assert.deepEqual(untouched[0].point, [1, 2, 3, 4]);
+    assert.deepEqual(untouched[0].edge, ['a', 'b', 'c', 'd']);
+    assert.deepEqual(untouched[0].columns, { point: ['name', 'age'], edge: ['weight'] }, 'a subscriber cannot mutate another subscriber columns');
+    first.unsubscribe();
+    second.unsubscribe();
+
+    const nullSized = [];
+    const zeroSized = [];
+    const noLimitA = selectionUpdates(a.latest(), { withColumns: true, pageSize: null }).subscribe((value) => nullSized.push(value));
+    const noLimitB = selectionUpdates(a.latest().clone(), { withColumns: true, pageSize: 0 }).subscribe((value) => zeroSized.push(value));
+    await waitFor(() => frame.subscriptions['.selection.labels'] === 1, 'unlimited selection subscription');
+    frame.selection([6, 7, 8], ['f', 'g', 'h'], { point: ['id'] });
+    await waitFor(() => nullSized.length === 1 && zeroSized.length === 1, 'null and zero page size');
+    assert.deepEqual(nullSized[0].point, [6, 7, 8]);
+    assert.deepEqual(nullSized[0].edge, ['f', 'g', 'h']);
+    assert.deepEqual(zeroSized[0].point, [6, 7, 8]);
+    noLimitA.unsubscribe();
+    noLimitB.unsubscribe();
+    a.sub.unsubscribe();
+});
+
+test('detaching during option cleanup does not error surviving selection subscribers', async () => {
+    const frame = new FakeFrame({ workbook: 'w-detach-resubscribe', view: 'v-detach-resubscribe' });
+    const iframe = new FakeIframe(frame);
+    const a = connect(iframe);
+    await waitFor(() => a.states.length >= 1, 'state');
+    const errors = [];
+    const survivor = selectionUpdates(a.latest(), { withColumns: false, pageSize: 2 }).subscribe({ error: (error) => errors.push(error) });
+    const temporary = selectionUpdates(a.latest().clone(), { withColumns: true, pageSize: 5 }).subscribe({ error: (error) => errors.push(error) });
+    await waitFor(() => frame.subscriptions['.selection.labels'] === 1, 'merged selection subscription');
+    iframe.contentWindow = null;
+    temporary.unsubscribe();
+    await tick(20);
+    assert.deepEqual(errors, [], 'a detach during cleanup does not send a new detached error to survivors');
+    assert.equal(survivor.closed, false, 'surviving subscriber remains active');
+    survivor.unsubscribe();
+    a.sub.unsubscribe();
+});
+
+test('selection, labels, and play registries evict after last unsubscribe and allow origin reuse', async () => {
+    const frame = new FakeFrame({ workbook: 'w-origin-reuse', view: 'v-origin-reuse' });
+    const iframe = new FakeIframe(frame);
+    const first = connect(iframe, { expectedOrigin: frame.origin });
+    await waitFor(() => first.states.length >= 1, 'first state');
+    const selectionA = selectionUpdates(first.latest()).subscribe(() => {});
+    const labelsA = labelUpdates(first.latest()).subscribe(() => {});
+    const playA = playUpdates(first.latest()).subscribe(() => {});
+    await waitFor(() => frame.subscriptions['.selection.labels'] === 1 && frame.subscriptions['.labels'] === 1, 'first protocol paths');
+    selectionA.unsubscribe();
+    labelsA.unsubscribe();
+    playA.unsubscribe();
+    await waitFor(() => frame.subscriptions['.selection.labels'] === 0 && frame.subscriptions['.labels'] === 0, 'last protocol unsubscriptions');
+    first.sub.unsubscribe();
+
+    frame.origin = 'https://second-viz.test';
+    const second = connect(iframe, { expectedOrigin: frame.origin });
+    await waitFor(() => second.states.length >= 1, 'second state from reused iframe');
+    const errors = [];
+    const selectionB = selectionUpdates(second.latest()).subscribe({ error: (error) => errors.push(error) });
+    const labelsB = labelUpdates(second.latest()).subscribe({ error: (error) => errors.push(error) });
+    const playB = playUpdates(second.latest()).subscribe({ error: (error) => errors.push(error) });
+    await waitFor(() => frame.subscriptions['.selection.labels'] === 1 && frame.subscriptions['.labels'] === 1, 'second protocol paths');
+    assert.deepEqual(errors, [], 'no stale origin or cached error survives last unsubscribe');
+    selectionB.unsubscribe();
+    labelsB.unsubscribe();
+    playB.unsubscribe();
+    second.sub.unsubscribe();
+});
+
+
 let failed = 0;
 for (const { name, fn } of tests) {
     try {

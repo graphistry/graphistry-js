@@ -1502,10 +1502,9 @@ export function updateZoom(level) {
 chainList.updateZoom = updateZoom;
 
 // Protocol streams are shared by the iframe element, not GraphistryState: every graph update
-// clones the state object. The iframe key remains valid while contentWindow is temporarily null.
+// clones the state object. Entries live only while their path has an active subscriber.
 const frameProtocolStreams = new WeakMap();
 const frameSelectionStreams = new WeakMap();
-const framePlayStreams = new WeakMap();
 const FRAME_REBOOT_EVENT = Object.freeze({ type: 'graphistry-internal-frame-reboot' });
 const SELECTION_PATH = '.selection.labels';
 const LABELS_PATH = '.labels';
@@ -1513,7 +1512,7 @@ const LABELS_PATH = '.labels';
 function protocolEntry(g, path, initialOptions = null) {
     const iframe = g && g.iFrame;
     if (!iframe || !iframe.contentWindow) {
-        return { error: throwError(() => new Error(`Protocol subscription ${path} is unavailable because its iframe is detached.`)) };
+        return { error: throwError(() => new Error('Protocol subscription ' + path + ' is unavailable because its iframe is detached.')) };
     }
     let streams = frameProtocolStreams.get(iframe);
     if (!streams) {
@@ -1524,21 +1523,24 @@ function protocolEntry(g, path, initialOptions = null) {
     const targetOrigin = g.targetOrigin || '*';
     let entry = streams.get(path);
     if (entry && (entry.expectedOrigin !== expectedOrigin || entry.targetOrigin !== targetOrigin)) {
-        return { error: throwError(() => new Error(`Protocol subscription ${path} received conflicting origins for one iframe.`)) };
+        return { error: throwError(() => new Error('Protocol subscription ' + path + ' received conflicting origins for one iframe.')) };
     }
     if (!entry) {
         const options = new BehaviorSubject(initialOptions);
-        const source = options.pipe(
+        const shared = options.pipe(
             distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
-            switchMap((subscriptionOptions) => merge(of(null), frameReboots(g)).pipe(
-                switchMap(() => {
+            switchMap((subscriptionOptions) => merge(
+                of(null),
+                frameReboots(g).pipe(map(() => FRAME_REBOOT_EVENT))
+            ).pipe(
+                switchMap((reboot) => {
                     const contentWindow = iframe.contentWindow;
-                    if (!contentWindow) return of(FRAME_REBOOT_EVENT);
+                    if (!contentWindow) return reboot ? of(FRAME_REBOOT_EVENT) : of();
                     const message = { type: 'graphistry-subscribe', agent: 'graphistryjs', path };
                     if (subscriptionOptions) message.options = subscriptionOptions;
                     contentWindow.postMessage(message, targetOrigin);
                     return new Observable((subscriber) => {
-                        subscriber.next(FRAME_REBOOT_EVENT);
+                        if (reboot) subscriber.next(FRAME_REBOOT_EVENT);
                         const messages = frameMessages(contentWindow, expectedOrigin).pipe(
                             filter((value) => value && value.type === 'graphistry-sub-update' && value.path === path),
                             map((value) => value.data)
@@ -1552,7 +1554,22 @@ function protocolEntry(g, path, initialOptions = null) {
             )),
             path === LABELS_PATH ? shareReplay({ bufferSize: 1, refCount: true }) : share()
         );
-        entry = { expectedOrigin, targetOrigin, options, stream: source };
+        entry = { expectedOrigin, targetOrigin, options, subscribers: 0, playStream: null, stream: null };
+        entry.stream = new Observable((subscriber) => {
+            entry.subscribers += 1;
+            const subscription = shared.subscribe(subscriber);
+            return () => {
+                subscription.unsubscribe();
+                entry.subscribers -= 1;
+                if (entry.subscribers === 0) {
+                    const currentStreams = frameProtocolStreams.get(iframe);
+                    if (currentStreams && currentStreams.get(path) === entry) {
+                        currentStreams.delete(path);
+                        if (currentStreams.size === 0) frameProtocolStreams.delete(iframe);
+                    }
+                }
+            };
+        });
         streams.set(path, entry);
     } else if (JSON.stringify(entry.options.value) !== JSON.stringify(initialOptions)) {
         entry.options.next(initialOptions);
@@ -1561,27 +1578,34 @@ function protocolEntry(g, path, initialOptions = null) {
 }
 
 function frameProtocolUpdates(g, path, options = null) {
-    const resolved = protocolEntry(g, path, options);
-    return resolved.error || resolved.entry.stream;
+    return new Observable((subscriber) => {
+        const resolved = protocolEntry(g, path, options);
+        return (resolved.error || resolved.entry.stream).subscribe(subscriber);
+    });
 }
 
 function mergedSelectionOptions(records) {
+    const unlimited = records.some(({ options }) => options.pageSize == null || options.pageSize === 0);
     return {
         withColumns: records.some(({ options }) => options.withColumns),
-        pageSize: Math.max(...records.map(({ options }) => options.pageSize))
+        pageSize: unlimited ? 0 : Math.max(...records.map(({ options }) => options.pageSize))
     };
 }
 function equalSelectionOptions(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
-function sameSelection(a, b) {
-    const same = (left, right) => Array.isArray(left) && Array.isArray(right)
-        && left.length === right.length && left.every((value, index) => value === right[index]);
-    return same(a && a.point, b && b.point) && same(a && a.edge, b && b.edge);
+function sameSelection(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+function cloneSelectionValue(value) {
+    if (Array.isArray(value)) return value.map(cloneSelectionValue);
+    if (value && typeof value === 'object') {
+        return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, cloneSelectionValue(item)]));
+    }
+    return value;
 }
 function projectSelection(value, options) {
     if (!value || typeof value !== 'object') return value;
-    const projected = { ...value };
-    if (Array.isArray(value.point)) projected.point = value.point.slice(0, options.pageSize);
-    if (Array.isArray(value.edge)) projected.edge = value.edge.slice(0, options.pageSize);
+    const projected = cloneSelectionValue(value);
+    const limit = options.pageSize == null || options.pageSize === 0 ? undefined : options.pageSize;
+    if (Array.isArray(projected.point)) projected.point = limit === undefined ? projected.point : projected.point.slice(0, limit);
+    if (Array.isArray(projected.edge)) projected.edge = limit === undefined ? projected.edge : projected.edge.slice(0, limit);
     if (!options.withColumns) delete projected.columns;
     return projected;
 }
@@ -1593,16 +1617,20 @@ function updateSelectionUpstream(g, iframe, state) {
         state.hasLatest = false;
         state.hasPrevious = false;
         const streams = frameSelectionStreams.get(iframe);
-        if (streams) streams.delete(SELECTION_PATH);
+        if (streams) {
+            streams.delete(SELECTION_PATH);
+            if (streams.size === 0) frameSelectionStreams.delete(iframe);
+        }
         return;
     }
+    // The iframe can disappear between a hook cleanup and another subscriber's option update.
+    // Keep its current stream alive for survivors; never replace it with a detached-frame error.
+    if (!iframe.contentWindow) return;
     const records = [...state.records];
     const options = mergedSelectionOptions(records);
     if (state.upstream && equalSelectionOptions(state.options, options)) return;
     if (state.upstream) state.upstream.unsubscribe();
     state.options = options;
-    state.hasLatest = false;
-    state.hasPrevious = false;
     state.upstream = frameProtocolUpdates(g, SELECTION_PATH, options).subscribe({
         next: (value) => {
             if (value === FRAME_REBOOT_EVENT) {
@@ -1611,9 +1639,9 @@ function updateSelectionUpstream(g, iframe, state) {
                 return;
             }
             if (state.hasPrevious && sameSelection(state.previous, value)) return;
-            state.previous = value;
+            state.previous = cloneSelectionValue(value);
             state.hasPrevious = true;
-            state.latest = value;
+            state.latest = cloneSelectionValue(value);
             state.hasLatest = true;
             for (const record of state.records) record.subscriber.next(projectSelection(value, record.options));
         },
@@ -1622,6 +1650,12 @@ function updateSelectionUpstream(g, iframe, state) {
             state.records.clear();
             state.upstream = null;
             state.hasLatest = false;
+            state.hasPrevious = false;
+            const streams = frameSelectionStreams.get(iframe);
+            if (streams && streams.get(SELECTION_PATH) === state) {
+                streams.delete(SELECTION_PATH);
+                if (streams.size === 0) frameSelectionStreams.delete(iframe);
+            }
         }
     });
 }
@@ -1864,21 +1898,24 @@ export function playUpdates(g) {
     if (!g || !(g.subscriptionAPIVersion >= 1)) {
         return throwError(() => new Error('playUpdates is not available the currently embedded graphistry viz.'));
     }
-    const iframe = g && g.iFrame;
-    if (!iframe || !iframe.contentWindow) {
-        return throwError(() => new Error('playUpdates is not available because its iframe is detached.'));
-    }
-    let streams = framePlayStreams.get(iframe);
-    if (!streams) {
-        streams = frameProtocolUpdates(g, LABELS_PATH).pipe(
-            pairwise(),
-            filter(([previous, current]) => previous !== FRAME_REBOOT_EVENT
-                && current !== FRAME_REBOOT_EVENT && previous.simulating && !current.simulating),
-            share()
-        );
-        framePlayStreams.set(iframe, streams);
-    }
-    return streams;
+    return new Observable((subscriber) => {
+        const iframe = g && g.iFrame;
+        if (!iframe || !iframe.contentWindow) {
+            return throwError(() => new Error('playUpdates is not available because its iframe is detached.')).subscribe(subscriber);
+        }
+        const resolved = protocolEntry(g, LABELS_PATH);
+        if (resolved.error) return resolved.error.subscribe(subscriber);
+        const { entry } = resolved;
+        if (!entry.playStream) {
+            entry.playStream = entry.stream.pipe(
+                pairwise(),
+                filter(([previous, current]) => previous !== FRAME_REBOOT_EVENT
+                    && current !== FRAME_REBOOT_EVENT && previous.simulating && !current.simulating),
+                share()
+            );
+        }
+        return entry.playStream.subscribe(subscriber);
+    });
 }
 
 // A message posted by the page in this graph's frame. Every frame on the page posts to the same
