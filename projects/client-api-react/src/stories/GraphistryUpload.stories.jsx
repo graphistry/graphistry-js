@@ -1,5 +1,6 @@
 import { graphistryHostForLocation } from './graphistryHost.mjs';
 import React from 'react';
+import { fn } from 'storybook/test';
 import '../../assets/index.css';
 
 import { Graphistry } from '../index';
@@ -8,6 +9,13 @@ export default {
   title: 'Graphistry: React upload',
   component: Graphistry,
   tags: ['autodocs'],
+  args: {
+    onClientAPIConnected: fn(),
+    onUpdateObservableG: fn(),
+    onSelectionUpdate: fn(),
+    onLabelsUpdate: fn(),
+    onPlayComplete: fn(),
+  },
 };
 
 export const Empty = {};
