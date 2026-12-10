@@ -9,7 +9,7 @@ export {
     GraphistryAbortError, GraphistryApiError, GraphistryAuthError, GraphistryHttpError,
     GraphistryNetworkError, GraphistryResponseError, GraphistryTimeoutError
 } from '@graphistry/js-upload-api';
-export type { GraphistryApiErrorOptions, GraphistryErrorKind, RequestOptions } from '@graphistry/js-upload-api';
+export type { GraphistryApiErrorOptions, GraphistryErrorKind, GfqlOptions, RequestOptions } from '@graphistry/js-upload-api';
 
 //FIXME not generating jsdoc
 /**
