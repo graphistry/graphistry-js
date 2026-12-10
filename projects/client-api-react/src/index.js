@@ -565,19 +565,6 @@ function generateIframeRef({
 
 // iframe refreshes on key arg changes: via <iframe key={f(url)}
 // graphistryjs connects on mount, unsubscribes on new graphistry or unmount
-ETLUploader.propTypes = {
-    dataset: PropTypes.string,
-    edges: PropTypes.array,
-    nodes: PropTypes.array,
-    bindings: PropTypes.object,
-    setLoading: PropTypes.func.isRequired,
-    setDataset: PropTypes.func.isRequired,
-    setLoadingMessage: PropTypes.func.isRequired,
-    apiKey: PropTypes.string,
-    graphistryHost: PropTypes.string,
-    showSplashScreen: PropTypes.bool,
-};
-
 const Graphistry = forwardRef((rawProps, ref) => {
     // React 19's JSX runtime no longer applies function defaultProps. Resolve
     // them inside the component so omitted and explicitly undefined props keep
@@ -769,7 +756,6 @@ const Graphistry = forwardRef((rawProps, ref) => {
     return <div style={containerStyle} className={containerClassName} {...containerProps}>{children}</div>;
 });
 
-Graphistry.displayName = 'Graphistry';
 Graphistry.propTypes = propTypes;
 Graphistry.defaultProps = defaultProps;
 

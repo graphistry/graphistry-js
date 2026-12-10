@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { build } from 'esbuild';
 import { copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { readdirSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { resolve, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assertExpectedReactVersion } from './react-version-check.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -83,6 +84,18 @@ for (const fixture of fixtures) {
         ], cwd);
         console.log(`S5 TypeScript node16/bundler PASS (${fixture})`);
     }
+    const importEntry = resolve(cwd, 'import-smoke.mjs');
+    await writeFile(importEntry, [
+        "import * as root from '@graphistry/client-api-react';",
+        "import { Graphistry as deepGraphistry } from '@graphistry/client-api-react/dist/index.esm.js';",
+        "if (!root.Graphistry || !deepGraphistry) throw new Error('ESM import did not expose Graphistry');",
+        ""
+    ].join('\n'));
+    const importBundle = resolve(cwd, 'import-smoke.bundle.mjs');
+    await build({ absWorkingDir: cwd, entryPoints: [importEntry], bundle: true, platform: 'node', format: 'esm',
+        outfile: importBundle, logLevel: 'silent' });
+    await import(pathToFileURL(importBundle));
+    console.log(fixture + ': packed root/deep ESM imports PASS');
     run('npm', ['test'], cwd);
 }
 console.log(`Fresh tarball installs PASS: ${fixtures.join(', ')}; npm ls reports exactly one React version per app.`);
