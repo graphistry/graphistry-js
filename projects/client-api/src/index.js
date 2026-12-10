@@ -1585,10 +1585,15 @@ function frameProtocolUpdates(g, path, options = null) {
 }
 
 function mergedSelectionOptions(records) {
-    const unlimited = records.some(({ options }) => options.pageSize == null || options.pageSize === 0);
+    const pageSizes = records.map(({ options }) => options.pageSize);
+    const pageSize = records.length === 1
+        ? pageSizes[0]
+        : pageSizes.includes(null) ? null
+            : pageSizes.includes(0) ? 0
+                : Math.max(...pageSizes);
     return {
-        withColumns: records.some(({ options }) => options.withColumns),
-        pageSize: unlimited ? 0 : Math.max(...records.map(({ options }) => options.pageSize))
+        pageSize,
+        withColumns: records.some(({ options }) => options.withColumns)
     };
 }
 function equalSelectionOptions(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
@@ -1615,17 +1620,27 @@ function updateSelectionUpstream(g, iframe, state) {
         state.upstream = null;
         state.options = null;
         state.hasLatest = false;
-        state.hasPrevious = false;
         const streams = frameSelectionStreams.get(iframe);
-        if (streams) {
+        if (streams && streams.get(SELECTION_PATH) === state) {
             streams.delete(SELECTION_PATH);
             if (streams.size === 0) frameSelectionStreams.delete(iframe);
         }
         return;
     }
-    // The iframe can disappear between a hook cleanup and another subscriber's option update.
-    // Keep its current stream alive for survivors; never replace it with a detached-frame error.
-    if (!iframe.contentWindow) return;
+    // A cleanup can run after detach while other subscribers still own the existing upstream.
+    // Keep that stream alive, but error if a new upstream would otherwise be required.
+    if (!iframe.contentWindow) {
+        if (state.upstream) return;
+        const error = new Error('selectionUpdates is not available because its iframe is detached.');
+        for (const record of [...state.records]) record.subscriber.error(error);
+        state.records.clear();
+        const streams = frameSelectionStreams.get(iframe);
+        if (streams && streams.get(SELECTION_PATH) === state) {
+            streams.delete(SELECTION_PATH);
+            if (streams.size === 0) frameSelectionStreams.delete(iframe);
+        }
+        return;
+    }
     const records = [...state.records];
     const options = mergedSelectionOptions(records);
     if (state.upstream && equalSelectionOptions(state.options, options)) return;
@@ -1635,22 +1650,24 @@ function updateSelectionUpstream(g, iframe, state) {
         next: (value) => {
             if (value === FRAME_REBOOT_EVENT) {
                 state.hasLatest = false;
-                state.hasPrevious = false;
+                for (const record of state.records) record.hasLastValue = false;
                 return;
             }
-            if (state.hasPrevious && sameSelection(state.previous, value)) return;
-            state.previous = cloneSelectionValue(value);
-            state.hasPrevious = true;
             state.latest = cloneSelectionValue(value);
             state.hasLatest = true;
-            for (const record of state.records) record.subscriber.next(projectSelection(value, record.options));
+            for (const record of state.records) {
+                const projected = projectSelection(value, record.options);
+                if (record.hasLastValue && sameSelection(record.lastValue, projected)) continue;
+                record.lastValue = cloneSelectionValue(projected);
+                record.hasLastValue = true;
+                record.subscriber.next(projected);
+            }
         },
         error: (error) => {
             for (const record of [...state.records]) record.subscriber.error(error);
             state.records.clear();
             state.upstream = null;
             state.hasLatest = false;
-            state.hasPrevious = false;
             const streams = frameSelectionStreams.get(iframe);
             if (streams && streams.get(SELECTION_PATH) === state) {
                 streams.delete(SELECTION_PATH);
@@ -1671,28 +1688,35 @@ export function selectionUpdates(g, { withColumns = false, pageSize = 1000 } = {
     if (!g || !(g.subscriptionAPIVersion >= 1)) {
         return throwError(() => new Error('selectionUpdates is not available the currently embedded graphistry viz.'));
     }
-    const iframe = g && g.iFrame;
-    if (!iframe || !iframe.contentWindow) {
-        return throwError(() => new Error('selectionUpdates is not available because its iframe is detached.'));
-    }
-    let streams = frameSelectionStreams.get(iframe);
-    if (!streams) {
-        streams = new Map();
-        frameSelectionStreams.set(iframe, streams);
-    }
-    let state = streams.get(SELECTION_PATH);
-    if (!state) {
-        state = { records: new Set(), upstream: null, options: null, hasLatest: false, hasPrevious: false, expectedOrigin: g.expectedOrigin, targetOrigin: g.targetOrigin || '*' };
-        streams.set(SELECTION_PATH, state);
-    } else if (state.expectedOrigin !== g.expectedOrigin || state.targetOrigin !== (g.targetOrigin || '*')) {
-        return throwError(() => new Error('Protocol subscription .selection.labels received conflicting origins for one iframe.'));
-    }
     const subscriberOptions = { withColumns: Boolean(withColumns), pageSize };
     return new Observable((subscriber) => {
-        const record = { subscriber, options: subscriberOptions };
+        const iframe = g && g.iFrame;
+        if (!iframe || !iframe.contentWindow) {
+            subscriber.error(new Error('selectionUpdates is not available because its iframe is detached.'));
+            return;
+        }
+        let streams = frameSelectionStreams.get(iframe);
+        if (!streams) {
+            streams = new Map();
+            frameSelectionStreams.set(iframe, streams);
+        }
+        let state = streams.get(SELECTION_PATH);
+        if (!state) {
+            state = { records: new Set(), upstream: null, options: null, hasLatest: false, expectedOrigin: g.expectedOrigin, targetOrigin: g.targetOrigin || '*' };
+            streams.set(SELECTION_PATH, state);
+        } else if (state.expectedOrigin !== g.expectedOrigin || state.targetOrigin !== (g.targetOrigin || '*')) {
+            subscriber.error(new Error('Protocol subscription .selection.labels received conflicting origins for one iframe.'));
+            return;
+        }
+        const record = { subscriber, options: subscriberOptions, hasLastValue: false, lastValue: undefined };
         state.records.add(record);
         updateSelectionUpstream(g, iframe, state);
-        if (state.hasLatest) subscriber.next(projectSelection(state.latest, subscriberOptions));
+        if (state.records.has(record) && state.hasLatest) {
+            const projected = projectSelection(state.latest, subscriberOptions);
+            record.lastValue = cloneSelectionValue(projected);
+            record.hasLastValue = true;
+            subscriber.next(projected);
+        }
         return () => {
             state.records.delete(record);
             updateSelectionUpstream(g, iframe, state);

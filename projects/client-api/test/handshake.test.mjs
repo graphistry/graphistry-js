@@ -102,8 +102,15 @@ class FakeFrame {
     }
     selection(point, edge = [], columns = undefined) {
         if (!(this.subscriptions['.selection.labels'] > 0)) return;
-        const data = { point, edge };
-        if (columns !== undefined) data.columns = columns;
+        const active = this.activeSubscriptionOptions['.selection.labels'] || [];
+        const options = active.length ? active[active.length - 1].options : null;
+        const pageSize = options && options.pageSize;
+        const limit = pageSize == null || pageSize === 0 ? undefined : pageSize;
+        const data = {
+            point: limit === undefined ? point : point.slice(0, limit),
+            edge: limit === undefined ? edge : edge.slice(0, limit)
+        };
+        if (options && options.withColumns && columns !== undefined) data.columns = columns;
         this.toParent({ type: 'graphistry-sub-update', agent: 'graphistryjs', path: '.selection.labels', data });
     }
     countForOptions(type, path, options) {
@@ -122,16 +129,16 @@ class FakeFrame {
             const optionsKey = `${data.path}:${JSON.stringify(data.options || null)}`;
             if (data.type === 'graphistry-subscribe') {
                 const active = this.activeSubscriptionOptions[data.path] || (this.activeSubscriptionOptions[data.path] = []);
-                active.push(optionsKey);
+                active.push({ optionsKey, options: data.options || null });
                 this.subscriptions[data.path] = active.length;
                 const countKey = `subscribe:${optionsKey}`;
                 this.subscriptionCountsByOptions[countKey] = (this.subscriptionCountsByOptions[countKey] || 0) + 1;
             } else {
                 const active = this.activeSubscriptionOptions[data.path] || [];
-                const removedKey = active.pop();
+                const removed = active.pop();
                 this.subscriptions[data.path] = active.length;
-                if (removedKey) {
-                    const countKey = `unsubscribe:${removedKey}`;
+                if (removed) {
+                    const countKey = `unsubscribe:${removed.optionsKey}`;
                     this.subscriptionCountsByOptions[countKey] = (this.subscriptionCountsByOptions[countKey] || 0) + 1;
                 }
             }
@@ -319,12 +326,12 @@ test('selection options merge on one path, project per subscriber, and play comp
     await waitFor(() => a.states.length >= 1, 'state');
     const basicSeen = [];
     const detailedSeen = [];
-    const basicOptions = { withColumns: false, pageSize: 2 };
-    const detailedOptions = { withColumns: true, pageSize: 5 };
+    const basicOptions = { pageSize: 2, withColumns: false };
+    const detailedOptions = { pageSize: 5, withColumns: true };
     const basic = selectionUpdates(a.latest(), basicOptions).subscribe((value) => basicSeen.push(value));
     await waitFor(() => frame.countForOptions('subscribe', '.selection.labels', basicOptions) === 1, 'basic selection subscription');
     const detailed = selectionUpdates(a.latest().clone(), detailedOptions).subscribe((value) => detailedSeen.push(value));
-    await waitFor(() => frame.countForOptions('subscribe', '.selection.labels', { withColumns: true, pageSize: 5 }) === 1, 'merged selection subscription');
+    await waitFor(() => frame.countForOptions('subscribe', '.selection.labels', { pageSize: 5, withColumns: true }) === 1, 'merged selection subscription');
     assert.equal(frame.subscriptions['.selection.labels'], 1, 'only one upstream subscription exists for the path');
     assert.equal(frame.countForOptions('unsubscribe', '.selection.labels', basicOptions), 1, 'the old options were unsubscribed before replacing them');
 
@@ -880,6 +887,82 @@ test('encodeAxis accepts row arrays and { rows } and rejects invalid shapes', as
 });
 
 
+test('one selection observable resolves a fresh registry after eviction', async () => {
+    const frame = new FakeFrame({ workbook: 'w-selection-resubscribe', view: 'v-selection-resubscribe' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    const stream = selectionUpdates(a.latest(), { withColumns: false, pageSize: 2 });
+    const first = stream.subscribe(() => {});
+    await waitFor(() => frame.subscriptions['.selection.labels'] === 1, 'first subscription');
+    first.unsubscribe();
+    await waitFor(() => frame.subscriptions['.selection.labels'] === 0, 'first registry eviction');
+
+    const seen = [];
+    const second = stream.subscribe((value) => seen.push(value));
+    await waitFor(() => frame.subscriptions['.selection.labels'] === 1, 'resubscription of same observable');
+    const fresh = selectionUpdates(a.latest().clone(), { withColumns: false, pageSize: 4 }).subscribe(() => {});
+    await waitFor(() => frame.countForOptions('subscribe', '.selection.labels', { pageSize: 4, withColumns: false }) === 1, 'fresh call changes merged options');
+    assert.equal(frame.subscriptions['.selection.labels'], 1, 'same observable and fresh call share one active path');
+    frame.selection([1, 2, 3, 4, 5]);
+    await waitFor(() => seen.length === 1, 'resubscribed observable receives update');
+    assert.deepEqual(seen[0].point, [1, 2]);
+    second.unsubscribe();
+    fresh.unsubscribe();
+    a.sub.unsubscribe();
+});
+
+test('selection observable subscribed after detach errors instead of hanging', async () => {
+    const frame = new FakeFrame({ workbook: 'w-selection-detach-lazy', view: 'v-selection-detach-lazy' });
+    const iframe = new FakeIframe(frame);
+    const a = connect(iframe);
+    await waitFor(() => a.states.length >= 1, 'state');
+    const stream = selectionUpdates(a.latest());
+    iframe.contentWindow = null;
+    const errors = [];
+    stream.subscribe({ error: (error) => errors.push(error) });
+    await tick(10);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0].message, /detached/);
+    a.sub.unsubscribe();
+});
+
+test('selection dedupe compares each subscriber projected from option-shaped payloads', async () => {
+    const frame = new FakeFrame({ workbook: 'w-selection-option-payload', view: 'v-selection-option-payload' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    const basicSeen = [];
+    const detailedSeen = [];
+    const basic = selectionUpdates(a.latest(), { withColumns: false, pageSize: 2 }).subscribe((value) => basicSeen.push(value));
+    await waitFor(() => frame.subscriptions['.selection.labels'] === 1, 'basic subscription');
+    frame.selection([1, 2, 3], ['e1', 'e2', 'e3'], { point: ['name'] });
+    await waitFor(() => basicSeen.length === 1, 'basic payload');
+    const detailed = selectionUpdates(a.latest().clone(), { withColumns: true, pageSize: 5 }).subscribe((value) => detailedSeen.push(value));
+    await waitFor(() => frame.countForOptions('subscribe', '.selection.labels', { pageSize: 5, withColumns: true }) === 1, 'wider options');
+    frame.selection([1, 2, 3], ['e1', 'e2', 'e3'], { point: ['name'] });
+    await waitFor(() => detailedSeen.length === 2, 'cached shape then option-shaped payload');
+    assert.equal(basicSeen.length, 1, 'existing basic subscriber does not get a duplicate projected value');
+    assert.deepEqual(detailedSeen[0], { point: [1, 2], edge: ['e1', 'e2'] });
+    assert.deepEqual(detailedSeen[1], { point: [1, 2, 3], edge: ['e1', 'e2', 'e3'], columns: { point: ['name'] } });
+    basic.unsubscribe();
+    detailed.unsubscribe();
+    a.sub.unsubscribe();
+});
+
+test('single selection subscriber preserves exact null and zero pageSize wire values', async () => {
+    const frame = new FakeFrame({ workbook: 'w-page-size-wire', view: 'v-page-size-wire' });
+    const a = connect(new FakeIframe(frame));
+    await waitFor(() => a.states.length >= 1, 'state');
+    for (const pageSize of [null, 0]) {
+        const sub = selectionUpdates(a.latest(), { withColumns: false, pageSize }).subscribe(() => {});
+        await waitFor(() => frame.countForOptions('subscribe', '.selection.labels', { pageSize, withColumns: false }) === 1, 'pageSize wire options');
+        assert.equal(frame.subscriptions['.selection.labels'], 1);
+        sub.unsubscribe();
+        await waitFor(() => frame.subscriptions['.selection.labels'] === 0, 'pageSize cleanup');
+    }
+    a.sub.unsubscribe();
+});
+
+
 test('selection option changes suppress identical resubscribe snapshots', async () => {
     const frame = new FakeFrame({ workbook: 'w-resub-snapshot', view: 'v-resub-snapshot' });
     const a = connect(new FakeIframe(frame));
@@ -890,7 +973,7 @@ test('selection option changes suppress identical resubscribe snapshots', async 
     frame.selection([1, 2, 3], ['e1', 'e2'], { point: ['name'] });
     await waitFor(() => seen.length === 1, 'initial snapshot');
     const detailed = selectionUpdates(a.latest().clone(), { withColumns: true, pageSize: 5 }).subscribe(() => {});
-    await waitFor(() => frame.countForOptions('subscribe', '.selection.labels', { withColumns: true, pageSize: 5 }) === 1, 'wider resubscribe');
+    await waitFor(() => frame.countForOptions('subscribe', '.selection.labels', { pageSize: 5, withColumns: true }) === 1, 'wider resubscribe');
     frame.selection([1, 2, 3], ['e1', 'e2'], { point: ['name'] });
     await tick(20);
     assert.equal(seen.length, 1, 'an identical snapshot after option resubscribe is not duplicated');
