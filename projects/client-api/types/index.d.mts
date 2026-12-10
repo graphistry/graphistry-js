@@ -172,7 +172,7 @@ export declare function setHighlightExternal(selection?: { point?: readonly (str
 export declare function updateSetting(name: GraphistryApiSetting, value: unknown): GraphistryOperator;
 export declare function updateZoom(level: number): GraphistryOperator;
 export declare function selectionUpdates(g: GraphistryStateData, options?: { withColumns?: boolean; pageSize?: number | null }): RxObservable<SelectionUpdate>;
-export declare function subscribeSelections(options: { onChange: (selection: SelectionUpdate) => void; g: GraphistryStateData }): Subscription;
+export declare function subscribeSelections(options: { onChange: (selection: SelectionUpdate) => void; onError?: (error: unknown) => void; g: GraphistryStateData }): Subscription;
 export declare function labelUpdates(g?: GraphistryStateData): RxObservable<RxObservable<LabelEvent>>;
 export declare function subscribeLabels(options: { onChange?: (event: LabelEvent) => void; onExit?: (event: LabelEvent) => void; onError?: (error: unknown) => void; g: GraphistryStateData }): Subscription;
 export declare function playUpdates(g: GraphistryStateData): RxObservable<unknown>;
