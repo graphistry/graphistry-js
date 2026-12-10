@@ -24,6 +24,8 @@ See also the [@graphistry/client-api-react React docs](../client-api-react)
 
 ## Import
 
+The CommonJS `require` and ESM `import` conditions load separate bundles. Avoid mixing both module systems for this package in one process when class or singleton identity matters.
+
 Depending on the module format, you may use `import`, `require`, and `window.GraphistryModule`:
 
 ```javascript
@@ -58,6 +60,12 @@ const g = G.graphistryJS(elt);
 ### Neighborhood settings
 
 Use the correctly spelled `neighborhoodHighlight` and `neighborhoodHighlightHops` names with `updateSetting`. The historical `neighbhorhoodHighlight` and `neighbhorhoodHighlightHops` misspellings remain supported with a deprecation warning.
+
+### Runtime input notes
+
+`graphistryJS` throws when passed `null`; check that `document.getElementById()` found the iframe
+before connecting. `setHighlightExternal` currently ignores `darken`; omit it and pass only the
+point and edge IDs.
 
 ## Dual usage modes
 
@@ -141,3 +149,8 @@ console.info(`View at ${dataset.datasetID} at ${dataset.datasetURL}`);
 ```
 
 See additional examples in the `@graphistry/node-api` docs or API references here
+
+
+## TypeScript default imports
+
+The package provides a namespace default at runtime. The ESM declaration exposes it directly for modern ESM resolution. Legacy TypeScript `moduleResolution: node` uses the CommonJS declaration; use named imports (or `import * as Graphistry`) there, or enable `esModuleInterop` / `allowSyntheticDefaultImports` when writing a default import.

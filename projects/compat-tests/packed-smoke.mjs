@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { existsSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -28,6 +29,9 @@ if (!process.env.A5_PACK_DIR) {
     }
 }
 const availableTarballs = new Set(readdirSync(packDir));
+const ts46Dir = join(work, 'typescript-4.6');
+await mkdir(ts46Dir);
+run('npm', ['install', '--no-audit', '--no-fund', '--cache', cache, '--prefix', ts46Dir, 'typescript@4.6.4'], work);
 for (const kind of ['cjs', 'esm']) {
     const consumer = join(work, kind);
     await mkdir(consumer);
@@ -42,15 +46,72 @@ for (const kind of ['cjs', 'esm']) {
         assert.equal(matchingTarballs.length, 1, `expected one packed artifact for ${packageName}, found ${matchingTarballs.join(', ')}`);
         tarballs.push(join(packDir, matchingTarballs[0]));
     }
-    run('npm', ['install', '--no-audit', '--no-fund', '--cache', cache, ...tarballs, 'typescript@4.6.4'], consumer);
+    run('npm', ['install', '--no-audit', '--no-fund', '--cache', cache, ...tarballs, 'typescript@5.9.3'], consumer);
     const source = join(here, 'packed', kind, kind === 'cjs' ? 'index.cjs' : 'index.mjs');
     await copyFile(source, join(consumer, kind === 'cjs' ? 'index.cjs' : 'index.mjs'));
     await copyFile(join(here, 'packed', 'types.ts'), join(consumer, 'types.ts'));
+    await copyFile(join(here, 'packed', 'client-api-types.ts'), join(consumer, 'client-api-types.ts'));
+    if (kind === 'esm') await copyFile(join(here, 'packed', 'client-api-esm-types.ts'), join(consumer, 'client-api-esm-types.ts'));
+    const pathResolver = join(consumer, 'resolve-client-api-paths.mjs');
+    await writeFile(pathResolver, [
+        "import assert from 'node:assert/strict';",
+        "import { createRequire } from 'node:module';",
+        "import { readdirSync } from 'node:fs';",
+        "import { dirname, join, resolve, sep } from 'node:path';",
+        "import { fileURLToPath } from 'node:url';",
+        "const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), 'node_modules/@graphistry/client-api');",
+        "const packageRequire = createRequire(import.meta.url);",
+        "function packageFiles(prefix) {",
+        "    return readdirSync(join(packageRoot, prefix), { withFileTypes: true }).flatMap((entry) => {",
+        "        const relative = join(prefix, entry.name);",
+        "        return entry.isDirectory() ? packageFiles(relative) : [relative];",
+        "    });",
+        "}",
+        "for (const directory of ['dist', 'src']) {",
+        "    for (const relative of packageFiles(directory)) {",
+        "        const specifier = '@graphistry/client-api/' + relative.split(sep).join('/');",
+        "        const expected = resolve(packageRoot, relative);",
+        "        assert.equal(packageRequire.resolve(specifier), expected, 'require resolves ' + relative + ' to itself');",
+        "        assert.equal(fileURLToPath(import.meta.resolve(specifier)), expected, 'import resolves ' + relative + ' to itself');",
+        "    }",
+        "}",
+        "console.log('Packed client-api dist/src path identity PASS');"
+    ].join('\n'));
+    run('node', [pathResolver], consumer);
     const clientManifest = JSON.parse(await readFile(join(consumer, 'node_modules/@graphistry/client-api/package.json'), 'utf8'));
     const reactManifest = JSON.parse(await readFile(join(consumer, 'node_modules/@graphistry/client-api-react/package.json'), 'utf8'));
     assert.ok(existsSync(join(consumer, 'node_modules/@graphistry/client-api', clientManifest['jsnext:main'])));
     assert.ok(existsSync(join(consumer, 'node_modules/@graphistry/client-api-react', reactManifest.module)));
     run('node', [join(consumer, kind === 'cjs' ? 'index.cjs' : 'index.mjs')], tmpdir());
-    run(join(consumer, 'node_modules/.bin/tsc'), ['--noEmit', '--moduleResolution', 'node', '--module', 'commonjs', '--target', 'es2020', 'types.ts'], consumer);
+    run(join(consumer, 'node_modules/.bin/tsc'), [
+        '--noEmit', '--moduleResolution', 'node', '--module', 'commonjs',
+        '--target', 'es2020', '--skipLibCheck', 'false', 'types.ts'
+    ], consumer);
+    run(join(consumer, "node_modules/.bin/tsc"), [
+        "--noEmit", "--moduleResolution", "node16", "--module", "node16",
+        "--target", "es2020", "--skipLibCheck", "false", "types.ts"
+    ], consumer);
+    console.log("shared package TypeScript node16 resolution PASS (" + kind + ")");
+    for (const [resolution, module] of [['node', 'commonjs'], ['node16', 'node16'], ['bundler', 'esnext']]) {
+        run(join(consumer, 'node_modules/.bin/tsc'), [
+            '--noEmit', '--strict', '--moduleResolution', resolution, '--module', module,
+            '--target', 'es2020', '--skipLibCheck', 'false', 'client-api-types.ts'
+        ], consumer);
+        console.log(`client-api TypeScript ${resolution} resolution PASS (${kind})`);
+    }
+    if (kind === 'esm') {
+        run(join(consumer, 'node_modules/.bin/tsc'), [
+            '--noEmit', '--strict', '--moduleResolution', 'node16', '--module', 'node16',
+            '--target', 'es2020', '--skipLibCheck', 'false', 'client-api-esm-types.ts'
+        ], consumer);
+        console.log('client-api ESM default TypeScript import PASS');
+    }
+    run(join(ts46Dir, 'node_modules/.bin/tsc'), [
+        '--noEmit', '--strict', '--moduleResolution', 'node', '--module', 'commonjs',
+        '--target', 'es2020', '--skipLibCheck', 'false', 'client-api-types.ts'
+    ], consumer);
+    console.log('client-api TypeScript 4.6 floor PASS (' + kind + ')');
 }
-console.log('Packed CJS, ESM, types, module and jsnext:main smoke PASS');
+process.env.A5_PACK_DIR = packDir;
+await import('./export-parity.mjs');
+console.log('Packed CJS, ESM, exports, types, module and jsnext:main smoke PASS');
