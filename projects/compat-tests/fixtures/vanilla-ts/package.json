@@ -1,0 +1,17 @@
+{
+  "name": "graphistry-vanilla-typescript-consumer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host localhost",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host localhost"
+  },
+  "dependencies": {
+    "@graphistry/client-api": "*",
+    "typescript": "5.9.3",
+    "vite": "6.4.1",
+    "rxjs": "7.8.2"
+  }
+}

@@ -187,7 +187,7 @@ jobs:
           path: ${{ runner.temp }}/a5-packages
       - name: Install compatibility test dependencies
         run: npm --prefix projects/compat-tests ci
-      - name: Run packed CJS, ESM, TypeScript, React 16.14/17/18 StrictMode/19, and Vite consumers
+      - name: Run packed CJS, ESM, TypeScript, React 16.14/17/18 StrictMode/19, vanilla TS, and React/Vite/TS consumers
         env:
           A5_PACK_DIR: ${{ runner.temp }}/a5-packages
         run: node projects/compat-tests/consumer-smoke.mjs

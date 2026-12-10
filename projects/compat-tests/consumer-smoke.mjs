@@ -48,7 +48,7 @@ function verifySingleReact(cwd, expectedVersionSpec) {
     console.log(`npm ls react: ${cwd} -> ${actualVersion} (expected ${expectedVersionSpec})`);
 }
 
-async function installFreshApp(source, cwd) {
+async function installFreshApp(source, cwd, { checkSingleReact = true } = {}) {
     await mkdir(cwd, { recursive: true });
     await cp(source, cwd, {
         recursive: true,
@@ -59,21 +59,23 @@ async function installFreshApp(source, cwd) {
     });
     const manifest = JSON.parse(await readFile(resolve(cwd, 'package.json'), 'utf8'));
     const expectedReactVersion = manifest.dependencies?.react;
-    assert.ok(expectedReactVersion, `${cwd} must declare its expected React version`);
     manifest.dependencies = { ...(manifest.dependencies || {}), ...Object.fromEntries(Object.entries(packageTarballs).map(([name, file]) => [name, `file:${file}`])) };
     await writeFile(resolve(cwd, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
     run('npm', ['install', '--no-audit', '--no-fund', '--legacy-peer-deps'], cwd);
-    verifySingleReact(cwd, expectedReactVersion);
+    if (checkSingleReact) {
+        assert.ok(expectedReactVersion, source + ' must declare React when the single-React check is enabled');
+        verifySingleReact(cwd, expectedReactVersion);
+    }
     run('npm', ['run', 'build'], cwd);
 }
 
 run('npm', ['run', 'test:react-matrix'], resolve(repo, 'projects/compat-tests'));
-await installFreshApp(resolve(repo, 'projects/compat-tests/fixtures/vite'), resolve(work, 'vite'));
-const clientApiAudit = JSON.parse(await readFile(resolve(work, 'vite/client-api-copy-audit.json'), 'utf8'));
+await installFreshApp(resolve(repo, 'projects/compat-tests/fixtures/vanilla-ts'), resolve(work, 'vanilla-ts'), { checkSingleReact: false });
+await installFreshApp(resolve(repo, 'projects/compat-tests/fixtures/vite'), resolve(work, 'react-vite-ts'));
+const clientApiAudit = JSON.parse(await readFile(resolve(work, 'react-vite-ts/client-api-copy-audit.json'), 'utf8'));
 assert.equal(clientApiAudit.markerCount, 1, 'Vite root + hooks output has one client-api implementation marker');
 assert.equal(clientApiAudit.rootEntries.length, 1, 'Vite includes one React package root');
 assert.equal(clientApiAudit.hookEntries.length, 1, 'Vite includes one React hooks entry');
 assert.deepEqual(clientApiAudit.standaloneClientApi, [], 'hooks import client-api helpers through the root package');
 run('npm', ['run', 'test:packed'], resolve(repo, 'projects/compat-tests'));
-console.log('Fresh tarball consumers PASS: CJS, ESM, TypeScript, React 16.14/17/18 StrictMode/19, and Vite.');
-console.log('Vite has a freshly generated lockfile and npm ls reports a single React version.');
+console.log('Fresh tarball consumers PASS: CJS, ESM, TypeScript, React 16.14/17/18 StrictMode/19, vanilla TS, and React/Vite/TS.');

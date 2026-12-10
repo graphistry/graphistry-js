@@ -1,15 +1,23 @@
 {
-  "name": "graphistry-vite-consumer",
+  "name": "graphistry-react-vite-typescript-consumer",
   "version": "0.0.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build --config vite.config.mjs"
+    "dev": "vite --host localhost",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host localhost"
   },
   "dependencies": {
     "@graphistry/client-api-react": "*",
     "react": "18.3.1",
     "react-dom": "18.3.1",
-    "vite": "6.4.1"
+    "typescript": "5.9.3",
+    "vite": "6.4.1",
+    "rxjs": "7.8.2"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.32",
+    "@types/react-dom": "18.3.7"
   }
 }

@@ -37,3 +37,7 @@ and built artifacts. The current published baseline is 5&#46;1&#46;8. The runner
 `updateSetting`, and `updateZoom` export, every React binding and panel transition, and a graphURL
 matrix. It fails on unapproved differences; expected behavior changes are pinned to #208 fixes in
 the report.
+
+## Reference apps
+
+`fixtures/vanilla-ts` is a browser-only TypeScript example using `@graphistry/client-api` with an explicit expected iframe origin. `fixtures/vite` is a React 18 + Vite + TypeScript dashboard using the `@graphistry/client-api-react/hooks` subpath. Its selection table uses selectionUpdates, which requires the server flag flag_unsafe_jsapi_export_row; without that flag the table receives no selection rows. When enabled, a selected row can be sent back to the graph; its filter panel applies and resets a sample graph filter. The `consumer-smoke.mjs` CI job installs the just-built package tarballs into fresh copies of both apps, type-checks them, and runs their production Vite builds. Each app also has `npm run dev` and `npm run preview` scripts for local use. The Next.js server-auth example remains deferred until the session design is approved.
