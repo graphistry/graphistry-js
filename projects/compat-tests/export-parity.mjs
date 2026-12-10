@@ -48,10 +48,10 @@ const missing = cjsNames.filter((name) => !cjsTypes.has(name));
 assert.deepEqual(missing, [], `Runtime exports missing declarations: ${missing.join(', ')}`);
 const declarationOnly = [...cjsTypes].filter((name) => !cjsNames.includes(name)).sort();
 const expectedTypeOnly = [
-    'AxisConfiguration', 'AxisRow', 'ColorMapping', 'EncodingOption', 'GraphistryCallback',
+    'AxisConfiguration', 'AxisRow', 'CategoricalValueMapping', 'ColorMapping', 'EncodingOption', 'GraphistryApiSetting', 'GraphistryCallback',
     'GraphistryJSOptions', 'GraphistryModels', 'GraphistryOperator', 'GraphistryState',
-    'GraphistryLegacyObservable', 'GraphistryStateChain', 'GraphistryStateData', 'GraphistryStream', 'GraphType', 'IconOption', 'LabelEvent',
-    'PanelName', 'SelectionUpdate', 'Variation'
+    'GraphistryLegacyObservable', 'GraphistryStateChain', 'GraphistryStateData', 'GraphistryStream', 'GraphType', 'IconMapping', 'IconOption', 'LabelEvent',
+    'PanelName', 'SelectionUpdate', 'SizeEncodingOption', 'SizeMapping', 'ValueMapping', 'Variation'
 ].sort();
 assert.deepEqual(declarationOnly, expectedTypeOnly, 'Unexpected type-only declaration exports');
 

@@ -34,3 +34,7 @@ Never put Graphistry credentials in browser code, HTML, build-time public enviro
 ## Deprecated names
 
 Use `encodeAxis` with an array of axis rows or `{ rows: [...] }`; the legacy `{ x, y, z }` object is temporarily supported with a deprecation warning. Use `neighborhoodHighlight` and `neighborhoodHighlightHops`; the historical `neighbhorhoodHighlight` spellings remain supported with warnings.
+
+### Runtime input notes
+
+`graphistryJS` throws when passed `null`; check that `document.getElementById()` found the iframe before connecting. `setHighlightExternal` currently ignores `darken`; omit it and pass only the point and edge IDs.

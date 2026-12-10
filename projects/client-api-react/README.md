@@ -35,6 +35,10 @@ export function Dashboard() {
 
 The hooks entry point is `@graphistry/client-api-react/hooks` and was added in the release recorded in [CHANGELOG.md](https://github.com/graphistry/graphistry-js/blob/master/CHANGELOG.md). `GraphistryProvider` owns the iframe setup; `useGraphistry`, `useSelection`, `useLabels`, `usePlayComplete`, and `useFilters` share that connection and clean up their subscriptions. `useSelection` accepts `withColumns` and `pageSize`; keep one live selection hook per frame and mount it with the option set you need. Selection updates require the server feature flag `flag_unsafe_jsapi_export_row`.
 
+The root `onSelectionUpdate` callback receives a `SelectionUpdate` as its second argument. `onLabelsUpdate` receives a `{ change: LabelEvent }` or `{ exit: LabelEvent }` payload. `selectionUpdateOptions` accepts `withColumns` and `pageSize` (`number | null`).
+
+The `showPointsOfInterestLabels` prop is deprecated and currently has no runtime effect; the component does not read it.
+
 The root component remains available for simpler embeds:
 
 ```jsx

@@ -83,6 +83,11 @@ for (const fixture of fixtures) {
             '--target', 'es2020', 's5-types.tsx'
         ], cwd);
         console.log(`S5 TypeScript node16/bundler PASS (${fixture})`);
+        run('npm', ['exec', '--yes', '--package=typescript@4.6.4', '--', 'tsc',
+            '--noEmit', '--strict', '--skipLibCheck', 'false', '--jsx', 'react-jsx',
+            '--esModuleInterop', '--moduleResolution', 'node', '--module', 'commonjs',
+            '--target', 'es2020', 's5-types.tsx'], cwd);
+        console.log(`S5 TypeScript 4.6 legacy node floor PASS (${fixture})`);
     }
     const importEntry = resolve(cwd, 'import-smoke.mjs');
     await writeFile(importEntry, [
