@@ -1,11 +1,26 @@
 import type { Observable as RxObservable, OperatorFunction, Subscription } from 'rxjs';
 
 export type GraphType = 'point' | 'edge';
+export type GraphistryApiSetting =
+  | 'showToolbar' | 'pruneOrphans' | 'showArrows' | 'background' | 'edgeOpacity' | 'edgeSize'
+  | 'edgeCurvature' | 'pointOpacity' | 'pointSize' | 'neighborhoodHighlight' | 'neighborhoodHighlightHops'
+  | 'neighbhorhoodHighlight' | 'neighbhorhoodHighlightHops' | 'zoom' | 'center' | 'labelOpacity'
+  | 'labelEnabled' | 'labelPropertiesEnabled' | 'labelInspectorEnabled' | 'labelShowActions' | 'labelPOI'
+  | 'labelLabelPOI' | 'labelPOIMax' | 'labelHighlightEnabled' | 'labelColor' | 'labelBackground'
+  | 'precisionVsSpeed' | 'gravity' | 'scalingRatio' | 'edgeInfluence' | 'strongGravity' | 'dissuadeHubs'
+  | 'linLog' | 'lockedX' | 'lockedY' | 'lockedR';
 export type Variation = 'categorical' | 'continuous';
-export type GraphistryOperator = OperatorFunction<GraphistryState, GraphistryStateData>;
-export type ColorMapping = readonly string[] | Readonly<Record<string, string>>;
+export type GraphistryOperator = OperatorFunction<GraphistryStateData, GraphistryStateData>;
+export type CategoricalValueMapping<T> = { fixed?: Readonly<Record<string, T>>; other?: T };
+export type ValueMapping<T> =
+  | Readonly<Record<string, T>>
+  | { categorical?: CategoricalValueMapping<T>; continuous?: { min?: number; max?: number }; min?: number; max?: number };
+export type ColorMapping = readonly string[] | ValueMapping<string>;
+export type SizeMapping = ValueMapping<number>;
+export type IconMapping = ValueMapping<string>;
 export type EncodingOption = string | readonly [string, Variation?, ColorMapping?];
-export type IconOption = string | readonly [string, Readonly<Record<string, string>>];
+export type SizeEncodingOption = string | readonly [string, SizeMapping];
+export type IconOption = string | readonly [string, IconMapping];
 export type AxisRow = Readonly<Record<string, unknown>>;
 export type AxisConfiguration = readonly AxisRow[] | { rows?: readonly AxisRow[]; x?: unknown; y?: unknown; z?: unknown };
 export type PanelName = 'filters' | 'exclusions' | 'scene' | 'labels' | 'layout' | 'none';
@@ -34,16 +49,32 @@ type ChainMethodName =
   | 'autocenter' | 'getCurrentWorkbook' | 'saveWorkbook' | 'toggleToolbar' | 'addFilter' | 'addFilters'
   | 'resetFilters' | 'addExclusion' | 'addExclusions' | 'resetExclusions' | 'setSelectionExternal'
   | 'setHighlightExternal' | 'updateSetting' | 'updateZoom';
+type GraphistrySelectionIds = readonly (string | number)[];
+type ChainMethodArgs = {
+  addFilter: [expression: string];
+  addFilters: [expressions: string | readonly string[]];
+  addExclusion: [expression: string];
+  addExclusions: [expressions: string | readonly string[]];
+  encodePointColor: [options?: EncodingOption];
+  encodePointSize: [options?: SizeEncodingOption];
+  encodePointIcons: [options?: IconOption];
+  encodeDefaultPointSize: [options?: SizeEncodingOption];
+  encodeDefaultEdgeSize: [options?: SizeEncodingOption];
+  updateSetting: [name: GraphistryApiSetting, value: unknown];
+  updateZoom: [level: number];
+  setSelectionExternal: [selection?: { point?: GraphistrySelectionIds; edge?: GraphistrySelectionIds }];
+  setHighlightExternal: [selection?: { point?: GraphistrySelectionIds; edge?: GraphistrySelectionIds; /** Currently ignored by the runtime. */ darken?: never }];
+};
 
 /** Observable-chain methods added by graphistryJS to each stream and emitted state. */
 export type GraphistryStateChain =
-  { [K in ChainMethodName]: (...args: any[]) => Subscription }
+  { [K in ChainMethodName]: K extends keyof ChainMethodArgs ? (...args: ChainMethodArgs[K]) => Subscription : (...args: any[]) => Subscription }
   & { [K in `${ChainMethodName}CB`]: (...args: any[]) => Subscription }
   & {
-    labelUpdates(g?: GraphistryState): RxObservable<RxObservable<LabelEvent>>;
-    subscribeLabels(options: { g: GraphistryState; onChange?: (event: LabelEvent) => void; onExit?: (event: LabelEvent) => void; onError?: (error: unknown) => void }): Subscription;
-    selectionUpdates(g: GraphistryState, options?: { withColumns?: boolean; pageSize?: number }): RxObservable<SelectionUpdate>;
-    playUpdates(g: GraphistryState): RxObservable<unknown>;
+    labelUpdates(g?: GraphistryStateData): RxObservable<RxObservable<LabelEvent>>;
+    subscribeLabels(options: { g: GraphistryStateData; onChange?: (event: LabelEvent) => void; onExit?: (event: LabelEvent) => void; onError?: (error: unknown) => void }): Subscription;
+    selectionUpdates(g: GraphistryStateData, options?: { withColumns?: boolean; pageSize?: number | null }): RxObservable<SelectionUpdate>;
+    playUpdates(g: GraphistryStateData): RxObservable<unknown>;
   };
 
 export interface GraphistryStateData {
@@ -92,7 +123,7 @@ export declare function makeCaller(modelName: 'view' | 'workbook', ...args: any[
 export declare function makeCallerJSON(modelName: 'view' | 'workbook', ...args: any[]): GraphistryOperator;
 export declare function makeGetter(modelName: 'view' | 'workbook', ...args: any[]): GraphistryOperator;
 export declare function makeGetterJSON(modelName: 'view' | 'workbook', ...args: any[]): GraphistryOperator;
-export declare function makeSetterWithModel(modelName: 'view' | 'workbook', valuesFromModel: unknown): GraphistryOperator;
+export declare function makeSetterWithModel(modelName: 'view' | 'workbook', valuesFromModel: (model: unknown) => readonly unknown[]): GraphistryOperator;
 export declare function makeSetter(modelName: 'view' | 'workbook', ...values: unknown[]): GraphistryOperator;
 export declare function encodeColor(graphType?: GraphType, attribute?: string | null, variation?: Variation, colorsOrMapping?: ColorMapping): GraphistryOperator;
 export declare function resetColor(graphType?: GraphType): GraphistryOperator;
@@ -101,24 +132,24 @@ export declare function resetPointColor(): GraphistryOperator;
 export declare function encodeEdgeColor(options?: EncodingOption): GraphistryOperator;
 export declare function resetEdgeColor(): GraphistryOperator;
 export declare function encodeAxis(axis?: AxisConfiguration | null): GraphistryOperator;
-export declare function encodeIcons(graphType?: GraphType, attribute?: string, mapping?: unknown): GraphistryOperator;
+export declare function encodeIcons(graphType?: GraphType, attribute?: string, mapping?: IconMapping): GraphistryOperator;
 export declare function resetIcons(graphType?: GraphType): GraphistryOperator;
 export declare function encodePointIcons(options?: IconOption): GraphistryOperator;
 export declare function resetPointIcons(): GraphistryOperator;
 export declare function encodeEdgeIcons(options?: IconOption): GraphistryOperator;
 export declare function resetEdgeIcons(): GraphistryOperator;
-export declare function encodeSize(graphType?: GraphType, attribute?: string, mapping?: unknown): GraphistryOperator;
+export declare function encodeSize(graphType?: GraphType, attribute?: string, mapping?: SizeMapping): GraphistryOperator;
 export declare function resetSize(graphType?: GraphType): GraphistryOperator;
-export declare function encodePointSize(options?: EncodingOption): GraphistryOperator;
+export declare function encodePointSize(options?: SizeEncodingOption): GraphistryOperator;
 export declare function resetPointSize(): GraphistryOperator;
 export declare function togglePanel(panel?: PanelName | readonly [PanelName, boolean?], turnOn?: boolean): GraphistryOperator;
 export declare function toggleClustering(selected?: boolean): GraphistryOperator;
-export declare function encodeDefaultIcons(graphType?: GraphType, attribute?: string, mapping?: unknown): GraphistryOperator;
+export declare function encodeDefaultIcons(graphType?: GraphType, attribute?: string, mapping?: IconMapping): GraphistryOperator;
 export declare function encodeDefaultPointIcons(options?: IconOption): GraphistryOperator;
 export declare function encodeDefaultEdgeIcons(options?: IconOption): GraphistryOperator;
-export declare function encodeDefaultSize(graphType?: GraphType, attribute?: string, mapping?: unknown): GraphistryOperator;
-export declare function encodeDefaultPointSize(options?: EncodingOption): GraphistryOperator;
-export declare function encodeDefaultEdgeSize(options?: EncodingOption): GraphistryOperator;
+export declare function encodeDefaultSize(graphType?: GraphType, attribute?: string, mapping?: SizeMapping): GraphistryOperator;
+export declare function encodeDefaultPointSize(options?: SizeEncodingOption): GraphistryOperator;
+export declare function encodeDefaultEdgeSize(options?: SizeEncodingOption): GraphistryOperator;
 export declare function encodeDefaultColor(graphType?: GraphType, attribute?: string | null, variation?: Variation, colorsOrMapping?: ColorMapping): GraphistryOperator;
 export declare function encodeDefaultPointColor(options?: EncodingOption): GraphistryOperator;
 export declare function encodeDefaultEdgeColor(options?: EncodingOption): GraphistryOperator;
@@ -131,20 +162,21 @@ export declare function getCurrentWorkbook(): GraphistryOperator;
 export declare function saveWorkbook(): GraphistryOperator;
 export declare function toggleToolbar(show?: boolean): GraphistryOperator;
 export declare function addFilter(expression: string): GraphistryOperator;
-export declare function addFilters(expressions: readonly string[]): GraphistryOperator;
+export declare function addFilters(expressions: string | readonly string[]): GraphistryOperator;
 export declare function resetFilters(): GraphistryOperator;
 export declare function addExclusion(expression: string): GraphistryOperator;
-export declare function addExclusions(expressions: readonly string[]): GraphistryOperator;
+export declare function addExclusions(expressions: string | readonly string[]): GraphistryOperator;
 export declare function resetExclusions(): GraphistryOperator;
-export declare function setSelectionExternal(selection?: { point?: readonly unknown[]; edge?: readonly unknown[] }): GraphistryOperator;
-export declare function setHighlightExternal(selection?: { point?: readonly unknown[]; edge?: readonly unknown[]; darken?: boolean }): GraphistryOperator;
-export declare function updateSetting(name: string, value: unknown): GraphistryOperator;
+export declare function setSelectionExternal(selection?: { point?: readonly (string | number)[]; edge?: readonly (string | number)[] }): GraphistryOperator;
+export declare function setHighlightExternal(selection?: { point?: readonly (string | number)[]; edge?: readonly (string | number)[]; /** Currently ignored by the runtime. */ darken?: never }): GraphistryOperator;
+export declare function updateSetting(name: GraphistryApiSetting, value: unknown): GraphistryOperator;
 export declare function updateZoom(level: number): GraphistryOperator;
-export declare function selectionUpdates(g: GraphistryState, options?: { withColumns?: boolean; pageSize?: number }): RxObservable<SelectionUpdate>;
-export declare function subscribeSelections(options: { onChange: (selection: SelectionUpdate) => void; g: GraphistryState }): Subscription;
-export declare function labelUpdates(g?: GraphistryState): RxObservable<RxObservable<LabelEvent>>;
-export declare function subscribeLabels(options: { onChange?: (event: LabelEvent) => void; onExit?: (event: LabelEvent) => void; onError?: (error: unknown) => void; g: GraphistryState }): Subscription;
-export declare function playUpdates(g: GraphistryState): RxObservable<unknown>;
+export declare function selectionUpdates(g: GraphistryStateData, options?: { withColumns?: boolean; pageSize?: number | null }): RxObservable<SelectionUpdate>;
+export declare function subscribeSelections(options: { onChange: (selection: SelectionUpdate) => void; g: GraphistryStateData }): Subscription;
+export declare function labelUpdates(g?: GraphistryStateData): RxObservable<RxObservable<LabelEvent>>;
+export declare function subscribeLabels(options: { onChange?: (event: LabelEvent) => void; onExit?: (event: LabelEvent) => void; onError?: (error: unknown) => void; g: GraphistryStateData }): Subscription;
+export declare function playUpdates(g: GraphistryStateData): RxObservable<unknown>;
+/** Throws when iFrame is null (for example, when getElementById does not find the element). */
 export declare function graphistryJS(iFrame: HTMLElement | null, options?: GraphistryJSOptions): GraphistryStream;
 export declare const GraphistryJS: typeof graphistryJS;
 
