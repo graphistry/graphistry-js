@@ -16,7 +16,9 @@ on:
       "projects/node-api/package.json",
       "projects/node-api/README.md"
     ] # Trigger the action only when files change in the folders defined here
-    tags:
+    branches: ['**']
+    # The old empty `tags:` matched every tag, including `screenshot-*` PR asset tags.
+    tags-ignore: ['screenshot-*']
   workflow_dispatch:
 
 jobs:

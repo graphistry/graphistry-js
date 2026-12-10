@@ -9,7 +9,9 @@ on:
       "projects/**/package-lock.json",
       ".github/workflows/audit.yml"
     ] # Trigger the action only when files change in the folders defined here
-    tags:
+    branches: ['**']
+    # The old empty `tags:` matched every tag, including `screenshot-*` PR asset tags.
+    tags-ignore: ['screenshot-*']
   pull_request:
     paths:
       - "package.json"
