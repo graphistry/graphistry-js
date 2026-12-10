@@ -65,9 +65,30 @@ for (const fixture of fixtures) {
     await copyFile(resolve(source, 'package-lock.json'), resolve(cwd, 'package-lock.json'));
     await copyFile(resolve(here, 'react-fixture-runner.cjs'), resolve(cwd, 'test.cjs'));
     await copyFile(resolve(here, 'defaults-only.cjs'), resolve(cwd, 'defaults-only.cjs'));
+    if (fixture === 'react18-strict' || fixture === 'react19') {
+        await copyFile(resolve(here, 'packed/s5-types.tsx'), resolve(cwd, 's5-types.tsx'));
+    }
     await writeFile(resolve(cwd, 'Graphistry.cjs'), "module.exports = require('@graphistry/client-api-react');\n");
     run('npm', ['install', '--no-audit', '--no-fund', '--legacy-peer-deps'], cwd);
     verifySingleReact(cwd, expectedReactVersion);
+    if (fixture === 'react18-strict' || fixture === 'react19') {
+        run(resolve(cwd, 'node_modules/.bin/tsc'), [
+            '--noEmit', '--strict', '--skipLibCheck', 'false', '--jsx', 'react-jsx',
+            '--esModuleInterop', '--moduleResolution', 'node16', '--module', 'node16',
+            '--target', 'es2020', 's5-types.tsx'
+        ], cwd);
+        run(resolve(cwd, 'node_modules/.bin/tsc'), [
+            '--noEmit', '--strict', '--skipLibCheck', 'false', '--jsx', 'react-jsx',
+            '--esModuleInterop', '--moduleResolution', 'bundler', '--module', 'esnext',
+            '--target', 'es2020', 's5-types.tsx'
+        ], cwd);
+        console.log(`S5 TypeScript node16/bundler PASS (${fixture})`);
+        run('npm', ['exec', '--yes', '--package=typescript@4.6.4', '--', 'tsc',
+            '--noEmit', '--strict', '--skipLibCheck', 'false', '--jsx', 'react-jsx',
+            '--esModuleInterop', '--moduleResolution', 'node', '--module', 'commonjs',
+            '--target', 'es2020', 's5-types.tsx'], cwd);
+        console.log(`S5 TypeScript 4.6 legacy node floor PASS (${fixture})`);
+    }
     const importEntry = resolve(cwd, 'import-smoke.mjs');
     await writeFile(importEntry, [
         "import * as root from '@graphistry/client-api-react';",
@@ -80,6 +101,19 @@ for (const fixture of fixtures) {
         outfile: importBundle, logLevel: 'silent' });
     await import(pathToFileURL(importBundle));
     console.log(fixture + ': packed root/deep ESM imports PASS');
+    const directNodeImports = [
+        ['package root', "import * as root from '@graphistry/client-api-react'; if (!root.Graphistry) throw new Error('Missing root Graphistry export');"],
+        ['deep ESM file', "import { Graphistry } from '@graphistry/client-api-react/dist/index.esm.js'; if (!Graphistry) throw new Error('Missing deep Graphistry export');"]
+    ].map(([label, source]) => {
+        const result = spawnSync(process.execPath, ['--input-type=module', '--eval', source], {
+            cwd, encoding: 'utf8'
+        });
+        return { label, status: result.status, stdout: result.stdout, stderr: result.stderr };
+    });
+    const directFailures = directNodeImports.filter(({ status }) => status !== 0);
+    assert.equal(directFailures.length, 0,
+        fixture + ': direct Node ESM import failed\n' + JSON.stringify(directFailures, null, 2));
+    console.log(fixture + ': direct Node package-root and deep ESM imports PASS');
     run('npm', ['test'], cwd);
 }
 console.log(`Fresh tarball installs PASS: ${fixtures.join(', ')}; npm ls reports exactly one React version per app.`);

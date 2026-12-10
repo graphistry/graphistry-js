@@ -22,8 +22,8 @@ export default {
     input: pkg.source,
     output: [
         //{ globals, file: pkg.main, format: 'cjs' },
-        { globals, file: 'dist/index.esm.js',      format: 'esm',       plugins: [replace({'process.env.NODE_ENV': replaceNodeEnvStr('development')})] },
-        { globals, file: 'dist/index.esm.min.js',  format: 'esm',       plugins: [replace({'process.env.NODE_ENV': replaceNodeEnvStr('production')}), terser()] },
+        { globals, file: 'dist/index.esm.js',      format: 'esm', banner: "'use client';", plugins: [replace({'process.env.NODE_ENV': replaceNodeEnvStr('development')})] },
+        { globals, file: 'dist/index.esm.min.js',  format: 'esm', banner: "'use client';", plugins: [replace({'process.env.NODE_ENV': replaceNodeEnvStr('production')}), terser()] },
         //{ globals, file: pkg.module, format: 'iife', name },
         { globals, file: `dist/index.umd.js`,      format: 'umd', name, plugins: [replace({'process.env.NODE_ENV': replaceNodeEnvStr('development')})] },
         { globals, file: `dist/index.umd.min.js`,  format: 'umd', name, plugins: [replace({'process.env.NODE_ENV': replaceNodeEnvStr('production')}), terser()] }
