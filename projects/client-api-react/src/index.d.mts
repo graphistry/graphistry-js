@@ -1,5 +1,5 @@
 import type * as React from 'react';
-import type { GraphistryState } from '@graphistry/client-api';
+import type { GraphistryState, LabelEvent, SelectionUpdate } from '@graphistry/client-api';
 
 export { Client, ClientPKey } from '@graphistry/client-api';
 export { selectionUpdates, subscribeLabels, playUpdates } from '@graphistry/client-api';
@@ -18,6 +18,11 @@ export type GraphistrySettingName =
     | 'encodePointIcon' | 'encodePointIcons' | 'encodeEdgeIcon' | 'encodeEdgeIcons';
 
 export type GraphistrySettingValue = string | number | boolean | readonly unknown[] | Record<string, unknown>;
+export interface SelectionUpdateOptions {
+    withColumns?: boolean;
+    pageSize?: number | null;
+}
+export type GraphistryLabelUpdate = { change: LabelEvent } | { exit: LabelEvent };
 export type GraphistryAxis = string | readonly unknown[] | { rows: readonly unknown[] } | { x?: string; y?: string; z?: string };
 export interface GraphistryBindings {
     idField: string;
@@ -35,6 +40,7 @@ export interface GraphistryBaseProps {
     showSplashScreen?: boolean;
     showLoadingIndicator?: boolean;
     showPointsOfInterest?: boolean;
+    /** @deprecated This prop is currently ignored by the runtime. */
     showPointsOfInterestLabels?: boolean;
     allowFullScreen?: boolean;
     tolerateLoadErrors?: boolean;
@@ -60,10 +66,10 @@ export interface GraphistryBaseProps {
     onClientAPIConnected?: (graph: GraphistryState) => void;
     onClientAPIDisconnected?: () => void;
     onUpdateObservableG?: (error?: Error, value?: { observable: unknown; subscription: unknown }) => void;
-    onSelectionUpdate?: (error?: Error, value?: unknown) => void;
-    onLabelsUpdate?: (error?: Error, value?: unknown) => void;
+    onSelectionUpdate?: (error?: Error, value?: SelectionUpdate) => void;
+    onLabelsUpdate?: (error?: Error, value?: GraphistryLabelUpdate) => void;
     onPlayComplete?: (error?: Error, value?: unknown) => void;
-    selectionUpdateOptions?: Record<string, unknown>;
+    selectionUpdateOptions?: SelectionUpdateOptions;
     queryParamExtra?: Record<string, string | number | boolean | undefined>;
 }
 export type GraphistryProps = GraphistryBaseProps & Partial<Record<GraphistrySettingName, GraphistrySettingValue>>;

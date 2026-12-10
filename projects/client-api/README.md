@@ -61,6 +61,12 @@ const g = G.graphistryJS(elt);
 
 Use the correctly spelled `neighborhoodHighlight` and `neighborhoodHighlightHops` names with `updateSetting`. The historical `neighbhorhoodHighlight` and `neighbhorhoodHighlightHops` misspellings remain supported with a deprecation warning.
 
+### Runtime input notes
+
+`graphistryJS` throws when passed `null`; check that `document.getElementById()` found the iframe
+before connecting. `setHighlightExternal` currently ignores `darken`; omit it and pass only the
+point and edge IDs.
+
 ## Dual usage modes
 
 The library exposes two calling conventions to choose from.
