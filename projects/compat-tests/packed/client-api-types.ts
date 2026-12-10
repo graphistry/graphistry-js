@@ -44,7 +44,7 @@ addExclusions('point:degree < 0');
 addExclusions(['point:degree < 0', 'edge:weight < 0'] as const);
 const selected = selectionUpdates(cloned, { pageSize: null });
 subscribeSelections({ g: cloned, onChange: () => {} });
-subscribeSelections({ g: cloned, onChange: () => {}, onError: (error: unknown) => console.error(error) });
+subscribeSelections({ g: cloned, onChange: (receivedSelection) => setSelectionExternal(receivedSelection), onError: (error: unknown) => console.error(error) });
 // @ts-expect-error onError must accept any unknown error
 subscribeSelections({ g: cloned, onChange: () => {}, onError: (error: string) => console.error(error) });
 labelUpdates(cloned);

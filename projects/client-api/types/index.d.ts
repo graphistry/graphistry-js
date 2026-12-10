@@ -24,7 +24,7 @@ export type IconOption = string | readonly [string, IconMapping];
 export type AxisRow = Readonly<Record<string, unknown>>;
 export type AxisConfiguration = readonly AxisRow[] | { rows?: readonly AxisRow[]; x?: unknown; y?: unknown; z?: unknown };
 export type PanelName = 'filters' | 'exclusions' | 'scene' | 'labels' | 'layout' | 'none';
-export type SelectionUpdate = { point: readonly unknown[]; edge: readonly unknown[]; [key: string]: unknown };
+export type SelectionUpdate = { point: readonly (string | number)[]; edge: readonly (string | number)[]; [key: string]: unknown };
 export type LabelEvent = { id?: string | number; tag?: string; pageX?: number; pageY?: number; [key: string]: unknown };
 export type GraphistryCallback<T = unknown> = (error: Error | null, result?: T) => void;
 
