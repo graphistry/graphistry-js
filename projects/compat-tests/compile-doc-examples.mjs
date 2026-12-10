@@ -13,7 +13,7 @@ const expected = new Map([
   ['client-api-browser', ['projects/client-api/README.md', '.ts']],
   ['react-dashboard', ['projects/client-api-react/README.md', '.tsx']],
   ['node-upload', ['projects/node-api/README.md', '.ts']],
-  ['gfql-builder', ['projects/js-upload-api/README.md', '.ts']],
+  ['gfql-cypher', ['projects/js-upload-api/README.md', '.ts']],
 ]);
 const files = [];
 for (const [marker, [relative, extension]] of expected) {
@@ -33,4 +33,4 @@ const result = spawnSync(tsc, [
   '--skipLibCheck', 'true', ...files,
 ], { cwd: consumer, stdio: 'inherit', encoding: 'utf8' });
 if (result.status !== 0) throw new Error(`Packed README examples failed typecheck (${result.status})`);
-console.log('Packed README examples TypeScript check PASS (vanilla, React hooks, Node upload, GFQL)');
+console.log('Packed README examples TypeScript check PASS (vanilla, React hooks, Node upload, server-side Cypher)');

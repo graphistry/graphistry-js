@@ -1,6 +1,6 @@
 # Graphistry JavaScript clients
 
-Graphistry's JavaScript packages cover browser embeds, React dashboards, Node.js uploads, and GFQL query construction. Package docs describe APIs introduced in each release without assuming which release is installed.
+Graphistry's JavaScript packages cover browser embeds, React dashboards, Node.js uploads, and server-side Cypher queries against uploaded datasets. Package docs describe APIs introduced in each release without assuming which release is installed.
 
 Graphistry connects JavaScript apps with a broader graph intelligence ecosystem: [PyGraphistry](https://github.com/graphistry/pygraphistry) supports Python notebooks and dataframes, [Graph-App-Kit](https://github.com/graphistry/graph-app-kit) supports Streamlit dashboards, and the [Graphistry community Slack](https://join.slack.com/t/graphistry-community/shared_invite/zt-53ik36w2-fpP0Ibjbk7IJuVFIRSnr6g) is available for discussion.
 
@@ -11,9 +11,9 @@ Graphistry connects JavaScript apps with a broader graph intelligence ecosystem:
 | Control a Graphistry visualization embedded in a browser iframe | [`@graphistry/client-api`](projects/client-api/README.md) | [Vanilla JS Storybook](https://graphistry.github.io/graphistry-js/?path=/story/graphistry-vanilla-js) |
 | Embed a visualization in React; optionally use hooks from `/hooks` | [`@graphistry/client-api-react`](projects/client-api-react/README.md) | [Storybook](https://graphistry.github.io/graphistry-js/) |
 | Upload files and datasets from a trusted Node.js service | [`@graphistry/node-api`](projects/node-api/README.md) | [Node API reference](https://graphistry.github.io/graphistry-js/node-tsdocs/) |
-| Build and validate GFQL ASTs in JavaScript or TypeScript | [`@graphistry/js-upload-api/gfql`](projects/js-upload-api/README.md) | [GFQL package guide](projects/js-upload-api/README.md#gfql) |
+| Query uploaded datasets with Cypher from a trusted Node.js service | [`@graphistry/node-api`](projects/node-api/README.md) | [Server-side Cypher guide](projects/js-upload-api/README.md#server-side-cypher-queries) |
 
-Install the package for the runtime you use; aligned packages work together. The React `/hooks` and GFQL `/gfql` exports were added in the releases listed in [CHANGELOG.md](CHANGELOG.md). Package exports provide ESM/CommonJS declarations for supported Node and TypeScript resolvers.
+Install the package for the runtime you use; aligned packages work together. The React `/hooks` export was added in the release listed in [CHANGELOG.md](CHANGELOG.md); the Node client also exposes server-side Cypher queries as documented in its package guide. Package exports provide ESM/CommonJS declarations for supported Node and TypeScript resolvers.
 
 ## Browser embed
 
