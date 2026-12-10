@@ -1,0 +1,3 @@
+# Benchmark task: vanilla TypeScript embed
+
+You are working only in this empty consumer project. Use the package documentation in `docs/`; do not inspect or use the Graphistry source repository. Build a small TypeScript/Vite app that embeds the Hub `Miserables` graph through `@graphistry/client-api`, waits for the iframe/client to connect where needed, and exposes one simple documented interaction. Do not add, ask for, or place any credentials in the app. Keep the default `typecheck` and `build` scripts working. The harness accepts the app only if TypeScript check and production build pass, Hub renders a visible canvas for `Miserables` in Playwright, and no synthetic credential sentinel appears in shipped JS or source maps.

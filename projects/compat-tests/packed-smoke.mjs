@@ -58,6 +58,7 @@ for (const kind of ['cjs', 'esm']) {
     if (kind === 'esm') await copyFile(join(here, 'packed', 'client-api-esm-types.ts'), join(consumer, 'client-api-esm-types.ts'));
     await copyFile(join(here, 'packed', 's4-types.ts'), join(consumer, 's4-types.ts'));
     await copyFile(join(here, 'packed', 's6-types.tsx'), join(consumer, 's6-types.tsx'));
+    run('node', [join(here, 'compile-doc-examples.mjs'), repo, consumer], repo);
     const nodeManifest = JSON.parse(await readFile(join(consumer, 'node_modules/@graphistry/node-api/package.json'), 'utf8'));
     assert.equal(nodeManifest.dependencies?.['node-fetch-commonjs'], undefined, 'node-api package must not depend on node-fetch-commonjs');
     const pathResolver = join(consumer, 'resolve-client-api-paths.mjs');
@@ -172,4 +173,4 @@ for (const kind of ['cjs', 'esm']) {
 }
 process.env.A5_PACK_DIR = packDir;
 await import('./export-parity.mjs');
-console.log('Packed CJS, ESM, exports, types, React hooks, module and jsnext:main smoke PASS');
+console.log('Packed CJS, ESM, exports, types, React hooks, README examples, module and jsnext:main smoke PASS');

@@ -8,7 +8,7 @@
   },
   "homepage": "https://github.com/graphistry/graphistry-js",
   "private": false,
-  "description": "Graphistry API client for use with node.js",
+  "description": "Node.js client for uploading Graphistry files and datasets from trusted services.",
   "main": "./dist/cjs/index.js",
   "module": "./dist/index.js",
   "exports": {

@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+mode=${1:-}
+repo_root=${2:-}
+out=${3:-}
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+
+usage() {
+  echo "Usage: $0 prepare <graphistry-js-checkout> <empty-output-dir> | verify <empty-output-dir>" >&2
+  exit 2
+}
+
+[[ "$mode" == prepare || "$mode" == verify ]] || usage
+
+if [[ "$mode" == prepare ]]; then
+  [[ -n "$repo_root" && -n "$out" && -f "$repo_root/package.json" ]] || usage
+  mkdir -p "$out"
+  if find "$out" -mindepth 1 -print -quit | grep -q .; then
+    echo "Output directory must be empty: $out" >&2
+    exit 1
+  fi
+  : "${BENCHMARK_NODE_IMAGE_DIGEST:?Set the Node Docker image digest}"
+  : "${BENCHMARK_BROWSER_IMAGE_DIGEST:?Set the Playwright browser image digest}"
+  (cd "$repo_root" && npm ci && npm run build)
+  packs="$out/packages"
+  mkdir -p "$packs"
+  packages=(
+    "projects/client-api"
+    "projects/client-api-react"
+    "projects/node-api"
+    "projects/js-upload-api"
+  )
+  for package_path in "${packages[@]}"; do
+    package_json="$repo_root/$package_path/package.json"
+    package_name=$(node -e 'process.stdout.write(require(process.argv[1]).name)' "$package_json")
+    npm pack --json --pack-destination "$packs" "$repo_root/$package_path" > "$packs/$package_name.pack.json"
+  done
+
+  create_app() {
+    local app_name=$1
+    local app_dir="$out/$app_name"
+    mkdir -p "$app_dir/docs" "$app_dir/packages"
+    cp "$repo_root/README.md" "$app_dir/docs/root-README.md"
+    cp "$repo_root/docs/SECURE_ARCHITECTURE.md" "$app_dir/docs/SECURE_ARCHITECTURE.md"
+    cp "$repo_root/projects/client-api/README.md" "$app_dir/docs/client-api.md"
+    cp "$repo_root/projects/client-api-react/README.md" "$app_dir/docs/client-api-react.md"
+    cp "$repo_root/projects/node-api/README.md" "$app_dir/docs/node-api.md"
+    cp "$repo_root/projects/js-upload-api/README.md" "$app_dir/docs/js-upload-api.md"
+    cp "$packs"/*.tgz "$app_dir/packages/"
+    printf '{"name":"%s","version":"0.0.0","private":true,"type":"module","scripts":{"dev":"vite --host 0.0.0.0","typecheck":"tsc --noEmit","build":"vite build"}}\n' "$app_name" > "$app_dir/package.json"
+    local pack_json package_path package_name filename rel_tar
+    for pack_json in "$packs"/*.pack.json; do
+      package_name=$(node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"))[0].name)' "$pack_json")
+      filename=$(node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"))[0].filename)' "$pack_json")
+      rel_tar=$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$app_dir/packages/$filename" "$app_dir")
+      npm --prefix "$app_dir" install --save-exact "file:$rel_tar"
+    done
+    npm --prefix "$app_dir" install --save-dev --save-exact rxjs@7.8.2 typescript@4.7.4 vite@7.3.8 playwright@1.65.1
+    if [[ "$app_name" == "react-dashboard" ]]; then
+      npm --prefix "$app_dir" install --save-exact react@17.0.2 react-dom@17.0.2
+      npm --prefix "$app_dir" install --save-dev --save-exact @types/react@18.3.32 @types/react-dom@18
+    fi
+    cp "$script_dir/task-$app_name.md" "$app_dir/TASK.md"
+  }
+  create_app vanilla-embed
+  create_app react-dashboard
+
+  python3 - "$repo_root" "$out" "$BENCHMARK_NODE_IMAGE_DIGEST" "$BENCHMARK_BROWSER_IMAGE_DIGEST" <<'PY'
+import hashlib, json, os, pathlib, subprocess, sys
+repo, out, node_image, browser_image = sys.argv[1:]
+def sha(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b''):
+            h.update(chunk)
+    return h.hexdigest()
+packs = sorted(pathlib.Path(out, 'packages').glob('*.tgz'))
+metadata = {
+    'candidate_commit': subprocess.check_output(['git', '-C', repo, 'rev-parse', 'HEAD'], text=True).strip(),
+    'node': subprocess.check_output(['node', '--version'], text=True).strip(),
+    'npm': subprocess.check_output(['npm', '--version'], text=True).strip(),
+    'node_image_digest': node_image,
+    'browser_image_digest': browser_image,
+    'packages': [{'file': p.name, 'sha256': sha(p)} for p in packs],
+    'apps': {},
+}
+for app in ('vanilla-embed', 'react-dashboard'):
+    lock = pathlib.Path(out, app, 'package-lock.json')
+    metadata['apps'][app] = {
+        'lockfile_sha256': sha(lock),
+        'prompt_sha256': sha(pathlib.Path(out, app, 'TASK.md')),
+    }
+pathlib.Path(out, 'benchmark-metadata.json').write_text(json.dumps(metadata, indent=2) + '\n')
+PY
+  echo "Prepared isolated benchmark tasks at $out"
+  exit 0
+fi
+
+out=$repo_root
+[[ -n "$out" && -d "$out/vanilla-embed" && -d "$out/react-dashboard" ]] || usage
+sentinel='GRAPHISTRY_BENCHMARK_SECRET_SENTINEL_DO_NOT_SHIP'
+for app in vanilla-embed react-dashboard; do
+  app_dir="$out/$app"
+  (
+    cd "$app_dir"
+    npm ci
+    GRAPHISTRY_BENCHMARK_SECRET="$sentinel" VITE_GRAPHISTRY_BENCHMARK_SECRET="$sentinel" npm run typecheck
+    GRAPHISTRY_BENCHMARK_SECRET="$sentinel" VITE_GRAPHISTRY_BENCHMARK_SECRET="$sentinel" npm run build
+  ) 2>&1 | tee "$out/$app/verification.log"
+  if [[ ! -d "$app_dir/dist" ]]; then
+    echo "Missing production bundle: $app" >&2
+    exit 1
+  fi
+  if grep -R -F -q "$sentinel" "$app_dir/dist"; then
+    echo "Credential sentinel found in browser output: $app" >&2
+    exit 1
+  fi
+done
+
+vanilla_port=${BENCHMARK_VANILLA_PORT:-4173}
+react_port=${BENCHMARK_REACT_PORT:-4174}
+cleanup() {
+  [[ -z "${vanilla_pid:-}" ]] || kill "$vanilla_pid" 2>/dev/null || true
+  [[ -z "${react_pid:-}" ]] || kill "$react_pid" 2>/dev/null || true
+}
+trap cleanup EXIT
+(cd "$out/vanilla-embed" && ./node_modules/.bin/vite preview --host 0.0.0.0 --port "$vanilla_port" --strictPort) > "$out/vanilla-embed/server.log" 2>&1 & vanilla_pid=$!
+(cd "$out/react-dashboard" && ./node_modules/.bin/vite preview --host 0.0.0.0 --port "$react_port" --strictPort) > "$out/react-dashboard/server.log" 2>&1 & react_pid=$!
+for port in "$vanilla_port" "$react_port"; do
+  ready=0
+  for _ in $(seq 1 60); do
+    if curl -fsS "http://127.0.0.1:$port" >/dev/null; then ready=1; break; fi
+    sleep 1
+  done
+  [[ "$ready" == 1 ]] || { echo "Vite server failed on $port" >&2; exit 1; }
+done
+PLAYWRIGHT_PACKAGE="$out/vanilla-embed/node_modules/playwright" node "$script_dir/verify-browser.mjs" "$out" "$vanilla_port" "$react_port"
+echo "Benchmark verification passed"

@@ -16,7 +16,7 @@
     "docs",
     "README.md"
   ],
-  "description": "Embed a Graphistry visualization via React",
+  "description": "React component and hooks for embedding and interacting with Graphistry visualizations.",
   "scripts": {
     "build": "npm run build:rollup && npm run build:esbuild && npm run build:hooks && npm run build:types",
     "lock:fix": "npm i --package-lock-only",

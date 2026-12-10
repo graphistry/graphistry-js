@@ -1,7 +1,7 @@
 {
   "name": "@graphistry/client-api",
   "version": "5.1.8",
-  "description": "Client-side API for interacting with a Graphistry embedded visualization.",
+  "description": "Browser API for interacting with Graphistry visualizations embedded in iframes.",
   "jsnext:main": "dist/index.full.esm.min.js",
   "config": {
     "port": 8000,
