@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fixtures from './fixtures/gfql/wire-fixtures.json' with { type: 'json' };
+import pythonResults from './fixtures/gfql/python-from-json-results.json' with { type: 'json' };
 import * as gfql from '../dist/gfql/index.js';
 
 const normalize = (value) => {
@@ -48,18 +49,17 @@ assert.deepEqual(wire(new gfql.Chain([gfql.n()])), wire(gfql.chain([gfql.n()])))
 assert.deepEqual(normalize(wire(gfql.let({ x: gfql.n() }))), normalize(wire(gfql.let_({ x: gfql.n() }))));
 assert.deepEqual(wire(gfql.e()), wire(gfql.e_undirected()));
 assert.deepEqual(wire(gfql.n({}, 'named', 'x == 1')), { type: 'Node', filter_dict: {}, name: 'named', query: 'x == 1' });
-for (const name of ['node_default', 'node_rich', 'edge_forward', 'edge_reverse', 'edge_undirected', 'edge_rich', 'chain', 'let_dag', 'call', 'remote']) assert.deepEqual(gfql.fromJSON(fixtures[name]), fixtures[name], `${name} round-trip`);
+for (const name of ['node_default', 'node_rich', 'edge_forward', 'edge_reverse', 'edge_undirected', 'chain', 'let_dag', 'call', 'remote']) assert.deepEqual(gfql.fromJSON(fixtures[name]), fixtures[name], `${name} round-trip`);
+assert.throws(() => gfql.fromJSON(fixtures.edge_rich), /expected a number/, 'strict decoder matches PyGraphistry rejecting its own string-EQ fixture');
 assert.deepEqual(gfql.toJSON(gfql.remote('dataset-123')), fixtures.remote);
 
 const invalid = [
-    [{ type: 'Node' }, /filter_dict/],
     [{ type: 'Node', filter_dict: [], query: 4 }, /filter_dict/],
     [{ type: 'Edge', direction: 'sideways', hops: 1, to_fixed_point: false }, /direction/],
     [{ type: 'Edge', direction: 'forward', hops: 'one', to_fixed_point: false }, /hops/],
     [{ type: 'Edge', direction: 'forward', hops: 0, to_fixed_point: false }, /hops/],
     [{ type: 'Edge', direction: 'forward', hops: 1, to_fixed_point: false, min_hops: 3, max_hops: 2 }, /min_hops/],
     [{ type: 'Chain', chain: [{ type: 'Node', filter_dict: {} }, { type: 'Bogus' }] }, /unsupported AST type/],
-    [{ type: 'Let', bindings: { x: { type: 'Node' } } }, /filter_dict/],
     [{ type: 'Ref', ref: 7, chain: [] }, /ref/],
     [{ type: 'RemoteGraph' }, /dataset_id/],
     [{ type: 'RemoteGraph', dataset_id: '' }, /empty/],
@@ -68,6 +68,53 @@ const invalid = [
     [{ type: 'Call', function: 'f', params: [] }, /params/]
 ];
 for (const [value, error] of invalid) assert.throws(() => gfql.validateAst(value), error);
-for (const [value, error] of [[{ type: 'GT' }, /val/], [{ type: 'Between', lower: 1, upper: 3 }, /inclusive/], [{ type: 'IsIn', options: 'x' }, /options/], [{ type: 'Contains', pat: 4, case: true, flags: 0, na: null }, /pat/],
+for (const [value, error] of [[{ type: 'GT' }, /val/], [{ type: 'IsIn', options: 'x' }, /options/], [{ type: 'Contains', pat: 4, case: true, flags: 0, na: null }, /pat/],
     [{ type: 'Contains', pat: 'x', case: true, flags: 1.5, na: null }, /flags/], [{ type: 'Unknown' }, /unsupported predicate/]]) assert.throws(() => gfql.validatePredicate(value), error);
 console.log(`GFQL: ${Object.keys(built).length} AST and ${Object.keys(predicates).length} predicate wire fixtures; validation and round-trip pass`);
+
+// Pinned PyGraphistry decoder defaults and structural acceptance matrix.
+for (const value of [
+    { type: 'Node' }, { type: 'Node', filter_dict: null },
+    { type: 'Edge', direction: 'forward' },
+    { type: 'Call', function: 'circle_layout' },
+    { type: 'Chain', chain: [{ type: 'Node' }], where: [] },
+    { type: 'QueryDAG', bindings: { x: { type: 'Node' } } }
+]) assert.doesNotThrow(() => gfql.validateAst(value));
+assert.doesNotThrow(() => gfql.validatePredicate({ type: 'Between', lower: 1, upper: 3 }));
+assert.doesNotThrow(() => gfql.validatePredicate({ type: 'Contains', pat: 'x' }));
+assert.doesNotThrow(() => gfql.validatePredicate({ type: 'AllOf', predicates: [{ type: 'GT', val: 1 }] }));
+assert.doesNotThrow(() => gfql.validateAst({ type: 'Edge', direction: 'forward', hops: 2 }));
+assert.throws(() => gfql.validateAst({ type: 'Node', filter_dict: { nested: { value: 1 } } }), /unsupported predicate/);
+assert.throws(() => gfql.validateAst({ type: 'Node', filter_dict: { __gfql_hidden__: 1 } }), /reserved internal/);
+assert.throws(() => gfql.validateAst({ type: 'Chain', chain: [{ type: 'Chain', chain: [] }] }), /nested Chain/);
+assert.throws(() => gfql.validateAst({ type: 'Ref', ref: 'x', chain: [{ type: 'Chain', chain: [] }] }), /nested Chain/);
+assert.throws(() => gfql.validateAst({ type: 'Chain', chain: [], where: [{ eq: { left: 'x.col' } }] }), /right/);
+assert.throws(() => gfql.validatePredicate({ type: 'GT', val: 1, extra: true }), /unexpected field/);
+assert.throws(() => gfql.validatePredicate({ type: 'EQ', val: { type: 'date', value: '2024-01-02' } }), /expected a number/);
+assert.doesNotThrow(() => gfql.validatePredicateForWire({ type: 'EQ', val: { type: 'date', value: '2024-01-02' } }));
+assert.deepEqual(gfql.n({ drop: null, keep: 'yes' }).to_json(), { type: 'Node', filter_dict: { keep: 'yes' } });
+assert.deepEqual(gfql.chain([gfql.n()], []).to_json(), { type: 'Chain', chain: [{ type: 'Node', filter_dict: {} }] });
+assert.deepEqual(gfql.e_forward({}, { min_hops: null, max_hops: null, output_min_hops: null }).to_json(), { type: 'Edge', hops: 1, to_fixed_point: false, direction: 'forward' });
+const temporalDate = new Date('2024-01-02T03:04:05.000Z');
+const temporalWire = { type: 'datetime', value: '2024-01-02T03:04:05.000+00:00', timezone: 'UTC' };
+assert.deepEqual(gfql.toJSON(temporalDate), temporalWire);
+assert.deepEqual(gfql.eq(temporalDate).to_json(), { type: 'EQ', val: temporalWire });
+assert.deepEqual(gfql.eq(new gfql.DateValue('2024-01-02')).to_json(), { type: 'EQ', val: { type: 'date', value: '2024-01-02' } });
+assert.deepEqual(gfql.eq(new gfql.TimeValue('03:04:05')).to_json(), { type: 'EQ', val: { type: 'time', value: '03:04:05' } });
+
+for (const results of [pythonResults.ast, pythonResults.predicates, pythonResults.js_generated.ast, pythonResults.js_generated.predicates]) {
+    for (const result of Object.values(results)) assert.equal(typeof result.accepted, 'boolean');
+}
+assert.equal(pythonResults.provenance.pygraphistry_commit, '49eccbf270cd845d904a9e5c0d8ba17f494d2b93');
+assert.equal(pythonResults.ast.node_filter_omitted.accepted, true);
+assert.equal(pythonResults.ast.node_filter_null_values.accepted, true);
+assert.equal(pythonResults.ast.node_untyped_nested_object.accepted, false);
+assert.equal(pythonResults.ast.chain_nested_chain.accepted, false);
+assert.equal(pythonResults.ast.querydag_legacy.accepted, true);
+assert.equal(pythonResults.predicates.between_default_inclusive.accepted, true);
+assert.equal(pythonResults.predicates.contains_full_options.accepted, true);
+assert.equal(pythonResults.predicates.eq_string_divergence.accepted, false);
+assert.equal(pythonResults.js_generated.ast.chain_where.accepted, true);
+assert.equal(pythonResults.js_generated.ast.node_datetime_predicate.accepted, false);
+assert.equal(pythonResults.js_generated.predicates.contains_full_options.accepted, true);
+console.log(`PyGraphistry oracle: ${Object.keys(pythonResults.ast).length} AST, ${Object.keys(pythonResults.predicates).length} predicate, ${Object.keys(pythonResults.js_generated.ast).length + Object.keys(pythonResults.js_generated.predicates).length} JS-generated cases`);

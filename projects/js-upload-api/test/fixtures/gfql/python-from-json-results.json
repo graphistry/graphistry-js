@@ -1,0 +1,871 @@
+{
+  "ast": {
+    "call": {
+      "accepted": true,
+      "canonical_json": {
+        "function": "filter_nodes_by_dict",
+        "params": {
+          "filter_dict": {
+            "kind": "person"
+          }
+        },
+        "type": "Call"
+      }
+    },
+    "call_omitted_params": {
+      "accepted": true,
+      "canonical_json": {
+        "function": "circle_layout",
+        "params": {},
+        "type": "Call"
+      }
+    },
+    "call_unknown_function": {
+      "accepted": false,
+      "error": "[invalid-node-reference] Function 'not_a_gfql_function' is not in the safelist | field: function | value: 'not_a_gfql_function' | suggestion: Available functions: anti_semi_apply, circle_layout, collapse, compute_cugraph, compute_igraph, count_table, description, distinct, drop_cols, drop_nodes, encode_axis, encode_edge_color, encode_edge_icon, encode_edge_label, encode_edge_opacity, encode_edge_size, encode_edge_title, encode_edge_weight, encode_point_color, encode_point_icon, encode_point_label, encode_point_opacity, encode_point_size, encode_point_title, fa2_layout, filter_edges_by_dict, filter_nodes_by_dict, get_degrees, get_indegrees, get_outdegrees, get_topological_levels, group_by, group_in_a_box_layout, hop, hypergraph, join_apply, keep_nodes, layout_cugraph, layout_graphviz, layout_igraph, limit, materialize_nodes, mercator_layout, modularity_weighted_layout, name, order_by, prune_self_edges, return_, ring_categorical_layout, ring_continuous_layout, rows, select, semi_apply_mark, skip, time_ring_layout, tree_layout, umap, unwind, where_rows, with_",
+      "error_type": "GFQLTypeError"
+    },
+    "call_unknown_param": {
+      "accepted": false,
+      "error": "[invalid-node-reference] Unknown parameters for 'circle_layout' | field: params | value: ['not_a_param'] | suggestion: Allowed parameters: ascending, bounding_box, engine, ignore_index, na_position, partition_by, point_spacing, ring_spacing, sort_by",
+      "error_type": "GFQLTypeError"
+    },
+    "chain": {
+      "accepted": true,
+      "canonical_json": {
+        "chain": [
+          {
+            "filter_dict": {
+              "kind": "person"
+            },
+            "type": "Node"
+          },
+          {
+            "direction": "forward",
+            "edge_match": {
+              "rel": "friend"
+            },
+            "hops": 1,
+            "to_fixed_point": false,
+            "type": "Edge"
+          },
+          {
+            "filter_dict": {},
+            "type": "Node"
+          }
+        ],
+        "type": "Chain"
+      }
+    },
+    "chain_empty_where": {
+      "accepted": true,
+      "canonical_json": {
+        "chain": [
+          {
+            "filter_dict": {},
+            "type": "Node"
+          }
+        ],
+        "type": "Chain"
+      }
+    },
+    "chain_invalid_where": {
+      "accepted": false,
+      "error": "WHERE clauses must be a list, got dict",
+      "error_type": "ValueError"
+    },
+    "chain_nested_chain": {
+      "accepted": false,
+      "error": "[invalid-chain-type] Unknown AST type: Chain | field: type | value: 'Chain' | suggestion: Use 'Node', 'Edge', 'Let', 'RemoteGraph', 'Ref', or 'Call'",
+      "error_type": "GFQLSyntaxError"
+    },
+    "chain_where": {
+      "accepted": true,
+      "canonical_json": {
+        "chain": [
+          {
+            "filter_dict": {},
+            "name": "people",
+            "type": "Node"
+          },
+          {
+            "filter_dict": {},
+            "name": "friends",
+            "type": "Node"
+          }
+        ],
+        "type": "Chain",
+        "where": [
+          {
+            "eq": {
+              "left": "people.age",
+              "right": "friends.age"
+            }
+          }
+        ]
+      }
+    },
+    "chain_where_missing_column": {
+      "accepted": false,
+      "error": "WHERE clause must have 'left' and 'right' keys, got ['left']",
+      "error_type": "ValueError"
+    },
+    "edge_defaults_omitted": {
+      "accepted": true,
+      "canonical_json": {
+        "direction": "forward",
+        "hops": null,
+        "to_fixed_point": false,
+        "type": "Edge"
+      }
+    },
+    "edge_forward": {
+      "accepted": true,
+      "canonical_json": {
+        "direction": "forward",
+        "hops": 1,
+        "to_fixed_point": false,
+        "type": "Edge"
+      }
+    },
+    "edge_hops_two": {
+      "accepted": true,
+      "canonical_json": {
+        "direction": "forward",
+        "hops": 2,
+        "to_fixed_point": false,
+        "type": "Edge"
+      }
+    },
+    "edge_null_range_options": {
+      "accepted": true,
+      "canonical_json": {
+        "direction": "forward",
+        "hops": null,
+        "to_fixed_point": false,
+        "type": "Edge"
+      }
+    },
+    "edge_reverse": {
+      "accepted": true,
+      "canonical_json": {
+        "direction": "reverse",
+        "hops": 1,
+        "to_fixed_point": false,
+        "type": "Edge"
+      }
+    },
+    "edge_rich": {
+      "accepted": false,
+      "error": "[type-mismatch] val must be numeric (int or float) | field: val | value: 'str'",
+      "error_type": "GFQLTypeError"
+    },
+    "edge_undirected": {
+      "accepted": true,
+      "canonical_json": {
+        "direction": "undirected",
+        "hops": 1,
+        "to_fixed_point": false,
+        "type": "Edge"
+      }
+    },
+    "let_dag": {
+      "accepted": true,
+      "canonical_json": {
+        "bindings": {
+          "friends": {
+            "chain": [
+              {
+                "direction": "forward",
+                "edge_match": {
+                  "rel": "friend"
+                },
+                "hops": 1,
+                "to_fixed_point": false,
+                "type": "Edge"
+              },
+              {
+                "filter_dict": {},
+                "type": "Node"
+              }
+            ],
+            "ref": "people",
+            "type": "Ref"
+          },
+          "people": {
+            "filter_dict": {
+              "kind": "person"
+            },
+            "type": "Node"
+          },
+          "result": {
+            "chain": [
+              {
+                "direction": "reverse",
+                "edge_match": {
+                  "rel": "member_of"
+                },
+                "hops": 1,
+                "to_fixed_point": false,
+                "type": "Edge"
+              }
+            ],
+            "ref": "friends",
+            "type": "Ref"
+          }
+        },
+        "type": "Let"
+      }
+    },
+    "node_all_of": {
+      "accepted": true,
+      "canonical_json": {
+        "filter_dict": {
+          "score": {
+            "predicates": [
+              {
+                "type": "GT",
+                "val": 5
+              },
+              {
+                "type": "LE",
+                "val": 10
+              }
+            ],
+            "type": "AllOf"
+          }
+        },
+        "type": "Node"
+      }
+    },
+    "node_date_predicate": {
+      "accepted": false,
+      "error": "[type-mismatch] val must be numeric (int or float) | field: val | value: 'dict'",
+      "error_type": "GFQLTypeError"
+    },
+    "node_datetime_predicate": {
+      "accepted": false,
+      "error": "[type-mismatch] val must be numeric (int or float) | field: val | value: 'dict'",
+      "error_type": "GFQLTypeError"
+    },
+    "node_default": {
+      "accepted": true,
+      "canonical_json": {
+        "filter_dict": {},
+        "type": "Node"
+      }
+    },
+    "node_filter_null": {
+      "accepted": true,
+      "canonical_json": {
+        "filter_dict": {},
+        "type": "Node"
+      }
+    },
+    "node_filter_null_values": {
+      "accepted": true,
+      "canonical_json": {
+        "filter_dict": {
+          "keep": "yes"
+        },
+        "type": "Node"
+      }
+    },
+    "node_filter_omitted": {
+      "accepted": true,
+      "canonical_json": {
+        "filter_dict": {},
+        "type": "Node"
+      }
+    },
+    "node_reserved_column": {
+      "accepted": false,
+      "error": "n() cannot use column '__gfql_hidden__'. Pattern '__gfql_*__' is reserved for internal use. These columns are temporary and won't work with gfql_remote().",
+      "error_type": "ValueError"
+    },
+    "node_rich": {
+      "accepted": true,
+      "canonical_json": {
+        "filter_dict": {
+          "age": {
+            "type": "GT",
+            "val": 21
+          },
+          "kind": "person"
+        },
+        "name": "adults",
+        "query": "active == True",
+        "type": "Node"
+      }
+    },
+    "node_time_predicate": {
+      "accepted": false,
+      "error": "[type-mismatch] val must be numeric (int or float) | field: val | value: 'dict'",
+      "error_type": "GFQLTypeError"
+    },
+    "node_untyped_nested_object": {
+      "accepted": false,
+      "error": "",
+      "error_type": "AssertionError"
+    },
+    "querydag_legacy": {
+      "accepted": true,
+      "canonical_json": {
+        "bindings": {
+          "x": {
+            "filter_dict": {
+              "age": 5
+            },
+            "type": "Node"
+          }
+        },
+        "type": "Let"
+      }
+    },
+    "ref_nested_chain": {
+      "accepted": false,
+      "error": "[invalid-chain-type] Unknown AST type: Chain | field: type | value: 'Chain' | suggestion: Use 'Node', 'Edge', 'Let', 'RemoteGraph', 'Ref', or 'Call'",
+      "error_type": "GFQLSyntaxError"
+    },
+    "remote": {
+      "accepted": true,
+      "canonical_json": {
+        "dataset_id": "dataset-123",
+        "type": "RemoteGraph"
+      }
+    }
+  },
+  "js_generated": {
+    "ast": {
+      "chain_empty_where": {
+        "accepted": true,
+        "canonical_json": {
+          "chain": [
+            {
+              "filter_dict": {},
+              "type": "Node"
+            }
+          ],
+          "type": "Chain"
+        }
+      },
+      "chain_where": {
+        "accepted": true,
+        "canonical_json": {
+          "chain": [
+            {
+              "filter_dict": {},
+              "name": "people",
+              "type": "Node"
+            },
+            {
+              "filter_dict": {},
+              "name": "friends",
+              "type": "Node"
+            }
+          ],
+          "type": "Chain",
+          "where": [
+            {
+              "eq": {
+                "left": "people.age",
+                "right": "friends.age"
+              }
+            }
+          ]
+        }
+      },
+      "edge_defaults": {
+        "accepted": true,
+        "canonical_json": {
+          "direction": "forward",
+          "hops": 1,
+          "to_fixed_point": false,
+          "type": "Edge"
+        }
+      },
+      "edge_null_range_options": {
+        "accepted": true,
+        "canonical_json": {
+          "direction": "forward",
+          "hops": null,
+          "to_fixed_point": false,
+          "type": "Edge"
+        }
+      },
+      "node_all_of": {
+        "accepted": true,
+        "canonical_json": {
+          "filter_dict": {
+            "score": {
+              "predicates": [
+                {
+                  "type": "GT",
+                  "val": 5
+                },
+                {
+                  "type": "LE",
+                  "val": 10
+                }
+              ],
+              "type": "AllOf"
+            }
+          },
+          "type": "Node"
+        }
+      },
+      "node_date_predicate": {
+        "accepted": false,
+        "error": "[type-mismatch] val must be numeric (int or float) | field: val | value: 'dict'",
+        "error_type": "GFQLTypeError"
+      },
+      "node_datetime_predicate": {
+        "accepted": false,
+        "error": "[type-mismatch] val must be numeric (int or float) | field: val | value: 'dict'",
+        "error_type": "GFQLTypeError"
+      },
+      "node_filter_null_values": {
+        "accepted": true,
+        "canonical_json": {
+          "filter_dict": {
+            "keep": "yes"
+          },
+          "type": "Node"
+        }
+      },
+      "node_time_predicate": {
+        "accepted": false,
+        "error": "[type-mismatch] val must be numeric (int or float) | field: val | value: 'dict'",
+        "error_type": "GFQLTypeError"
+      }
+    },
+    "predicates": {
+      "all_of": {
+        "accepted": true,
+        "canonical_json": {
+          "predicates": [
+            {
+              "type": "GT",
+              "val": 5
+            },
+            {
+              "type": "LT",
+              "val": 9
+            }
+          ],
+          "type": "AllOf"
+        }
+      },
+      "between_default_inclusive": {
+        "accepted": true,
+        "canonical_json": {
+          "inclusive": true,
+          "lower": 1,
+          "type": "Between",
+          "upper": 3
+        }
+      },
+      "contains_full_options": {
+        "accepted": true,
+        "canonical_json": {
+          "case": false,
+          "flags": 2,
+          "na": false,
+          "pat": "fox",
+          "regex": false,
+          "type": "Contains"
+        }
+      },
+      "duplicated_keep_false": {
+        "accepted": true,
+        "canonical_json": {
+          "keep": false,
+          "type": "Duplicated"
+        }
+      },
+      "eq_date": {
+        "accepted": false,
+        "error": "[type-mismatch] val must be numeric (int or float) | field: val | value: 'dict'",
+        "error_type": "GFQLTypeError"
+      },
+      "eq_datetime": {
+        "accepted": false,
+        "error": "[type-mismatch] val must be numeric (int or float) | field: val | value: 'dict'",
+        "error_type": "GFQLTypeError"
+      },
+      "eq_string_divergence": {
+        "accepted": false,
+        "error": "[type-mismatch] val must be numeric (int or float) | field: val | value: 'str'",
+        "error_type": "GFQLTypeError"
+      },
+      "eq_time": {
+        "accepted": false,
+        "error": "[type-mismatch] val must be numeric (int or float) | field: val | value: 'dict'",
+        "error_type": "GFQLTypeError"
+      },
+      "startswith_list_pat": {
+        "accepted": true,
+        "canonical_json": {
+          "case": true,
+          "na": null,
+          "pat": [
+            "pre",
+            "post"
+          ],
+          "type": "Startswith"
+        }
+      }
+    }
+  },
+  "predicates": {
+    "all_of": {
+      "accepted": true,
+      "canonical_json": {
+        "predicates": [
+          {
+            "type": "GT",
+            "val": 5
+          },
+          {
+            "type": "LT",
+            "val": 9
+          }
+        ],
+        "type": "AllOf"
+      }
+    },
+    "between": {
+      "accepted": true,
+      "canonical_json": {
+        "inclusive": false,
+        "lower": 2,
+        "type": "Between",
+        "upper": 9
+      }
+    },
+    "between_default_inclusive": {
+      "accepted": true,
+      "canonical_json": {
+        "inclusive": true,
+        "lower": 1,
+        "type": "Between",
+        "upper": 3
+      }
+    },
+    "between_string_bounds": {
+      "accepted": false,
+      "error": "[type-mismatch] lower must be numeric (int or float) | field: lower | value: 'str'",
+      "error_type": "GFQLTypeError"
+    },
+    "between_temporal": {
+      "accepted": false,
+      "error": "[type-mismatch] lower must be numeric (int or float) | field: lower | value: 'dict'",
+      "error_type": "GFQLTypeError"
+    },
+    "comparison_object_value": {
+      "accepted": false,
+      "error": "[type-mismatch] val must be numeric (int or float) | field: val | value: 'dict'",
+      "error_type": "GFQLTypeError"
+    },
+    "contains": {
+      "accepted": true,
+      "canonical_json": {
+        "case": true,
+        "flags": 0,
+        "na": null,
+        "pat": "fox",
+        "regex": true,
+        "type": "Contains"
+      }
+    },
+    "contains_full_options": {
+      "accepted": true,
+      "canonical_json": {
+        "case": false,
+        "flags": 2,
+        "na": false,
+        "pat": "fox",
+        "regex": false,
+        "type": "Contains"
+      }
+    },
+    "contains_minimal": {
+      "accepted": true,
+      "canonical_json": {
+        "case": true,
+        "flags": 0,
+        "na": null,
+        "pat": "fox",
+        "regex": true,
+        "type": "Contains"
+      }
+    },
+    "duplicated": {
+      "accepted": true,
+      "canonical_json": {
+        "keep": "first",
+        "type": "Duplicated"
+      }
+    },
+    "duplicated_keep_false": {
+      "accepted": true,
+      "canonical_json": {
+        "keep": false,
+        "type": "Duplicated"
+      }
+    },
+    "endswith": {
+      "accepted": true,
+      "canonical_json": {
+        "case": true,
+        "na": null,
+        "pat": "tail",
+        "type": "Endswith"
+      }
+    },
+    "eq": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "EQ",
+        "val": 7
+      }
+    },
+    "eq_date": {
+      "accepted": false,
+      "error": "[type-mismatch] val must be numeric (int or float) | field: val | value: 'dict'",
+      "error_type": "GFQLTypeError"
+    },
+    "eq_datetime": {
+      "accepted": false,
+      "error": "[type-mismatch] val must be numeric (int or float) | field: val | value: 'dict'",
+      "error_type": "GFQLTypeError"
+    },
+    "eq_string_divergence": {
+      "accepted": false,
+      "error": "[type-mismatch] val must be numeric (int or float) | field: val | value: 'str'",
+      "error_type": "GFQLTypeError"
+    },
+    "eq_time": {
+      "accepted": false,
+      "error": "[type-mismatch] val must be numeric (int or float) | field: val | value: 'dict'",
+      "error_type": "GFQLTypeError"
+    },
+    "fullmatch": {
+      "accepted": true,
+      "canonical_json": {
+        "case": true,
+        "flags": 0,
+        "na": null,
+        "pat": "^[0-9]+$",
+        "type": "Fullmatch"
+      }
+    },
+    "ge": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "GE",
+        "val": 7
+      }
+    },
+    "gt": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "GT",
+        "val": 7
+      }
+    },
+    "is_in": {
+      "accepted": true,
+      "canonical_json": {
+        "options": [
+          "blue",
+          "green"
+        ],
+        "type": "IsIn"
+      }
+    },
+    "is_leap_year": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "IsLeapYear"
+      }
+    },
+    "is_month_end": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "IsMonthEnd"
+      }
+    },
+    "is_month_start": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "IsMonthStart"
+      }
+    },
+    "is_quarter_end": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "IsQuarterEnd"
+      }
+    },
+    "is_quarter_start": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "IsQuarterStart"
+      }
+    },
+    "is_year_end": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "IsYearEnd"
+      }
+    },
+    "is_year_start": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "IsYearStart"
+      }
+    },
+    "isalnum": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "IsAlnum"
+      }
+    },
+    "isalpha": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "IsAlpha"
+      }
+    },
+    "isdecimal": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "IsDecimal"
+      }
+    },
+    "isdigit": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "IsDigit"
+      }
+    },
+    "islower": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "IsLower"
+      }
+    },
+    "isna": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "IsNA"
+      }
+    },
+    "isnull": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "IsNull"
+      }
+    },
+    "isnumeric": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "IsNumeric"
+      }
+    },
+    "isspace": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "IsSpace"
+      }
+    },
+    "istitle": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "IsTitle"
+      }
+    },
+    "isupper": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "IsUpper"
+      }
+    },
+    "le": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "LE",
+        "val": 7
+      }
+    },
+    "lt": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "LT",
+        "val": 7
+      }
+    },
+    "match": {
+      "accepted": true,
+      "canonical_json": {
+        "case": true,
+        "flags": 0,
+        "na": null,
+        "pat": "^[a-z]+$",
+        "type": "Match"
+      }
+    },
+    "ne": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "NE",
+        "val": 7
+      }
+    },
+    "notna": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "NotNA"
+      }
+    },
+    "notnull": {
+      "accepted": true,
+      "canonical_json": {
+        "type": "NotNull"
+      }
+    },
+    "predicate_extra_key": {
+      "accepted": false,
+      "error": "NumericASTPredicate.__init__() got an unexpected keyword argument 'extra'",
+      "error_type": "TypeError"
+    },
+    "startswith": {
+      "accepted": true,
+      "canonical_json": {
+        "case": true,
+        "na": null,
+        "pat": "pre",
+        "type": "Startswith"
+      }
+    },
+    "startswith_list_pat": {
+      "accepted": true,
+      "canonical_json": {
+        "case": true,
+        "na": null,
+        "pat": [
+          "pre",
+          "post"
+        ],
+        "type": "Startswith"
+      }
+    }
+  },
+  "provenance": {
+    "pygraphistry_commit": "49eccbf270cd845d904a9e5c0d8ba17f494d2b93",
+    "pygraphistry_distribution_version": "0.57.0+174.g49eccbf",
+    "pygraphistry_status": "",
+    "python_version": "3.11.18"
+  }
+}

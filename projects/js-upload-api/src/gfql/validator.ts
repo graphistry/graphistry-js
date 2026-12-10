@@ -1,16 +1,21 @@
-/** Shape rules follow PyGraphistry compute/ast.py, compute/chain.py, gfql/call/validation.py and compute/predicates/*.py. */
+/** Decoder shape rules follow pinned PyGraphistry compute/ast.py, compute/chain.py, predicates/from_json.py, and gfql/same_path_types.py. */
 export type JsonObject = Record<string, unknown>;
 export type PredicateType =
     | 'GT' | 'LT' | 'GE' | 'LE' | 'EQ' | 'NE' | 'Between' | 'IsIn' | 'IsNA' | 'NotNA' | 'Duplicated'
     | 'Contains' | 'Startswith' | 'Endswith' | 'Match' | 'Fullmatch' | 'IsNumeric' | 'IsAlpha' | 'IsDigit'
     | 'IsLower' | 'IsUpper' | 'IsSpace' | 'IsAlnum' | 'IsDecimal' | 'IsTitle' | 'IsNull' | 'NotNull'
-    | 'IsMonthStart' | 'IsMonthEnd' | 'IsQuarterStart' | 'IsQuarterEnd' | 'IsYearStart' | 'IsYearEnd' | 'IsLeapYear';
+    | 'IsMonthStart' | 'IsMonthEnd' | 'IsQuarterStart' | 'IsQuarterEnd' | 'IsYearStart' | 'IsYearEnd' | 'IsLeapYear'
+    | 'AllOf';
 const object = (v: unknown): v is JsonObject => !!v && typeof v === 'object' && !Array.isArray(v);
 const fail = (path: string, message: string): never => { throw new TypeError(`Invalid GFQL ${path}: ${message}`); };
-const required = (o: JsonObject, keys: string[], path: string): void => { for (const key of keys) if (!(key in o)) fail(path, `missing '${key}'`); };
 const string = (v: unknown, path: string): void => { if (typeof v !== 'string') fail(path, 'expected string'); };
+const optionalString = (v: JsonObject, key: string, path: string): void => { if (key in v && v[key] !== null) string(v[key], `${path}.${key}`); };
 const bool = (v: unknown, path: string): void => { if (typeof v !== 'boolean') fail(path, 'expected boolean'); };
-const integer = (v: unknown, path: string, minimum: number): void => { if (typeof v !== 'number' || !Number.isInteger(v) || v < minimum) fail(path, `expected integer >= ${minimum}`); };
+const integer = (v: unknown, path: string, minimum?: number): void => {
+    if (typeof v !== 'number' || !Number.isInteger(v) || (minimum !== undefined && v < minimum)) fail(path, `expected integer${minimum === undefined ? '' : ` >= ${minimum}`}`);
+};
+const required = (o: JsonObject, keys: string[], path: string): void => { for (const key of keys) if (!(key in o)) fail(path, `missing '${key}'`); };
+function map(v: unknown, path: string): asserts v is JsonObject { if (!object(v)) fail(path, 'expected object'); }
 const jsonValue = (v: unknown, path: string, seen = new Set<object>()): void => {
     if (v === null || typeof v === 'string' || typeof v === 'boolean') return;
     if (typeof v === 'number' && Number.isFinite(v)) return;
@@ -18,86 +23,191 @@ const jsonValue = (v: unknown, path: string, seen = new Set<object>()): void => 
     if (object(v)) { if (seen.has(v)) fail(path, 'cyclic value is not JSON serializable'); seen.add(v); for (const [key, item] of Object.entries(v)) jsonValue(item, `${path}.${key}`, seen); seen.delete(v); return; }
     fail(path, 'expected JSON-serializable value');
 };
-const stringOrStringList = (v: unknown, path: string): void => { if (typeof v === 'string') return; if (Array.isArray(v) && v.every((item) => typeof item === 'string')) return; fail(path, 'expected string or list of strings'); };
-const nullableBool = (v: unknown, path: string): void => { if (v !== null) bool(v, path); };
-function map(v: unknown, path: string): asserts v is JsonObject { if (!object(v)) fail(path, 'expected object'); }
-// No-field leaves use their Python class-specific defaults in predicates/{comparison,temporal,str}.py.
-const predicateNoArgs = new Set<PredicateType>([
-    'IsNA', 'NotNA', 'IsNumeric', 'IsAlpha', 'IsDigit', 'IsLower', 'IsUpper', 'IsSpace', 'IsAlnum',
-    'IsDecimal', 'IsTitle', 'IsNull', 'NotNull', 'IsMonthStart', 'IsMonthEnd', 'IsQuarterStart',
-    'IsQuarterEnd', 'IsYearStart', 'IsYearEnd', 'IsLeapYear'
+const noArgPredicates = new Set<PredicateType>([
+    'IsNA', 'NotNA', 'IsNumeric', 'IsAlpha', 'IsDigit', 'IsLower', 'IsUpper', 'IsSpace', 'IsAlnum', 'IsDecimal', 'IsTitle',
+    'IsNull', 'NotNull', 'IsMonthStart', 'IsMonthEnd', 'IsQuarterStart', 'IsQuarterEnd', 'IsYearStart', 'IsYearEnd', 'IsLeapYear'
 ]);
-export function validatePredicate(value: unknown, path = 'predicate'): asserts value is JsonObject {
+const predicateKeys: Record<string, string[]> = {
+    GT: ['val'], LT: ['val'], GE: ['val'], LE: ['val'], EQ: ['val'], NE: ['val'],
+    Between: ['lower', 'upper', 'inclusive'], IsIn: ['options'], Duplicated: ['keep'],
+    Contains: ['pat', 'case', 'flags', 'na', 'regex'], Match: ['pat', 'case', 'flags', 'na'], Fullmatch: ['pat', 'case', 'flags', 'na'],
+    Startswith: ['pat', 'case', 'na'], Endswith: ['pat', 'case', 'na'],
+};
+const predicateTypes = new Set<string>([...Array.from(noArgPredicates), ...Object.keys(predicateKeys), 'AllOf']);
+function rejectExtraKeys(value: JsonObject, allowed: string[], path: string): void {
+    for (const key of Object.keys(value)) if (!allowed.includes(key)) fail(`${path}.${key}`, 'unexpected field');
+}
+function temporalValue(value: unknown, path: string): boolean {
+    if (!object(value) || !['datetime', 'date', 'time'].includes(String(value.type))) return false;
+    const type = value.type;
+    const keys = type === 'datetime' ? ['type', 'value', 'timezone'] : ['type', 'value'];
+    rejectExtraKeys(value, keys, path);
+    required(value, ['type', 'value'], path);
+    string(value.value, `${path}.value`);
+    if (type === 'datetime' && 'timezone' in value) string(value.timezone, `${path}.timezone`);
+    return true;
+}
+function comparisonValue(value: unknown, path: string, allowBuilderExtensions: boolean): void {
+    if ((allowBuilderExtensions && typeof value === 'string') || (typeof value === 'number' && Number.isFinite(value)) || (allowBuilderExtensions && temporalValue(value, path))) return;
+    return fail(path, 'expected a number');
+}
+function betweenValue(value: unknown, path: string, allowBuilderExtensions: boolean): 'number' | 'temporal' {
+    if (typeof value === 'number' && Number.isFinite(value)) return 'number';
+    if (allowBuilderExtensions && temporalValue(value, path)) return 'temporal';
+    return fail(path, 'expected a number');
+}
+function stringOrStringList(v: unknown, path: string): void {
+    if (typeof v === 'string') return;
+    if (Array.isArray(v) && v.every((item) => typeof item === 'string')) return;
+    fail(path, 'expected a string or list of strings');
+}
+function validatePredicateInternal(value: unknown, path: string, allowStringComparison: boolean): asserts value is JsonObject {
     map(value, path);
     const type = value.type;
-    if (typeof type !== 'string') fail(path, "missing string 'type'");
-    const t = type as PredicateType;
-    if (predicateNoArgs.has(t)) return;
-    switch (t) {
-        // Python comparison.py: ComparisonPredicate._validate_fields and its string-value mixin.
-        case 'GT': case 'LT': case 'GE': case 'LE': case 'EQ': case 'NE': required(value, ['val'], path); jsonValue(value.val, `${path}.val`); return;
-        // Python comparison.py: Between._validate_fields.
-        case 'Between': required(value, ['lower', 'upper', 'inclusive'], path); jsonValue(value.lower, `${path}.lower`); jsonValue(value.upper, `${path}.upper`); bool(value.inclusive, `${path}.inclusive`); return;
-        // Python predicates/is_in.py: IsIn._validate_fields.
+    if (typeof type !== 'string') return fail(`${path}.type`, `unsupported predicate type '${String(type)}'`);
+    if (!predicateTypes.has(type)) return fail(`${path}.type`, `unsupported predicate type '${type}'`);
+    if (noArgPredicates.has(type as PredicateType)) { rejectExtraKeys(value, ['type'], path); return; }
+    if (type === 'AllOf') {
+        rejectExtraKeys(value, ['type', 'predicates'], path);
+        required(value, ['predicates'], path);
+        if (!Array.isArray(value.predicates) || value.predicates.length < 1) fail(`${path}.predicates`, 'expected a non-empty array');
+        const predicates = value.predicates as unknown[];
+        predicates.forEach((predicate, i) => validatePredicateInternal(predicate, `${path}.predicates[${i}]`, allowStringComparison));
+        return;
+    }
+    rejectExtraKeys(value, ['type', ...(predicateKeys[type] ?? [])], path);
+    switch (type) {
+        case 'GT': case 'LT': case 'GE': case 'LE': case 'EQ': case 'NE':
+            required(value, ['val'], path); comparisonValue(value.val, `${path}.val`, allowStringComparison); return;
+        case 'Between': {
+            required(value, ['lower', 'upper'], path);
+            const lower = betweenValue(value.lower, `${path}.lower`, allowStringComparison);
+            const upper = betweenValue(value.upper, `${path}.upper`, allowStringComparison);
+            if (lower !== upper) fail(path, 'Between bounds must both be numeric or both be temporal');
+            if ('inclusive' in value) bool(value.inclusive, `${path}.inclusive`);
+            return;
+        }
         case 'IsIn': required(value, ['options'], path); if (!Array.isArray(value.options)) fail(`${path}.options`, 'expected array'); jsonValue(value.options, `${path}.options`); return;
-        // Python predicates/categorical.py: Duplicated._validate_fields.
-        case 'Duplicated': if ('keep' in value && !['first', 'last', false].includes(value.keep as never)) fail(`${path}.keep`, 'expected first, last, or false'); return;
+        case 'Duplicated': if ('keep' in value && value.keep !== false && value.keep !== 'first' && value.keep !== 'last') fail(`${path}.keep`, "expected 'first', 'last', or false"); return;
         case 'Contains': case 'Match': case 'Fullmatch':
-            // Python predicates/str.py: regex string predicate validators.
-            required(value, ['pat', 'case', 'flags', 'na'], path); string(value.pat, `${path}.pat`); bool(value.case, `${path}.case`); integer(value.flags, `${path}.flags`, 0); nullableBool(value.na, `${path}.na`); if ('regex' in value) bool(value.regex, `${path}.regex`); return;
+            required(value, ['pat'], path); string(value.pat, `${path}.pat`);
+            if ('case' in value) bool(value.case, `${path}.case`);
+            if ('flags' in value) integer(value.flags, `${path}.flags`);
+            if ('na' in value && value.na !== null) bool(value.na, `${path}.na`);
+            if ('regex' in value) bool(value.regex, `${path}.regex`);
+            return;
         case 'Startswith': case 'Endswith':
-            // Python predicates/str.py: _BoundaryStringPredicate._validate_fields.
-            required(value, ['pat', 'case', 'na'], path); stringOrStringList(value.pat, `${path}.pat`); bool(value.case, `${path}.case`); nullableBool(value.na, `${path}.na`); return;
+            required(value, ['pat'], path); stringOrStringList(value.pat, `${path}.pat`);
+            if ('case' in value) bool(value.case, `${path}.case`);
+            if ('na' in value && value.na !== null) bool(value.na, `${path}.na`);
+            return;
         default: fail(path, `unsupported predicate type '${type}'`);
     }
 }
-function validateMatch(value: unknown, path: string): void {
+export function validatePredicate(value: unknown, path = 'predicate'): asserts value is JsonObject {
+    validatePredicateInternal(value, path, false);
+}
+/** Builder validation follows PyGraphistry to_json; Python from_json has a known EQ(string) divergence. */
+export function validatePredicateForWire(value: unknown, path = 'predicate'): asserts value is JsonObject {
+    validatePredicateInternal(value, path, true);
+}
+function internalColumn(name: string): boolean {
+    const prefix = '__gfql_'; const suffix = '__';
+    return name.startsWith(prefix) && name.endsWith(suffix) && name.length > prefix.length + suffix.length;
+}
+function validateMatch(value: unknown, path: string, wire: boolean): void {
     map(value, path);
     for (const [key, item] of Object.entries(value)) {
-        if (object(item) && typeof item.type === 'string') validatePredicate(item, `${path}.${key}`);
+        if (internalColumn(key)) fail(`${path}.${key}`, 'reserved internal GFQL column');
+        if (item === null) continue; // PyGraphistry drops null filter entries on serialization.
+        if (object(item)) validatePredicateInternal(item, `${path}.${key}`, wire); // PyGraphistry parses every dict value as predicate JSON.
         else jsonValue(item, `${path}.${key}`);
     }
 }
-export function validateAst(value: unknown, path = 'root'): asserts value is JsonObject {
+function validateColumnReference(value: unknown, path: string): void {
+    string(value, path);
+    const dot = (value as string).indexOf('.');
+    if (dot <= 0 || dot === (value as string).length - 1) fail(path, 'expected alias.column');
+}
+const whereOps = new Set(['eq', 'neq', 'gt', 'lt', 'ge', 'le']);
+function validateWhere(value: unknown, path: string): void {
+    if (value === null) return;
+    if (!Array.isArray(value)) fail(path, 'expected an array');
+    const entries = value as unknown[];
+    entries.forEach((entry, i) => {
+        const clausePath = `${path}[${i}]`;
+        map(entry, clausePath);
+        const keys = Object.keys(entry);
+        if (keys.length !== 1 || !whereOps.has(keys[0])) fail(clausePath, 'expected one supported comparison operator');
+        const payload = entry[keys[0]];
+        map(payload, `${clausePath}.${keys[0]}`);
+        required(payload, ['left', 'right'], `${clausePath}.${keys[0]}`);
+        validateColumnReference(payload.left, `${clausePath}.${keys[0]}.left`);
+        validateColumnReference(payload.right, `${clausePath}.${keys[0]}.right`);
+    });
+}
+function validateAstInternal(value: unknown, path: string, wire: boolean): asserts value is JsonObject {
     map(value, path);
-    const type = value.type; string(type, `${path}.type`);
+    const type = value.type;
+    if (typeof type !== 'string') return fail(`${path}.type`, 'expected string');
     switch (type) {
-        // Python compute/ast.py: ASTNode._validate_fields.
         case 'Node':
-            required(value, ['filter_dict'], path); validateMatch(value.filter_dict, `${path}.filter_dict`);
-            if ('name' in value) string(value.name, `${path}.name`); if ('query' in value) string(value.query, `${path}.query`); return;
-        // Python compute/ast.py: ASTEdge._validate_fields.
+            if (value.filter_dict !== undefined && value.filter_dict !== null) validateMatch(value.filter_dict, `${path}.filter_dict`, wire);
+            optionalString(value, 'name', path); optionalString(value, 'query', path); return;
         case 'Edge':
-            required(value, ['hops', 'to_fixed_point', 'direction'], path);
-            if (value.hops !== null) integer(value.hops, `${path}.hops`, 1); bool(value.to_fixed_point, `${path}.to_fixed_point`);
+            required(value, ['direction'], path);
+            if (value.hops !== undefined && value.hops !== null) integer(value.hops, `${path}.hops`, 1);
+            if (value.to_fixed_point !== undefined) bool(value.to_fixed_point, `${path}.to_fixed_point`);
             if (!['forward', 'reverse', 'undirected'].includes(value.direction as string)) fail(`${path}.direction`, 'expected forward, reverse, or undirected');
-            for (const key of ['edge_match', 'source_node_match', 'destination_node_match']) if (key in value) validateMatch(value[key], `${path}.${key}`);
-            for (const key of ['edge_query', 'source_node_query', 'destination_node_query', 'name', 'label_node_hops', 'label_edge_hops']) if (key in value) string(value[key], `${path}.${key}`);
+            for (const key of ['edge_match', 'source_node_match', 'destination_node_match']) if (key in value && value[key] !== null) validateMatch(value[key], `${path}.${key}`, wire);
+            for (const key of ['edge_query', 'source_node_query', 'destination_node_query', 'name', 'label_node_hops', 'label_edge_hops']) optionalString(value, key, path);
             for (const key of ['min_hops', 'max_hops', 'output_min_hops', 'output_max_hops']) if (key in value && value[key] !== null) integer(value[key], `${path}.${key}`, 0);
             if (typeof value.min_hops === 'number' && typeof value.max_hops === 'number' && value.min_hops > value.max_hops) fail(path, 'min_hops cannot exceed max_hops');
             if (typeof value.output_min_hops === 'number' && typeof value.output_max_hops === 'number' && value.output_min_hops > value.output_max_hops) fail(path, 'output_min_hops cannot exceed output_max_hops');
             if (typeof value.output_min_hops === 'number' && typeof value.max_hops === 'number' && value.output_min_hops > value.max_hops) fail(path, 'output_min_hops cannot exceed max_hops');
             if (typeof value.output_max_hops === 'number' && typeof value.min_hops === 'number' && value.output_max_hops < value.min_hops) fail(path, 'output_max_hops cannot be below min_hops');
             for (const key of ['label_seeds', 'include_zero_hop_seed']) if (key in value) bool(value[key], `${path}.${key}`); return;
-        // Python compute/chain.py: Chain._validate_fields.
         case 'Chain':
-            required(value, ['chain'], path); const chainValue = value.chain as unknown[]; if (!Array.isArray(chainValue)) fail(`${path}.chain`, 'expected array');
-            chainValue.forEach((op, i) => validateAst(op, `${path}.chain[${i}]`)); if ('where' in value) jsonValue(value.where, `${path}.where`); return;
-        // Python compute/ast.py: ASTLet._validate_fields.
-        case 'Let':
+            required(value, ['chain'], path);
+            if (!Array.isArray(value.chain)) fail(`${path}.chain`, 'expected array');
+            const astChain = value.chain as unknown[];
+            astChain.forEach((op, i) => {
+                if (object(op) && op.type === 'Chain') fail(`${path}.chain[${i}]`, 'nested Chain is not a supported AST operation');
+                validateAstInternal(op, `${path}.chain[${i}]`, wire);
+            });
+            if ('where' in value) validateWhere(value.where, `${path}.where`); return;
+        case 'Let': case 'QueryDAG':
             required(value, ['bindings'], path); map(value.bindings, `${path}.bindings`);
-            for (const [key, op] of Object.entries(value.bindings as JsonObject)) validateAst(op, `${path}.bindings.${key}`); return;
-        // Python compute/ast.py: ASTRef._validate_fields.
+            for (const [key, op] of Object.entries(value.bindings)) validateAstInternal(op, `${path}.bindings.${key}`, wire); return;
         case 'Ref':
-            required(value, ['ref', 'chain'], path); string(value.ref, `${path}.ref`); if ((value.ref as string).length === 0) fail(`${path}.ref`, 'must not be empty'); const refChain = value.chain as unknown[]; if (!Array.isArray(refChain)) fail(`${path}.chain`, 'expected array');
-            refChain.forEach((op, i) => validateAst(op, `${path}.chain[${i}]`)); return;
-        // Python compute/ast.py: ASTRemoteGraph._validate_fields.
-        case 'RemoteGraph': required(value, ['dataset_id'], path); string(value.dataset_id, `${path}.dataset_id`); if ((value.dataset_id as string).length === 0) fail(`${path}.dataset_id`, 'must not be empty'); return;
-        // Python compute/ast.py: ASTCall._validate_fields; gfql/call/validation.py validates params by function.
-        case 'Call': required(value, ['function', 'params'], path); string(value.function, `${path}.function`); if ((value.function as string).length === 0) fail(`${path}.function`, 'must not be empty'); map(value.params, `${path}.params`); jsonValue(value.params, `${path}.params`); return;
+            required(value, ['ref', 'chain'], path); string(value.ref, `${path}.ref`);
+            if (!(value.ref as string).length) fail(`${path}.ref`, 'must not be empty');
+            if (!Array.isArray(value.chain)) fail(`${path}.chain`, 'expected array');
+            const refChain = value.chain as unknown[];
+            refChain.forEach((op, i) => {
+                if (object(op) && op.type === 'Chain') fail(`${path}.chain[${i}]`, 'nested Chain is not a supported AST operation');
+                validateAstInternal(op, `${path}.chain[${i}]`, wire);
+            }); return;
+        case 'RemoteGraph': required(value, ['dataset_id'], path); string(value.dataset_id, `${path}.dataset_id`); if (!(value.dataset_id as string).length) fail(`${path}.dataset_id`, 'must not be empty'); return;
+        case 'Call':
+            required(value, ['function'], path); string(value.function, `${path}.function`);
+            if (!(value.function as string).length) fail(`${path}.function`, 'must not be empty');
+            if (value.params === undefined) return; // PyGraphistry defaults omitted params to {}.
+            map(value.params, `${path}.params`); jsonValue(value.params, `${path}.params`);
+            // Function safelist and per-function params are validated server-side; porting the full Python table is intentionally deferred.
+            return;
         default: fail(`${path}.type`, `unsupported AST type '${type}'`);
     }
 }
+export function validateAst(value: unknown, path = 'root'): asserts value is JsonObject {
+    validateAstInternal(value, path, false);
+}
+/** Builder validation follows PyGraphistry to_json; see the EQ(string) decoder divergence. */
+export function validateAstForWire(value: unknown, path = 'root'): asserts value is JsonObject {
+    validateAstInternal(value, path, true);
+}
 export function validateAstArray(ops: unknown, path = 'ops'): asserts ops is JsonObject[] {
-    if (!Array.isArray(ops)) throw new TypeError(`Invalid GFQL ${path}: expected array`); ops.forEach((op, i) => validateAst(op, `${path}[${i}]`));
+    if (!Array.isArray(ops)) fail(path, 'expected array');
+    const values = ops as unknown[];
+    values.forEach((op, i) => validateAstInternal(op, `${path}[${i}]`, false));
 }

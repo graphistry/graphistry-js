@@ -139,13 +139,11 @@ for (const kind of ['cjs', 'esm']) {
             '--target', 'es2020', '--skipLibCheck', 'false', 'client-api-types.ts'
         ], consumer);
         console.log(`client-api TypeScript ${resolution} resolution PASS (${kind})`);
-        if (resolution !== 'node') {
-            run(join(consumer, 'node_modules/.bin/tsc'), [
-                '--noEmit', '--strict', '--moduleResolution', resolution, '--module', module,
-                '--target', 'es2020', '--skipLibCheck', 'false', 'gfql-types.ts'
-            ], consumer);
-            console.log(`GFQL TypeScript ${resolution} resolution PASS (${kind})`);
-        }
+        run(join(consumer, 'node_modules/.bin/tsc'), [
+            '--noEmit', '--strict', '--moduleResolution', resolution, '--module', module,
+            '--target', 'es2020', '--skipLibCheck', 'false', 'gfql-types.ts'
+        ], consumer);
+        console.log(`GFQL TypeScript ${resolution} resolution PASS (${kind})`);
         run(join(consumer, 'node_modules/.bin/tsc'), [
             '--noEmit', '--strict', '--moduleResolution', resolution, '--module', module,
             '--target', 'es2020', '--skipLibCheck', 'false', 's4-types.ts'

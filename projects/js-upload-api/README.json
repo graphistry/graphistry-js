@@ -3,3 +3,20 @@
 Environment-neutral core library used by browser and node clients
 
 For direct use, see `@graphistry/client-api` (JS), `@graphistry/client-api-react` (React), and `@graphistry/node-api` (node)
+
+
+## GFQL
+
+Import the client-side GFQL builders and validators from `@graphistry/js-upload-api/gfql`:
+
+```js
+import { chain, n, e_forward, gt, fromJSON } from '@graphistry/js-upload-api/gfql';
+
+const query = chain([n({ age: gt(21) }), e_forward(), n()]);
+const wireQuery = query.to_json();
+const validated = fromJSON(wireQuery);
+```
+
+`fromJSON` checks the structures accepted by the pinned PyGraphistry decoder. PyGraphistry has known upstream serializer/decoder gaps: string comparisons and tagged temporal comparison values can be emitted by builders but are rejected by its numeric comparison decoder. JavaScript preserves those builder wire forms; strict `fromJSON` rejects the same forms as the Python decoder. The committed GFQL fixture results record the observed behavior for the pinned version.
+
+`Call` validation in this client checks only the AST structure and JSON-serializable parameters. PyGraphistry applies the function safelist and per-function parameter validation on the server; clients should treat those server checks as authoritative.
