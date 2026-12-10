@@ -46,7 +46,9 @@ for (const kind of ['cjs', 'esm']) {
         assert.equal(matchingTarballs.length, 1, `expected one packed artifact for ${packageName}, found ${matchingTarballs.join(', ')}`);
         tarballs.push(join(packDir, matchingTarballs[0]));
     }
-    run('npm', ['install', '--no-audit', '--no-fund', '--cache', cache, ...tarballs, 'typescript@5.9.3'], consumer);
+    const reactVersion = process.env.S6_REACT_VERSION || '19.2.4';
+    const reactTypesVersion = process.env.S6_REACT_TYPES_VERSION || '19.2.7';
+    run('npm', ['install', '--no-audit', '--no-fund', '--cache', cache, ...tarballs, 'typescript@5.9.3', `react@${reactVersion}`, `react-dom@${reactVersion}`, `@types/react@${reactTypesVersion}`], consumer);
     const source = join(here, 'packed', kind, kind === 'cjs' ? 'index.cjs' : 'index.mjs');
     await copyFile(source, join(consumer, kind === 'cjs' ? 'index.cjs' : 'index.mjs'));
     await copyFile(join(here, 'packed', 'types.ts'), join(consumer, 'types.ts'));
@@ -54,6 +56,7 @@ for (const kind of ['cjs', 'esm']) {
     await copyFile(join(here, 'packed', 'client-api-types.ts'), join(consumer, 'client-api-types.ts'));
     if (kind === 'esm') await copyFile(join(here, 'packed', 'client-api-esm-types.ts'), join(consumer, 'client-api-esm-types.ts'));
     await copyFile(join(here, 'packed', 's4-types.ts'), join(consumer, 's4-types.ts'));
+    await copyFile(join(here, 'packed', 's6-types.tsx'), join(consumer, 's6-types.tsx'));
     const nodeManifest = JSON.parse(await readFile(join(consumer, 'node_modules/@graphistry/node-api/package.json'), 'utf8'));
     assert.equal(nodeManifest.dependencies?.['node-fetch-commonjs'], undefined, 'node-api package must not depend on node-fetch-commonjs');
     const pathResolver = join(consumer, 'resolve-client-api-paths.mjs');
@@ -86,6 +89,7 @@ for (const kind of ['cjs', 'esm']) {
     const reactManifest = JSON.parse(await readFile(join(consumer, 'node_modules/@graphistry/client-api-react/package.json'), 'utf8'));
     assert.equal(reactManifest.peerDependencies.react, '>=16.8.6', 'React peer floor must remain backward compatible');
     assert.ok(reactManifest.exports['./assets/*'] && reactManifest.exports['./dist/*'] && reactManifest.exports['./docs/*'], 'documented package subpaths remain exported');
+    assert.deepEqual(reactManifest.typesVersions['*'].hooks, ['dist/hooks.d.ts'], 'exports-unaware TypeScript resolves the hooks declaration');
     assert.equal(reactManifest.exports['.'].default, './dist/index.cjs.min.js', 'unaware resolvers retain the CommonJS default');
     const reactEsmEntry = reactManifest.exports['.'].import.default;
     assert.ok(existsSync(join(consumer, 'node_modules/@graphistry/client-api-react', reactEsmEntry)));
@@ -95,6 +99,29 @@ for (const kind of ['cjs', 'esm']) {
     assert.ok(existsSync(join(consumer, 'node_modules/@graphistry/client-api', clientManifest['jsnext:main'])));
     assert.ok(existsSync(join(consumer, 'node_modules/@graphistry/client-api-react', reactManifest.module)));
     run('node', [join(consumer, kind === 'cjs' ? 'index.cjs' : 'index.mjs')], tmpdir());
+    if (kind === 'cjs') {
+        const audit = [
+            "const assert = require('node:assert/strict');",
+            "const { createRequire } = require('node:module');",
+            "const { readFileSync } = require('node:fs');",
+            "const packageRequire = createRequire(process.cwd() + '/package.json');",
+            "const rootSpecifier = '@graphistry/client-api-react';",
+            "const hooksSpecifier = '@graphistry/client-api-react/hooks';",
+            "const rootEntry = packageRequire.resolve(rootSpecifier);",
+            "const hooksEntry = packageRequire.resolve(hooksSpecifier);",
+            "const root = packageRequire(rootSpecifier);",
+            "const hooks = packageRequire(hooksSpecifier);",
+            "assert.equal(typeof root.Graphistry, 'object', 'Graphistry is the React forwardRef component');",
+            "assert.equal(typeof hooks.GraphistryProvider, 'object');",
+            "assert.ok(require.cache[rootEntry] && require.cache[hooksEntry], 'one resolved CJS root and hooks entry');",
+            "const marker = 'selectionUpdates is not available the currently embedded graphistry viz.';",
+            "const markerCount = [rootEntry, hooksEntry].reduce((total, file) => total + readFileSync(file, 'utf8').split(marker).length - 1, 0);",
+            "assert.equal(markerCount, 1, 'one CJS client-api implementation marker across root and hooks');",
+            "assert.equal(Object.keys(require.cache).some((file) => file.includes('/node_modules/@graphistry/client-api/dist/')), false, 'hooks do not load a second client-api package');",
+            "console.log('Packed CJS root + hooks single client-api copy PASS');"
+        ].join('\n');
+        run('node', ['-e', audit], consumer);
+    }
     run('node', [join(consumer, 'node-api-fetch.mjs'), kind], tmpdir());
     run(join(consumer, 'node_modules/.bin/tsc'), [
         '--noEmit', '--moduleResolution', 'node', '--module', 'commonjs',
@@ -116,6 +143,17 @@ for (const kind of ['cjs', 'esm']) {
             '--target', 'es2020', '--skipLibCheck', 'false', 's4-types.ts'
         ], consumer);
         console.log(`S4 shared/node-api TypeScript ${resolution} resolution PASS (${kind})`);
+        {
+            run(join(consumer, 'node_modules/.bin/tsc'), [
+                '--noEmit', '--strict', '--jsx', 'react-jsx', '--moduleResolution', resolution, '--module', module,
+                '--target', 'es2020', '--skipLibCheck', 'false', 's6-types.tsx'
+            ], consumer);
+            console.log(`S6 React hooks TypeScript ${resolution} resolution PASS (${kind})`);
+        run('npm', ['exec', '--yes', '--package=typescript@4.6.4', '--', 'tsc',
+            '--noEmit', '--strict', '--jsx', 'react-jsx', '--moduleResolution', 'node', '--module', 'commonjs',
+            '--target', 'es2020', '--skipLibCheck', 'false', 's6-types.tsx'], consumer);
+        console.log(`S6 React hooks TypeScript 4.6 legacy node floor PASS (${kind})`);
+        }
     }
     if (kind === 'esm') {
         run(join(consumer, 'node_modules/.bin/tsc'), [
@@ -132,4 +170,4 @@ for (const kind of ['cjs', 'esm']) {
 }
 process.env.A5_PACK_DIR = packDir;
 await import('./export-parity.mjs');
-console.log('Packed CJS, ESM, exports, types, module and jsnext:main smoke PASS');
+console.log('Packed CJS, ESM, exports, types, React hooks, module and jsnext:main smoke PASS');

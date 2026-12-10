@@ -1,6 +1,9 @@
 const assert = require('node:assert/strict');
 const client = require('@graphistry/client-api');
 const react = require('@graphistry/client-api-react');
+const hooks = require('@graphistry/client-api-react/hooks');
+const React = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
 const upload = require('@graphistry/js-upload-api');
 const node = require('@graphistry/node-api');
 assert.equal(typeof client.graphistryJS, 'function');
@@ -15,6 +18,22 @@ for (const subpath of ['@graphistry/client-api/README.md', '@graphistry/client-a
     assert.ok(require.resolve(subpath), 'unresolvable published subpath: ' + subpath);
 }
 assert.equal(typeof react.Graphistry, 'object');
+assert.equal(typeof hooks.GraphistryProvider, 'object', 'forwardRef provider is a React component object');
+for (const name of ['useGraphistry', 'useSelection', 'useLabels', 'usePlayComplete', 'useFilters']) assert.equal(typeof hooks[name], 'function', name);
+const HookConsumer = () => {
+    const graph = hooks.useGraphistry();
+    const { selection } = hooks.useSelection();
+    const labels = hooks.useLabels();
+    const play = hooks.usePlayComplete();
+    const filters = hooks.useFilters();
+    assert.equal(filters.addFilter('degree > 1'), undefined);
+    return React.createElement('span', { 'data-connected': String(Boolean(graph)) }, `${selection}:${labels.change}:${play.completion}`);
+};
+const hooksMarkup = renderToStaticMarkup(React.createElement(hooks.GraphistryProvider, { dataset: 'Miserables' }, React.createElement(HookConsumer), React.createElement('b', null, 'controls')));
+assert.match(hooksMarkup, /controls/);
+assert.match(hooksMarkup, /iframe/);
+assert.match(hooksMarkup, /data-connected=\"false\"/);
+assert.throws(() => renderToStaticMarkup(React.createElement(hooks.useGraphistry)), /inside a GraphistryProvider/);
 assert.ok(Object.isFrozen(react.REACT_SETTING_NAMES));
 assert.ok(react.REACT_SETTING_NAMES.includes('encodePointIcon'));
 assert.ok(react.REACT_SETTING_NAMES.includes('encodePointIcons'));

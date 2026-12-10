@@ -2,6 +2,7 @@ import type * as React from 'react';
 import type { GraphistryState, LabelEvent, SelectionUpdate } from '@graphistry/client-api';
 
 export { Client, ClientPKey } from '@graphistry/client-api';
+export { selectionUpdates, subscribeLabels, playUpdates } from '@graphistry/client-api';
 
 export type GraphistrySettingName =
     | 'backgroundColor' | 'labelOpacity' | 'labelColor' | 'labelBackground'
@@ -63,6 +64,7 @@ export interface GraphistryBaseProps {
     ticks?: number;
     togglePanel?: 'filters' | 'exclusions' | 'scene' | 'labels' | 'layout' | false;
     onClientAPIConnected?: (graph: GraphistryState) => void;
+    onClientAPIDisconnected?: () => void;
     onUpdateObservableG?: (error?: Error, value?: { observable: unknown; subscription: unknown }) => void;
     onSelectionUpdate?: (error?: Error, value?: SelectionUpdate) => void;
     onLabelsUpdate?: (error?: Error, value?: GraphistryLabelUpdate) => void;

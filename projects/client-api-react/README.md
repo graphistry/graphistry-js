@@ -44,8 +44,50 @@ The package exports frozen `REACT_SETTING_NAMES` and `URL_PARAM_NAMES` arrays. T
 ### Versions
 
 * `@graphistry/client-api-react` wraps `@graphistry/client-api`, so use aligned package versions.
-* The external React dependency supports React 16.8+ (including the React 16.14 fixture), 17, 18, and 19. CI covers 16.14, 17, 18 StrictMode, and 19 StrictMode.
+* The external React dependency supports React 16.8.6+ (including the React 16.14 fixture), 17, 18, and 19. CI covers 16.14, 17, 18 StrictMode, and 19 StrictMode.
 * React 19's JSX runtime does not apply function-component `defaultProps`; this package resolves its documented defaults inside the component so React 19 receives the same defaults as earlier supported versions. Fixes #198.
 * The package license is Apache-2.0, matching the repository license.
 * You can use multiple module formats: `@graphistry/client-api-react` (default) or pick a specific format via `@graphistry/client-api-react/dist/index.{esm,cjs,iife}.js`.
 * You can also use the library standalone, where React is already inlined: `@graphistry/client-api-react/dist/index.full.{esm,cjs,iife}.js`.
+
+## React hooks (React 16.8.6+)
+
+The optional `@graphistry/client-api-react/hooks` subpath provides a context around the existing
+`Graphistry` embed and protocol-v1 subscriptions. The package root remains compatible with its
+existing React peer range; the hooks require React 16.8.6 or newer.
+
+```jsx
+import { GraphistryProvider, useGraphistry, useSelection, useFilters } from '@graphistry/client-api-react/hooks';
+
+function SelectionPanel() {
+  const graph = useGraphistry();
+  const { selection, error } = useSelection();
+  const filters = useFilters();
+
+  if (error) return <p>Selection unavailable</p>;
+  return <button disabled={!graph || !selection} onClick={() => filters.addFilter("degree > 1")}>
+    Filter selected graph
+  </button>;
+}
+
+export function App() {
+  return (
+    <GraphistryProvider dataset="Miserables" graphistryHost="https://hub.graphistry.com">
+      <SelectionPanel />
+    </GraphistryProvider>
+  );
+}
+```
+
+`useGraphistry()` returns `null` until the iframe connects and immediately when the embed URL changes. `useSelection()`, `useLabels()`, and
+`usePlayComplete()` subscribe to the current connected graph and release their subscriptions when
+the graph changes or the consuming component unmounts. Keep one live `useSelection()` subscription per frame and mount it with the option set you need; multiple option sets are not independently subscribed in this release. `useFilters()` returns bound filter and
+exclusion commands; they return `undefined` until the client is connected. The provider keeps
+iframe setup and origin pinning in `@graphistry/client-api`; the hooks do not open their own
+`postMessage` channel. The root `<Graphistry>` component accepts `onClientAPIDisconnected`;
+`GraphistryProvider` forwards the same prop. It runs for a real iframe detach, URL replacement,
+or unmount. It may run before `onClientAPIConnected` and may run twice across a detach sequence,
+so callbacks should be safe to repeat. Initialization-operation errors do not count as a disconnect.
+The hook context is cleared before the callback runs.
+
+The `/hooks` import is a `package.json` `exports` subpath. Use a Node/TypeScript resolver that honors package exports (such as `node16`, `nodenext`, or `bundler`); the import and require conditions map to the matching `.d.mts` and `.d.ts` declarations, and `typesVersions` preserves the `hooks` type path for compatible TypeScript resolvers.
