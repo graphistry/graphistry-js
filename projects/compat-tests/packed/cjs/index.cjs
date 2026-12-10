@@ -5,6 +5,8 @@ const upload = require('@graphistry/js-upload-api');
 const node = require('@graphistry/node-api');
 assert.equal(typeof client.graphistryJS, 'function');
 assert.equal(typeof client.encodeAxis, 'function');
+assert.equal(typeof upload.GraphistryApiError, 'function');
+assert.equal(typeof node.GraphistryTimeoutError, 'function');
 const legacyClient = require('@graphistry/client-api/dist/index.full.cjs.min.js');
 assert.equal(typeof legacyClient.graphistryJS, 'function');
 const extensionlessClient = require('@graphistry/client-api/dist/index.full.cjs.min');

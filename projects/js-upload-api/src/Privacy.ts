@@ -1,4 +1,5 @@
 import { ClientType } from './types.js';
+import { GraphistryHttpError } from './errors.js';
 
 
 /**
@@ -164,7 +165,19 @@ export class Privacy {
         };
 
         //TODO get error code
-        const resp = await client.post('api/v2/share/link/', opts);
+        let resp: { status: string; message?: string };
+        try {
+            resp = await client.post('api/v2/share/link/', opts);
+        } catch (error) {
+            if (error instanceof GraphistryHttpError) {
+                const body = error.response as { message?: string } | undefined;
+                console.error(`Privacy.upload error: ${body?.message}`);
+                const wrappedError = new Error('Privacy upload failed');
+                (wrappedError as Error & { cause?: unknown }).cause = error;
+                throw wrappedError;
+            }
+            throw error;
+        }
 
         if (resp.status != 'OK') {
             console.error(`Privacy.upload error: ${resp.message}`);

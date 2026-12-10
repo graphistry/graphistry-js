@@ -50,8 +50,12 @@ for (const kind of ['cjs', 'esm']) {
     const source = join(here, 'packed', kind, kind === 'cjs' ? 'index.cjs' : 'index.mjs');
     await copyFile(source, join(consumer, kind === 'cjs' ? 'index.cjs' : 'index.mjs'));
     await copyFile(join(here, 'packed', 'types.ts'), join(consumer, 'types.ts'));
+    await copyFile(join(here, 'packed', 'node-api-fetch.mjs'), join(consumer, 'node-api-fetch.mjs'));
     await copyFile(join(here, 'packed', 'client-api-types.ts'), join(consumer, 'client-api-types.ts'));
     if (kind === 'esm') await copyFile(join(here, 'packed', 'client-api-esm-types.ts'), join(consumer, 'client-api-esm-types.ts'));
+    await copyFile(join(here, 'packed', 's4-types.ts'), join(consumer, 's4-types.ts'));
+    const nodeManifest = JSON.parse(await readFile(join(consumer, 'node_modules/@graphistry/node-api/package.json'), 'utf8'));
+    assert.equal(nodeManifest.dependencies?.['node-fetch-commonjs'], undefined, 'node-api package must not depend on node-fetch-commonjs');
     const pathResolver = join(consumer, 'resolve-client-api-paths.mjs');
     await writeFile(pathResolver, [
         "import assert from 'node:assert/strict';",
@@ -83,6 +87,7 @@ for (const kind of ['cjs', 'esm']) {
     assert.ok(existsSync(join(consumer, 'node_modules/@graphistry/client-api', clientManifest['jsnext:main'])));
     assert.ok(existsSync(join(consumer, 'node_modules/@graphistry/client-api-react', reactManifest.module)));
     run('node', [join(consumer, kind === 'cjs' ? 'index.cjs' : 'index.mjs')], tmpdir());
+    run('node', [join(consumer, 'node-api-fetch.mjs'), kind], tmpdir());
     run(join(consumer, 'node_modules/.bin/tsc'), [
         '--noEmit', '--moduleResolution', 'node', '--module', 'commonjs',
         '--target', 'es2020', '--skipLibCheck', 'false', 'types.ts'
@@ -98,6 +103,11 @@ for (const kind of ['cjs', 'esm']) {
             '--target', 'es2020', '--skipLibCheck', 'false', 'client-api-types.ts'
         ], consumer);
         console.log(`client-api TypeScript ${resolution} resolution PASS (${kind})`);
+        run(join(consumer, 'node_modules/.bin/tsc'), [
+            '--noEmit', '--strict', '--moduleResolution', resolution, '--module', module,
+            '--target', 'es2020', '--skipLibCheck', 'false', 's4-types.ts'
+        ], consumer);
+        console.log(`S4 shared/node-api TypeScript ${resolution} resolution PASS (${kind})`);
     }
     if (kind === 'esm') {
         run(join(consumer, 'node_modules/.bin/tsc'), [
@@ -110,7 +120,7 @@ for (const kind of ['cjs', 'esm']) {
         '--noEmit', '--strict', '--moduleResolution', 'node', '--module', 'commonjs',
         '--target', 'es2020', '--skipLibCheck', 'false', 'client-api-types.ts'
     ], consumer);
-    console.log('client-api TypeScript 4.6 floor PASS (' + kind + ')');
+    console.log(`client-api TypeScript 4.6 floor PASS (${kind})`);
 }
 process.env.A5_PACK_DIR = packDir;
 await import('./export-parity.mjs');

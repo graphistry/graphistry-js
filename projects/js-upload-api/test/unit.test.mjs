@@ -2,7 +2,7 @@
 //   npm run build && npm run test:unit
 // Plain Node and assert (no test framework), so it runs on the Node version of the CI image.
 import assert from 'assert';
-import { Client, ClientPKey, Dataset, EdgeFile, NodeFile } from '../dist/index.js';
+import { Client, ClientPKey, Dataset, EdgeFile, NodeFile, GraphistryAbortError, GraphistryAuthError, GraphistryHttpError, GraphistryNetworkError, GraphistryTimeoutError, Privacy } from '../dist/index.js';
 
 const PASSWORD = 'password-SECRET-1';
 const PKEY_SECRET = 'pkey-SECRET-2';
@@ -87,6 +87,81 @@ test('a personal key login and a dataset upload log no secret, token or row data
 });
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+test('the shared client uses the global web fetch when no implementation is injected', async () => {
+    const originalFetch = globalThis.fetch;
+    const requests = [];
+    globalThis.fetch = async (url, init) => {
+        requests.push({ url, init });
+        return { status: 200, ok: true, url, json: async () => ({ accepted: true }) };
+    };
+    try {
+        const client = new Client('', '', '', 'https', 'graphistry.test');
+        client.setToken('provided-token');
+        assert.deepStrictEqual(await client.post('api/v2/files/', {}), { accepted: true });
+        assert.strictEqual(requests.length, 1);
+        assert.ok(requests[0].init.signal instanceof AbortSignal);
+    } finally {
+        globalThis.fetch = originalFetch;
+    }
+});
+
+test('HTTP errors are typed and retain status and parsed response data', async () => {
+    const { fetch } = mockFetch({ 'api/v2/files/': () => [403, { detail: 'forbidden' }] });
+    const client = new Client('', '', '', 'https', 'graphistry.test', undefined, fetch);
+    client.setToken('provided-token');
+    await assert.rejects(client.post('api/v2/files/', {}), (error) => {
+        assert.ok(error instanceof GraphistryHttpError);
+        assert.strictEqual(error.name, 'GraphistryHttpError');
+        assert.strictEqual(error.kind, 'http');
+        assert.strictEqual(error.status, 403);
+        assert.deepStrictEqual(error.response, { detail: 'forbidden' });
+        assert.match(error.url, /api\/v2\/files\/$/);
+        return true;
+    });
+});
+
+test('network failures are wrapped in a typed Graphistry error', async () => {
+    const client = new Client('', '', '', 'https', 'graphistry.test', undefined, async () => { throw new Error('offline'); });
+    client.setToken('provided-token');
+    await assert.rejects(client.post('api/v2/files/', {}), (error) => {
+        assert.ok(error instanceof GraphistryNetworkError);
+        assert.strictEqual(error.kind, 'network');
+        return true;
+    });
+});
+
+test('a request timeout aborts the injected fetch and rejects with a typed timeout', async () => {
+    const hangingFetch = (_url, init) => new Promise((_resolve, reject) => {
+        init.signal.addEventListener('abort', () => reject(new Error('fetch aborted')), { once: true });
+    });
+    const client = new Client('', '', '', 'https', 'graphistry.test', undefined, hangingFetch);
+    client.setToken('provided-token');
+    await assert.rejects(client.post('api/v2/files/', {}, undefined, { timeoutMs: 15 }), (error) => {
+        assert.ok(error instanceof GraphistryTimeoutError);
+        assert.strictEqual(error.kind, 'timeout');
+        assert.strictEqual(error.timeoutMs, 15);
+        return true;
+    });
+});
+
+test('a caller AbortSignal cancels the request with a typed abort error', async () => {
+    const controller = new AbortController();
+    const hangingFetch = (_url, init) => new Promise((_resolve, reject) => {
+        init.signal.addEventListener('abort', () => reject(new Error('fetch aborted')), { once: true });
+    });
+    const client = new Client('', '', '', 'https', 'graphistry.test', undefined, hangingFetch);
+    client.setToken('provided-token');
+    const request = client.post('api/v2/files/', {}, undefined, { signal: controller.signal, timeoutMs: 100 });
+    setTimeout(() => controller.abort(), 15);
+    await assert.rejects(request, (error) => {
+        assert.ok(error instanceof GraphistryAbortError);
+        assert.strictEqual(error.name, 'GraphistryAbortError');
+        assert.strictEqual(error.kind, 'abort');
+        return true;
+    });
+});
+
 const authRequests = (requests) => requests.filter(({ path }) => path.startsWith('api/v2/auth/'));
 const htmlPage = () => [502, undefined];
 const htmlFetchBody = (mock) => async (url, init) => {
@@ -208,6 +283,9 @@ test('a rejected login is an Error with a readable message', async () => {
     const { fetch } = mockFetch({ 'api/v2/auth/token/generate': () => [400, { non_field_errors: ['bad credentials'] }] });
     const client = new Client('user', 'wrong', '', 'https', 'graphistry.test', undefined, fetch);
     await assert.rejects(uploadDataset(client), (e) => {
+        assert.ok(e instanceof GraphistryAuthError);
+        assert.strictEqual(e.kind, 'auth');
+        assert.strictEqual(e.status, 400);
         assert.strictEqual(e.message, 'Auth token failure');
         assert.deepStrictEqual(e.response, { non_field_errors: ['bad credentials'] });
         return true;
@@ -300,6 +378,101 @@ test('checkStale is false for the same settings and true when one changes', asyn
     assert.strictEqual(client.checkStale('user', PASSWORD, 'https', 'graphistry.test', 'https://public.example'), true);
     const pkey = new ClientPKey('pkey-id', PKEY_SECRET, '', 'https', 'graphistry.test', undefined, fetch);
     assert.strictEqual(pkey.checkStale('pkey-id', PKEY_SECRET, 'https', 'graphistry.test'), false);
+});
+
+
+test('the fetch implementation is called without a client receiver', async () => {
+    const fetch = async function(url, init) {
+        assert.ok(this === undefined || this === globalThis, 'fetch must not receive the client as this');
+        return { status: 200, ok: true, url, json: async () => ({ accepted: true }) };
+    };
+    const client = new Client('', '', '', 'https', 'graphistry.test', undefined, fetch);
+    client.setToken('provided-token');
+    assert.deepStrictEqual(await client.post('api/v2/files/', {}), { accepted: true });
+});
+
+test('constructor request options time out automatic authentication requests', async () => {
+    const requests = [];
+    const fetch = async (url, init = {}) => {
+        requests.push({ url, init });
+        return new Promise((_resolve, reject) => {
+            init.signal.addEventListener('abort', () => reject(new Error('fetch aborted')), { once: true });
+        });
+    };
+    const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined,
+        fetch, undefined, undefined, { timeoutMs: 10 });
+    await assert.rejects(client.startLogin(), (error) => {
+        assert.ok(error instanceof GraphistryTimeoutError);
+        assert.strictEqual(error.timeoutMs, 10);
+        return true;
+    });
+    assert.strictEqual(requests.length, 1, 'constructor should start one authentication request');
+    assert.strictEqual(requests[0].init.signal.aborted, true, 'constructor timeout should abort fetch');
+});
+
+test('file and dataset response getters retain typed HTTP error bodies', async () => {
+    {
+        const { fetch } = mockFetch({ 'api/v2/files/': () => [400, { detail: 'file create rejected' }] });
+        const client = new Client('', '', '', 'https', 'graphistry.test', undefined, fetch);
+        client.setToken('provided-token');
+        const file = new EdgeFile({ s: ['a'], d: ['b'] });
+        await assert.rejects(file.createFile(client), GraphistryHttpError);
+        assert.deepStrictEqual(file.fileCreateResponse, { detail: 'file create rejected' });
+    }
+    {
+        const { fetch } = mockFetch({ 'api/v2/upload/files/': () => [400, { detail: 'file upload rejected' }] });
+        const client = new Client('', '', '', 'https', 'graphistry.test', undefined, fetch);
+        client.setToken('provided-token');
+        const file = new EdgeFile({ s: ['a'], d: ['b'] });
+        await file.createFile(client);
+        await assert.rejects(file.uploadData(client), GraphistryHttpError);
+        assert.deepStrictEqual(file.fileUploadResponse, { detail: 'file upload rejected' });
+    }
+    {
+        const { fetch } = mockFetch({ 'api/v2/upload/datasets/': () => [400, { detail: 'dataset rejected' }] });
+        const client = new Client('', '', '', 'https', 'graphistry.test', undefined, fetch);
+        client.setToken('provided-token');
+        const dataset = new Dataset({}, new EdgeFile('existing-file-id'));
+        await assert.rejects(dataset.upload(client), GraphistryHttpError);
+        assert.deepStrictEqual(dataset.getCreateDatasetResponse(), { detail: 'dataset rejected' });
+    }
+});
+
+test('public password and personal-key fetchToken keep auth errors typed', async () => {
+    const { fetch } = mockFetch({
+        'api/v2/auth/token/generate': () => [401, { detail: 'bad password' }],
+        'api/v2/auth/pkey/jwt/': () => [403, { detail: 'bad key' }]
+    });
+    const passwordClient = new Client('', '', '', 'https', 'graphistry.test', undefined, fetch);
+    await assert.rejects(passwordClient.fetchToken('user', 'bad'), (error) => {
+        assert.ok(error instanceof GraphistryAuthError);
+        assert.strictEqual(error.name, 'GraphistryAuthError');
+        assert.strictEqual(error.message, 'Auth token failure');
+        assert.strictEqual(error.status, 401);
+        return true;
+    });
+    const pkeyClient = new ClientPKey('', '', '', 'https', 'graphistry.test', undefined, fetch);
+    await assert.rejects(pkeyClient.fetchToken('pkey-id', 'bad'), (error) => {
+        assert.ok(error instanceof GraphistryAuthError);
+        assert.strictEqual(error.message, 'Auth token failure');
+        assert.strictEqual(error.status, 403);
+        return true;
+    });
+});
+
+test('privacy upload preserves its established message on an HTTP error', async () => {
+    const { fetch } = mockFetch({ 'api/v2/share/link/': () => [400, { message: 'permission denied' }] });
+    const client = new Client('', '', '', 'https', 'graphistry.test', undefined, fetch);
+    client.setToken('provided-token');
+    const calls = await captureConsole(async () => {
+        await assert.rejects(new Privacy('dataset-1').upload(client), (error) => {
+            assert.strictEqual(error.message, 'Privacy upload failed');
+            assert.ok(error.cause instanceof GraphistryHttpError);
+            assert.deepStrictEqual(error.cause.response, { message: 'permission denied' });
+            return true;
+        });
+    });
+    assert.deepStrictEqual(calls, ['Privacy.upload error: permission denied']);
 });
 
 let failed = 0;
