@@ -36,6 +36,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 * `node-api` exports the `ClientType` union for password and personal-key clients.
 * Added frozen `REACT_SETTING_NAMES` and `URL_PARAM_NAMES` exports and singular icon prop aliases; deprecated neighborhood setting misspellings now warn.
 * Added protocol, upload, and React lifecycle coverage for the corrected behavior.
+* Aligned client-api TypeScript declarations with supported operator chaining, nested encoding mappings, setting keys, and selection inputs.
 
 ### Infra
 
