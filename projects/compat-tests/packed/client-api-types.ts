@@ -43,7 +43,7 @@ addFilters(['point:degree > 0', 'edge:weight > 1'] as const);
 addExclusions('point:degree < 0');
 addExclusions(['point:degree < 0', 'edge:weight < 0'] as const);
 const selected = selectionUpdates(cloned, { pageSize: null });
-subscribeSelections({ g: cloned, onChange: () => {} });
+subscribeSelections({ g: cloned, onChange: (receivedSelection) => setSelectionExternal(receivedSelection) });
 labelUpdates(cloned);
 subscribeLabels({ g: cloned, onError: (error) => console.error(error) });
 playUpdates(cloned);
