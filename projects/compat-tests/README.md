@@ -4,6 +4,19 @@ Each React fixture has its own lockfile and pins one React/ReactDOM version. Eve
 installs all four candidate package tarballs, then checks defaults, prop updates, and listener
 release on unmount. React 18 and 19 run in StrictMode.
 
+The behavioral runner runs twice per fixture: `react-fixture-runner.cjs` takes `Graphistry` from
+`require` of the package root (the CJS build) and `react-fixture-runner-esm.mjs` from `import`
+(the ESM build, asserted to be `dist/index.mjs`). Their stdout and stderr must be byte-identical.
+The log includes a digest of the full iframe wire trace (operation ids renumbered, timestamps
+masked, `Math.random` seeded), so every message the component sends is compared.
+
+On React 18 and 19, `published-react-lifecycle.test.mjs` runs the hooks and the real `Graphistry`
+lifecycle against the installed package with `react-dom/client` and `act` in jsdom: hook state before
+and after connection, dataset replacement, unmount release, initialization errors, shared selection
+subscriptions, and late play subscribers. Each scenario runs with StrictMode around the hook
+consumers and again around the whole provider. It does not use `react-test-renderer`, which React 19
+deprecates and which there always creates a concurrent root.
+
 ```sh
 tools/pack-public-packages.sh /tmp/a5-packages
 cd projects/compat-tests
@@ -26,6 +39,29 @@ The packed consumer smoke builds a fresh Vite app and runs the React 16.14/17/18
 
 ```sh
 npm run test:packed
+```
+
+## Framework consumers
+
+`build-framework-fixtures.mjs` (CI job `framework-consumers`) copies each fixture under `fixtures/`
+to a temporary directory, installs its pinned toolchain with `npm ci`, adds the candidate tarballs,
+builds, and runs the fixture's own `npm test` on the output:
+
+| Fixture | Toolchain | Check |
+|---|---|---|
+| `webpack5` | webpack 5 | bundle loads in Node and server-renders `<Graphistry>` and the `/hooks` provider |
+| `webpack4` | webpack 4.47 + Babel | same; webpack 4 cannot parse the published syntax (nor could it for the published 5.x packages), so the fixture transpiles `@graphistry/*` |
+| `jest27` | Jest 27 | resolves the CJS `main`; mounts `<Graphistry>` and the hooks provider in Jest's jsdom environment |
+| `rollup4` | Rollup 4 + node-resolve/commonjs | ESM-only bundle loads and server-renders both entry points |
+| `next-app-router` | Next.js 15 App Router, React 19 | `next build` prerenders a server component that renders a `'use client'` wrapper around `<Graphistry>` and `GraphistryProvider` |
+
+webpack 4 and Jest 27 ignore package `exports`, so they import the hooks from
+`@graphistry/client-api-react/dist/hooks.cjs`; the `/hooks` subpath needs an exports-aware resolver.
+
+```sh
+A5_PACK_DIR=/tmp/a5-packages npm run test:framework-consumers
+# Some fixtures only:
+A5_PACK_DIR=/tmp/a5-packages A5_FRAMEWORK_FIXTURE=webpack5,next-app-router npm run test:framework-consumers
 ```
 
 ## Offline baseline differential
