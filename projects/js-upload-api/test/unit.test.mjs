@@ -21,15 +21,23 @@ function mockFetch(overrides = {}) {
         'api/v2/files/': () => [200, { file_id: `file-${requests.length}` }],
         'api/v2/upload/files/': () => [200, { is_uploaded: true, is_valid: true }],
         'api/v2/upload/datasets/': () => [200, { data: { dataset_id: 'dataset-1' } }],
+        'api/v2/etl/datasets/': () => [200, { result: 'query-result' }],
         ...overrides
     };
     const fetch = async (url, init = {}) => {
         const path = url.replace(/^https?:\/\/[^/]+\//, '');
-        requests.push({ path, init });
+        requests.push({ url, path, init });
         const route = Object.keys(routes).sort((a, b) => b.length - a.length).find((prefix) => path.startsWith(prefix));
         assert.ok(route, `unexpected request ${path}`);
         const [status, body] = routes[route](path, init, requests);
-        return { status, ok: status >= 200 && status < 300, json: async () => body };
+        return {
+            status, ok: status >= 200 && status < 300,
+            json: async () => body,
+            arrayBuffer: async () => {
+                const bytes = body instanceof Uint8Array ? body : new TextEncoder().encode(JSON.stringify(body));
+                return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+            }
+        };
     };
     return { fetch, requests };
 }
@@ -86,7 +94,59 @@ test('a personal key login and a dataset upload log no secret, token or row data
     assertNoSecretsLogged(calls);
 });
 
+test('password and personal-key clients send Cypher unchanged to the authenticated dataset GFQL endpoint', async () => {
+    for (const ClientType of [Client, ClientPKey]) {
+        const { fetch, requests } = mockFetch();
+        const client = new ClientType('', '', '', 'https', 'graphistry.test', undefined, fetch);
+        client.setToken('provided-token');
+        const cypher = 'MATCH (n) WHERE n.name = $name RETURN n';
+        const response = await client.gfql('dataset/id', cypher, { format: 'json' });
+        assert.deepStrictEqual(response, { result: 'query-result' });
+        assert.strictEqual(requests.length, 1);
+        assert.strictEqual(requests[0].url, 'https://graphistry.test/api/v2/etl/datasets/dataset%2Fid/gfql/all');
+        assert.strictEqual(requests[0].path, 'api/v2/etl/datasets/dataset%2Fid/gfql/all');
+        assert.strictEqual(requests[0].init.method, 'POST');
+        assert.deepStrictEqual(requests[0].init.headers, {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer provided-token'
+        });
+        assert.deepStrictEqual(JSON.parse(requests[0].init.body), {
+            gfql_operations: cypher,
+            format: 'json'
+        });
+    }
+});
+
 const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+test('GFQL CSV and Parquet formats return the server archive bytes', async () => {
+    for (const format of ['csv', 'parquet']) {
+        const archive = new Uint8Array([80, 75, 3, 4, format === 'csv' ? 1 : 2]);
+        const { fetch, requests } = mockFetch({ 'api/v2/etl/datasets/': () => [200, archive] });
+        const client = new Client('', '', '', 'https', 'graphistry.test', undefined, fetch);
+        client.setToken('provided-token');
+        const response = await client.gfql('dataset-1', 'MATCH (n) RETURN n', { format });
+        assert.ok(response instanceof ArrayBuffer);
+        assert.deepStrictEqual([...new Uint8Array(response)], [...archive]);
+        assert.deepStrictEqual(JSON.parse(requests[0].init.body), {
+            gfql_operations: 'MATCH (n) RETURN n',
+            format
+        });
+    }
+});
+
+test('GFQL requests preserve typed server errors', async () => {
+    const { fetch } = mockFetch({ 'api/v2/etl/datasets/': () => [422, { message: 'invalid Cypher' }] });
+    const client = new Client('', '', '', 'https', 'graphistry.test', undefined, fetch);
+    client.setToken('provided-token');
+    await assert.rejects(client.gfql('dataset-1', 'MATCH ('), (error) => {
+        assert.ok(error instanceof GraphistryHttpError);
+        assert.strictEqual(error.status, 422);
+        assert.deepStrictEqual(error.response, { message: 'invalid Cypher' });
+        return true;
+    });
+});
 
 test('the shared client uses the global web fetch when no implementation is injected', async () => {
     const originalFetch = globalThis.fetch;

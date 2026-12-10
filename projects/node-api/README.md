@@ -49,6 +49,16 @@ void uploadDataset();
 
 `timeoutMs` and `signal` apply to authentication and API fetches while waiting for response headers. Body parsing after headers is not covered. Constructor request options are defaults; operation-specific options can override them where the API accepts `RequestOptions`.
 
+### Server-side Cypher queries
+
+After uploading a dataset, use `Client.gfql()` or `ClientPKey.gfql()` to send a Cypher string to the dataset GFQL endpoint. The string is passed unchanged; the server parses and validates it. JSON is parsed; CSV and Parquet results are returned as archive bytes in an `ArrayBuffer`. The endpoint does not accept a separate `params` object.
+
+```javascript
+const result = await client.gfql(dataset.datasetID, 'MATCH (n) RETURN n');
+```
+
+See the [upload API query guide](https://github.com/graphistry/graphistry-js/blob/master/projects/js-upload-api/README.md#server-side-cypher-queries) for the request and response details.
+
 `@graphistry/node-api` exports `GraphistryApiError`, `GraphistryHttpError`, `GraphistryNetworkError`, `GraphistryTimeoutError`, `GraphistryAbortError`, `GraphistryResponseError`, and `GraphistryAuthError`, plus the `GraphistryErrorKind` and `RequestOptions` types. See the [Node API reference](https://graphistry.github.io/graphistry-js/node-tsdocs/).
 
 After upload, call `await dataset.privacy(client, 'private')` to explicitly make the dataset private; pass another supported mode only when that sharing scope is intended. See the [full Node API reference](https://github.com/graphistry/graphistry-js/blob/master/projects/node-api/REFERENCE.md) for self-hosted servers, organization login, Arrow and row JSON uploads, parser options, encodings, metadata, privacy, and REST links.

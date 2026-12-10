@@ -2,25 +2,23 @@
 
 Environment-neutral core library used by Graphistry's Node and browser packages. For application code, see `@graphistry/client-api` (browser embeds), `@graphistry/client-api-react` (React), and `@graphistry/node-api` (trusted Node uploads).
 
-## GFQL
+## Server-side Cypher queries
 
-Import the client-side GFQL builders and strict validator from `@graphistry/js-upload-api/gfql`:
+Use either authenticated client to send a Cypher string to the dataset GFQL endpoint. The string is sent unchanged; parsing and validation happen on the server.
 
 ```js
-// docs-example: gfql-builder
-import { chain, n, e_forward, gt, fromJSON } from '@graphistry/js-upload-api/gfql';
+// docs-example: gfql-cypher
+import { Client } from '@graphistry/js-upload-api';
 
-const query = chain([n({ age: gt(21) }), e_forward(), n()]);
-const wireQuery = query.to_json();
-const validated = fromJSON(wireQuery);
+async function queryDataset() {
+  const client = new Client('username', 'password');
+  return await client.gfql('dataset-id', 'MATCH (n) RETURN n', { format: 'json' });
+}
+void queryDataset;
 ```
 
-`fromJSON` checks ASTs against the behavior recorded for the pinned PyGraphistry decoder. The builder wire format and decoder have a known upstream mismatch for string values across all six comparison predicates (`GT`, `LT`, `GE`, `LE`, `EQ`, and `NE`): the Python decoder constructs numeric comparison classes and rejects those values. The `edge_rich` fixture demonstrates this with a nested string `EQ`; the JavaScript builder preserves its wire output, while strict `fromJSON` rejects it.
-
-Tagged datetime, date, and time values are supported only as direct `IsIn.options` values. A JavaScript `Date` is normalized to a datetime tag with millisecond precision and `timezone: 'UTC'`; for example, `2024-01-02T03:04:05.000Z` becomes `{ type: 'datetime', value: '2024-01-02T03:04:05.000+00:00', timezone: 'UTC' }`. Temporal tags are rejected in numeric comparisons and `Between`, matching the pinned Python decoder. The committed oracle fixtures record each verified case.
-
-`Call` validation in the JavaScript client checks AST structure and JSON-serializable parameters. PyGraphistry's decoder applies the function safelist and per-function parameter validation; its checks remain authoritative.
+The optional `format` accepts `json` (default), `csv`, or `parquet`. JSON results are parsed; CSV and Parquet results are returned as the server's archive bytes in an `ArrayBuffer`. `requestOptions` supports the same abort signal and timeout controls as other client requests. The endpoint does not currently accept a separate Cypher `params` field.
 
 ## Security
 
-The GFQL builders are client-side query construction tools; they do not authorize access to data. Never put Graphistry credentials in browser code. Use `@graphistry/node-api` from a trusted server for credentialed uploads. See [Secure architecture](https://github.com/graphistry/graphistry-js/blob/master/docs/SECURE_ARCHITECTURE.md).
+Server-side GFQL queries use the authenticated Node clients and the server validates each query; this does not authorize access to datasets beyond the user’s server permissions. Never put Graphistry credentials in browser code. Use `@graphistry/node-api` from a trusted server for credentialed uploads. See [Secure architecture](https://github.com/graphistry/graphistry-js/blob/master/docs/SECURE_ARCHITECTURE.md).

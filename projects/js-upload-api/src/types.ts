@@ -16,3 +16,12 @@ export interface RequestOptions {
     /** Per-fetch timeout in milliseconds until response headers arrive; JSON body parsing is not timed. Omitted means no timeout. */
     timeoutMs?: number;
 }
+
+
+/** Options for a server-side Cypher query on an uploaded dataset. */
+export interface GfqlOptions {
+    /** Response format supported by the dataset GFQL endpoint. */
+    format?: 'json' | 'csv' | 'parquet';
+    /** Fetch controls applied to this request only. */
+    requestOptions?: RequestOptions;
+}

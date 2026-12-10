@@ -55,30 +55,4 @@ const expectedTypeOnly = [
 ].sort();
 assert.deepEqual(declarationOnly, expectedTypeOnly, 'Unexpected type-only declaration exports');
 
-// The upload API's additive GFQL subpath has its own CJS/ESM entrypoints and declarations.
-const uploadTarballs = readdirSync(packDir).filter((name) => /^graphistry-js-upload-api-[0-9].*\.tgz$/.test(name));
-assert.equal(uploadTarballs.length, 1, `Expected one js-upload-api tarball, found ${uploadTarballs.join(', ')}`);
-const uploadWork = join(work, 'upload');
-await import('node:fs/promises').then(({ mkdir }) => mkdir(uploadWork, { recursive: true }));
-const uploadTar = spawnSync('tar', ['-xzf', join(packDir, uploadTarballs[0]), '-C', uploadWork], { encoding: 'utf8' });
-if (uploadTar.status !== 0) throw new Error(`upload tar extraction failed: ${uploadTar.stderr}`);
-const uploadRoot = join(uploadWork, 'package');
-const gfqlRequire = createRequire(join(uploadWork, 'parity.cjs'));
-const gfqlCjsPath = join(uploadRoot, 'dist', 'cjs', 'gfql', 'index.js');
-const gfqlEsmPath = join(uploadRoot, 'dist', 'gfql', 'index.js');
-const gfqlCjsNames = Object.keys(gfqlRequire(gfqlCjsPath)).sort();
-const gfqlEsmNames = Object.keys(await import(pathToFileURL(gfqlEsmPath).href)).sort();
-assert.deepEqual(gfqlCjsNames, gfqlEsmNames, 'GFQL CJS and ESM runtime export names differ');
-async function gfqlDeclarationNames(directory) {
-    const names = new Set();
-    for (const file of readdirSync(directory).filter((name) => name.endsWith('.d.ts'))) {
-        for (const name of declaredNames(await readFile(join(directory, file), 'utf8'))) names.add(name);
-    }
-    return names;
-}
-const gfqlCjsTypes = await gfqlDeclarationNames(join(uploadRoot, 'dist', 'cjs', 'gfql'));
-const gfqlEsmTypes = await gfqlDeclarationNames(join(uploadRoot, 'dist', 'gfql'));
-assert.deepEqual([...gfqlCjsTypes].sort(), [...gfqlEsmTypes].sort(), 'GFQL CJS/ESM declaration exports differ');
-const gfqlMissing = gfqlCjsNames.filter((name) => !gfqlCjsTypes.has(name));
-assert.deepEqual(gfqlMissing, [], `GFQL runtime exports missing declarations: ${gfqlMissing.join(', ')}`);
-console.log(`Export parity PASS: ${cjsNames.length} client-api CJS + ESM names; ${gfqlCjsNames.length} GFQL CJS + ESM names; ${declarationOnly.length} documented type-only names.`);
+console.log(`Export parity PASS: ${cjsNames.length} client-api CJS + ESM names; ${declarationOnly.length} documented type-only names.`);

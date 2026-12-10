@@ -52,7 +52,6 @@ for (const kind of ['cjs', 'esm']) {
     const source = join(here, 'packed', kind, kind === 'cjs' ? 'index.cjs' : 'index.mjs');
     await copyFile(source, join(consumer, kind === 'cjs' ? 'index.cjs' : 'index.mjs'));
     await copyFile(join(here, 'packed', 'types.ts'), join(consumer, 'types.ts'));
-    await copyFile(join(here, 'packed', 'gfql-types.ts'), join(consumer, 'gfql-types.ts'));
     await copyFile(join(here, 'packed', 'node-api-fetch.mjs'), join(consumer, 'node-api-fetch.mjs'));
     await copyFile(join(here, 'packed', 'client-api-types.ts'), join(consumer, 'client-api-types.ts'));
     if (kind === 'esm') await copyFile(join(here, 'packed', 'client-api-esm-types.ts'), join(consumer, 'client-api-esm-types.ts'));
@@ -143,11 +142,6 @@ for (const kind of ['cjs', 'esm']) {
             '--target', 'es2020', '--skipLibCheck', 'false', 'client-api-types.ts'
         ], consumer);
         console.log(`client-api TypeScript ${resolution} resolution PASS (${kind})`);
-        run(join(consumer, 'node_modules/.bin/tsc'), [
-            '--noEmit', '--strict', '--moduleResolution', resolution, '--module', module,
-            '--target', 'es2020', '--skipLibCheck', 'false', 'gfql-types.ts'
-        ], consumer);
-        console.log(`GFQL TypeScript ${resolution} resolution PASS (${kind})`);
         run(join(consumer, 'node_modules/.bin/tsc'), [
             '--noEmit', '--strict', '--moduleResolution', resolution, '--module', module,
             '--target', 'es2020', '--skipLibCheck', 'false', 's4-types.ts'
