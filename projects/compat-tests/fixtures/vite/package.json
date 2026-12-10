@@ -10,6 +10,6 @@
     "@graphistry/client-api-react": "*",
     "react": "18.3.1",
     "react-dom": "18.3.1",
-    "vite": "6.4.1"
+    "vite": "6.4.5"
   }
 }
