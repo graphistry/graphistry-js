@@ -2,6 +2,14 @@ import React from 'react';
 import ReactDOM from 'react-dom';
 import { GraphistryJS } from '@graphistry/client-api';
 
+function graphistryExampleUrl() {
+    const docsPath = window.location.pathname.match(/^(.*)\/static\/js-docs(?:\/|$)/);
+    const graphistryHost = docsPath
+        ? window.location.origin + docsPath[1]
+        : 'https://hub.graphistry.com';
+    return graphistryHost + '/graph/graph.html?dataset=Miserables&splashAfter=true';
+}
+
 function initializeClientAPI(iframe) {
     if (iframe) {
         GraphistryJS(iframe)
@@ -20,7 +28,7 @@ ReactDOM.render(
             scrolling='no'
             allowFullScreen='true'
             ref={initializeClientAPI}
-            src='https://hub.graphistry.com/graph/graph.html?dataset=Miserables&splashAfter=true'
+            src={graphistryExampleUrl()}
             style={{ width: `100%`, height: `100%`, border: `1px solid #ccc` }}/>,
     container
 );
