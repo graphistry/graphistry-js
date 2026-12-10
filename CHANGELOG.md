@@ -40,6 +40,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 * Added protocol, upload, and React lifecycle coverage for the corrected behavior.
 * Aligned client-api TypeScript declarations with supported operator chaining, nested encoding mappings, setting keys, and selection inputs.
 * Typed React selection/label update callbacks and options; deprecated the ignored `showPointsOfInterestLabels` prop.
+* Added the supported `onError` callback to `subscribeSelections` declarations.
 
 ### Infra
 
