@@ -493,7 +493,9 @@ async function waitForIdle() {
   process.stdout.write(JSON.stringify({ react: React.version, strict: isStrict, connected: connected.length, cleared: clearsAfterUnmount,
     wireMessages: wireTrace.length, wireSha256: require('node:crypto').createHash('sha256').update(JSON.stringify(wireTrace)).digest('hex'),
     defaultPropsMetadata: Graphistry.defaultProps.play, peerRange: require('@graphistry/client-api-react/package.json').peerDependencies,
-    warnings, errors, actWarnings }) + '\n');
+    // Tolerated "overlapping act()" warnings come from the mock iframe's own act() calls and their count
+    // depends on timing, so the log carries only the unexpected ones (asserted empty above).
+    warnings, errors, unexpectedActWarnings }) + '\n');
   dom.window.close();
   process.exit(0);
 })().catch((error) => { process.stderr.write(String(error.stack || error) + "\\n"); process.exit(1); });
