@@ -6,7 +6,7 @@ export interface GraphistryProviderProps extends GraphistryProps {
 }
 export declare const GraphistryProvider: import('react').ForwardRefExoticComponent<GraphistryProviderProps & import('react').RefAttributes<import('./index.js').GraphistryHandle>>;
 export declare function useGraphistry(): GraphistryState | null;
-export interface GraphistrySelectionOptions { withColumns?: boolean; pageSize?: number; }
+export interface GraphistrySelectionOptions { withColumns?: boolean; pageSize?: number | null; }
 export declare function useSelection(options?: GraphistrySelectionOptions): {
     selection: SelectionUpdate | null;
     error: unknown;
