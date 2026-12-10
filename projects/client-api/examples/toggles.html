@@ -2,7 +2,6 @@
     <head>
         <meta charset="UTF-8">
         <title>Graphistry Client API Demo</title>
-        <link rel="stylesheet" type="text/css" href="/static/app-assets/vendors/css/prism.css">
         <style>
             body {
                 height: 100%;
@@ -37,6 +36,22 @@
                 position: absolute;
                 transform-style: preserve-3d;
             }
+
+            pre .language-bash {
+                display: block;
+                overflow-x: auto;
+                padding: 1em;
+                color: #24292e;
+                background: #f6f8fa;
+                border-radius: 4px;
+            }
+
+            code.language-bash {
+                color: #24292e;
+                background: #f6f8fa;
+                padding: 0.15em 0.35em;
+                border-radius: 3px;
+            }
             .label {
                 position: absolute;
                 pointer-events: none;
@@ -48,15 +63,22 @@
             }
         </style>
 
-        <!-- We just need one of these to work, ok if others fail -->
-        <!-- <script src="../dist/index.full.iife.min.js"></script> -->
-        <script src="../dist/index.full.iife.js"></script><!-- dev -->
-        <script src="/static/vendor/js/@graphistry/client-api/dist/index.full.iife.js"></script><!-- prod (nexus) -->
+        <script src="../dist/index.full.iife.js"></script>
         
         <script>
 
         const G = GraphistryModule;
         window.G = G;
+
+        const docsPath = window.location.pathname.match(/^(.*)\/static\/js-docs(?:\/|$)/);
+        const pathPrefix = docsPath ? docsPath[1] : '';
+        const selfHostedDocs = Boolean(docsPath) && window.location.protocol !== 'file:';
+        const useHub = window.location.hostname === 'github.com'
+            || window.location.hostname === 'graphistry.github.io'
+            || !selfHostedDocs;
+        const graphistryHost = useHub
+            ? 'https://hub.graphistry.com'
+            : `${window.location.protocol}//${window.location.host}${pathPrefix}`;
 
         function settingsButtons () {
             console.log('Binding settings');
@@ -196,7 +218,7 @@
         function openInNewWindow() {
             window.g.pipe(G.getCurrentWorkbook()).subscribe(function (workbook) {
                 window.open(
-                    '/graph/graph.html?dataset=Miserables&workbook=' + workbook.id,
+                    graphistryHost + '/graph/graph.html?dataset=Miserables&workbook=' + workbook.id,
                     '_blank');
             });
         }
@@ -216,8 +238,8 @@
             <h2>Further reading</h2>
  
             <ul>
-                <li><a href="/static/docs/graphistry-js/client-api/examples/index.html">Embedding example</a></li>
-                <li><a href="/static/docs/graphistry-js/client-api/docs/Graphistry.html">Vanilla JS API documentation</a></li>
+                <li><a href="toggles.html">Embedding example</a></li>
+                <li><a href="../jsdocs/index.html">Vanilla JS API documentation</a></li>
                 <li><a href="https://www.npmjs.com/package/@graphistry/client-api">npm</a></li>
                 <li><a href="https://github.com/graphistry/graphistry-js">GitHub</a></li>
             </ul>
@@ -343,45 +365,20 @@
                     </td>
                 </tr>
                 <tr>
-                    <td>Add Column</td>
-                    <td><script>
-                        var numNodes = 77;
-                        var numEdges = 254;
-                        var arrOfNodeValues = Array.apply(null, Array(numNodes)).map(Number.prototype.valueOf,1);
-                        arrOfNodeValues[1] = 2;
-                        arrOfNodeValues[2] = 2;
-                        var arrOfEdgeValues = Array.apply(null, Array(numEdges)).map(String.prototype.valueOf, "sampleString");
-                        arrOfEdgeValues[2] = "differentString";
-                        arrOfEdgeValues[3] = "differentString";
-
-                        [
-                            ['point', 'demoPointNumValues', arrOfNodeValues, 'number'],
-                            ['edge', 'demoEdgeStrValues', arrOfEdgeValues, 'string']
-                        ].forEach(function (args) {
-                            var htmlString = '<button onclick=\'window.g.addColumns(["' + args[0]
-                                + '", "' + args[1] + '", ' + JSON.stringify(args[2]) + ', "'
-                                + args[3] + '"' + "])'>"
-                                + 'Add Column: ' + args[1] + "</button>";
-                            document.write(htmlString);
-                        });
-
-                    </script></td>
-                </tr>
-                <tr>
                     <td>Panel Visibility</td>
                     <td>
                         <button onclick="window.g.toggleToolbar(false)">Hide toolbar</button>
                         <button onclick="window.g.toggleToolbar(true)">Show toolbar</button>
-                        <button onclick="window.g.toggleLeftPanel('filters', true)">Show filters</button>
-                        <button onclick="window.g.toggleLeftPanel('filters', false)">Hide filters</button>
-                        <button onclick="window.g.toggleLeftPanel('exclusions', true)">Show exclusions</button>
-                        <button onclick="window.g.toggleLeftPanel('exclusions', false)">Hide exclusions</button>
-                        <button onclick="window.g.toggleLeftPanel('labels', true)">Show labels</button>
-                        <button onclick="window.g.toggleLeftPanel('labels', false)">Hide labels</button>
-                        <button onclick="window.g.toggleLeftPanel('scene', true)">Show scene</button>
-                        <button onclick="window.g.toggleLeftPanel('scene', false)">Hide scene</button>
-                        <button onclick="window.g.toggleLeftPanel('layout', true)">Show layout</button>
-                        <button onclick="window.g.toggleLeftPanel('layout', false)">Hide layout</button>
+                        <button onclick="window.g.pipe(G.togglePanel('filters', true)).subscribe()">Show filters</button>
+                        <button onclick="window.g.pipe(G.togglePanel('filters', false)).subscribe()">Hide filters</button>
+                        <button onclick="window.g.pipe(G.togglePanel('exclusions', true)).subscribe()">Show exclusions</button>
+                        <button onclick="window.g.pipe(G.togglePanel('exclusions', false)).subscribe()">Hide exclusions</button>
+                        <button onclick="window.g.pipe(G.togglePanel('labels', true)).subscribe()">Show labels</button>
+                        <button onclick="window.g.pipe(G.togglePanel('labels', false)).subscribe()">Hide labels</button>
+                        <button onclick="window.g.pipe(G.togglePanel('scene', true)).subscribe()">Show scene</button>
+                        <button onclick="window.g.pipe(G.togglePanel('scene', false)).subscribe()">Hide scene</button>
+                        <button onclick="window.g.pipe(G.togglePanel('layout', true)).subscribe()">Show layout</button>
+                        <button onclick="window.g.pipe(G.togglePanel('layout', false)).subscribe()">Hide layout</button>
                         <button onclick="window.g.toggleInspector(true)">Show inspector</button>
                         <button onclick="window.g.toggleInspector(false)">Hide inspector</button>
                         <button onclick="window.g.toggleHistograms(true)">Show histograms</button>
@@ -391,6 +388,9 @@
             </table>
         </div>
         <div id="labels"></div>
-        <iframe id="viz" src="https://hub.graphistry.com/graph/graph.html?dataset=Miserables&play=1000" allowfullscreen></iframe>
+        <iframe id="viz" src="about:blank" allowfullscreen></iframe>
+        <script>
+            document.getElementById('viz').src = graphistryHost + '/graph/graph.html?dataset=Miserables&play=1000';
+        </script>
     </body>
 </html>
