@@ -155,7 +155,7 @@ for (const kind of ['cjs', 'esm']) {
             console.log(`S6 React hooks TypeScript ${resolution} resolution PASS (${kind})`);
         run('npm', ['exec', '--yes', '--package=typescript@4.6.4', '--', 'tsc',
             '--noEmit', '--strict', '--jsx', 'react-jsx', '--moduleResolution', 'node', '--module', 'commonjs',
-            '--target', 'es2020', '--skipLibCheck', 'false', 's6-types.tsx'], consumer);
+            '--target', 'es2020', '--skipLibCheck', 'false', '--types', 'react', 's6-types.tsx'], consumer);
         console.log(`S6 React hooks TypeScript 4.6 legacy node floor PASS (${kind})`);
         }
     }
