@@ -13,22 +13,23 @@
     </style>
 </head>
 <body>
-    <iframe id="viz" 
-            scrolling="no" 
-            allowfullscreen="true" 
-            src="https://hub.graphistry.com/graph/graph.html?dataset=Miserables&splashAfter=true">
+    <iframe id="viz" scrolling="no" allowfullscreen="true">
     </iframe>
     <div id="selection-output" style="margin-top: 10px; border: 1px solid #ccc; padding: 10px;">
         {}
     </div>
-    <script src="../dist/GraphistryJS.min.js"></script>
+    <script src="../dist/index.full.iife.js"></script>
     <script>
         console.log('GraphistryJS Example');
         const iframe = document.getElementById('viz');
         const outputDiv = document.getElementById('selection-output');
 
+        const docsPath = window.location.pathname.match(/^(.*)\/static\/js-docs(?:\/|$)/);
+        const graphistryHost = docsPath
+            ? window.location.origin + docsPath[1]
+            : 'https://hub.graphistry.com';
         iframe.onload = function() {
-            GraphistryJS(iframe)
+            GraphistryModule.graphistryJS(iframe)
                 .do((g) => {
                     console.warn('Subscribing to selection updates', g);
                     g.selectionUpdates(g).subscribe({
@@ -42,6 +43,7 @@
                 })
                 .toPromise();
         };
+        iframe.src = graphistryHost + '/graph/graph.html?dataset=Miserables&splashAfter=true';
     </script>
 </body>
 </html>
