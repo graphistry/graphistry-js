@@ -273,5 +273,13 @@
         }
       ]
     }
+  },
+  "hubErrorSignaturesByBaseline": {
+    "5.1.10": [
+      {
+        "signature": "error|https://hub.graphistry.com/graph/static/viz/index-<bundle>.js|Unavailable subscription path requested { data: { type: 'graphistry-subscribe', agent: 'graphistryjs', path: '.selection.labels', options: { pageSize: 1000, withColumns: false } }, allowedPaths: '.labels', flag_unsafe_jsapi_export_row: false } @LocalDataSink {filename: undefined, type: console.error, origin: https://hub.graphistry.com, userAgent: <browser>, params: Object}",
+        "reason": "Observed in the published 5.1.10 baseline during the P0086 live RC run; public Hub keeps flag_unsafe_jsapi_export_row disabled, so this exact .selection.labels subscription is a known server-side gate."
+      }
+    ]
   }
 }
