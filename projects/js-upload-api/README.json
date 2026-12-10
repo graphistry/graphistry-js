@@ -17,6 +17,6 @@ const wireQuery = query.to_json();
 const validated = fromJSON(wireQuery);
 ```
 
-`fromJSON` checks the structures accepted by the pinned PyGraphistry decoder. PyGraphistry has known upstream serializer/decoder gaps: string comparisons and tagged temporal comparison values can be emitted by builders but are rejected by its numeric comparison decoder. JavaScript preserves those builder wire forms; strict `fromJSON` rejects the same forms as the Python decoder. The committed GFQL fixture results record the observed behavior for the pinned version.
+`fromJSON` checks the structures accepted by the pinned PyGraphistry decoder. PyGraphistry has a known upstream string-EQ serializer/decoder gap: the builder wire form is preserved, while strict `fromJSON` rejects it as the pinned Python decoder does. Tagged datetime/date/time values are accepted in `IsIn.options` (including within Node filters and validated Call parameters) but rejected for numeric comparisons and Between. The JavaScript builders preserve the accepted `IsIn` tags and throw a versioned error for temporal numeric comparisons; strict `fromJSON` follows the same positions. The committed GFQL fixture results record the observed behavior for the pinned version.
 
 `Call` validation in this client checks only the AST structure and JSON-serializable parameters. PyGraphistry applies the function safelist and per-function parameter validation on the server; clients should treat those server checks as authoritative.

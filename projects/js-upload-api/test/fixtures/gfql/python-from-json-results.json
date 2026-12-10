@@ -20,6 +20,32 @@
         "type": "Call"
       }
     },
+    "call_temporal_direct": {
+      "accepted": false,
+      "error": "[type-mismatch] Invalid type for parameter 'point_spacing' in 'circle_layout' | field: params.point_spacing | value: \"dict: {'type': 'datetime', 'value': '2024-01-0... | suggestion: Check the parameter type requirements",
+      "error_type": "GFQLTypeError"
+    },
+    "call_temporal_is_in": {
+      "accepted": true,
+      "canonical_json": {
+        "function": "filter_nodes_by_dict",
+        "params": {
+          "filter_dict": {
+            "when": {
+              "options": [
+                {
+                  "timezone": "UTC",
+                  "type": "datetime",
+                  "value": "2024-01-02T03:04:05+00:00"
+                }
+              ],
+              "type": "IsIn"
+            }
+          }
+        },
+        "type": "Call"
+      }
+    },
     "call_unknown_function": {
       "accepted": false,
       "error": "[invalid-node-reference] Function 'not_a_gfql_function' is not in the safelist | field: function | value: 'not_a_gfql_function' | suggestion: Available functions: anti_semi_apply, circle_layout, collapse, compute_cugraph, compute_igraph, count_table, description, distinct, drop_cols, drop_nodes, encode_axis, encode_edge_color, encode_edge_icon, encode_edge_label, encode_edge_opacity, encode_edge_size, encode_edge_title, encode_edge_weight, encode_point_color, encode_point_icon, encode_point_label, encode_point_opacity, encode_point_size, encode_point_title, fa2_layout, filter_edges_by_dict, filter_nodes_by_dict, get_degrees, get_indegrees, get_outdegrees, get_topological_levels, group_by, group_in_a_box_layout, hop, hypergraph, join_apply, keep_nodes, layout_cugraph, layout_graphviz, layout_igraph, limit, materialize_nodes, mercator_layout, modularity_weighted_layout, name, order_by, prune_self_edges, return_, ring_categorical_layout, ring_continuous_layout, rows, select, semi_apply_mark, skip, time_ring_layout, tree_layout, umap, unwind, where_rows, with_",
@@ -278,6 +304,59 @@
         "type": "Node"
       }
     },
+    "node_is_in_date": {
+      "accepted": true,
+      "canonical_json": {
+        "filter_dict": {
+          "when": {
+            "options": [
+              {
+                "timezone": "UTC",
+                "type": "datetime",
+                "value": "2024-01-02T00:00:00"
+              }
+            ],
+            "type": "IsIn"
+          }
+        },
+        "type": "Node"
+      }
+    },
+    "node_is_in_datetime": {
+      "accepted": true,
+      "canonical_json": {
+        "filter_dict": {
+          "when": {
+            "options": [
+              {
+                "timezone": "UTC",
+                "type": "datetime",
+                "value": "2024-01-02T03:04:05+00:00"
+              }
+            ],
+            "type": "IsIn"
+          }
+        },
+        "type": "Node"
+      }
+    },
+    "node_is_in_time": {
+      "accepted": true,
+      "canonical_json": {
+        "filter_dict": {
+          "when": {
+            "options": [
+              {
+                "type": "time",
+                "value": "03:04:05"
+              }
+            ],
+            "type": "IsIn"
+          }
+        },
+        "type": "Node"
+      }
+    },
     "node_reserved_column": {
       "accepted": false,
       "error": "n() cannot use column '__gfql_hidden__'. Pattern '__gfql_*__' is reserved for internal use. These columns are temporary and won't work with gfql_remote().",
@@ -337,6 +416,27 @@
   },
   "js_generated": {
     "ast": {
+      "call_temporal_is_in": {
+        "accepted": true,
+        "canonical_json": {
+          "function": "filter_nodes_by_dict",
+          "params": {
+            "filter_dict": {
+              "when": {
+                "options": [
+                  {
+                    "timezone": "UTC",
+                    "type": "datetime",
+                    "value": "2024-01-02T03:04:05.000+00:00"
+                  }
+                ],
+                "type": "IsIn"
+              }
+            }
+          },
+          "type": "Call"
+        }
+      },
       "chain_empty_where": {
         "accepted": true,
         "canonical_json": {
@@ -414,16 +514,6 @@
           "type": "Node"
         }
       },
-      "node_date_predicate": {
-        "accepted": false,
-        "error": "[type-mismatch] val must be numeric (int or float) | field: val | value: 'dict'",
-        "error_type": "GFQLTypeError"
-      },
-      "node_datetime_predicate": {
-        "accepted": false,
-        "error": "[type-mismatch] val must be numeric (int or float) | field: val | value: 'dict'",
-        "error_type": "GFQLTypeError"
-      },
       "node_filter_null_values": {
         "accepted": true,
         "canonical_json": {
@@ -433,10 +523,23 @@
           "type": "Node"
         }
       },
-      "node_time_predicate": {
-        "accepted": false,
-        "error": "[type-mismatch] val must be numeric (int or float) | field: val | value: 'dict'",
-        "error_type": "GFQLTypeError"
+      "node_is_in_datetime": {
+        "accepted": true,
+        "canonical_json": {
+          "filter_dict": {
+            "when": {
+              "options": [
+                {
+                  "timezone": "UTC",
+                  "type": "datetime",
+                  "value": "2024-01-02T03:04:05+00:00"
+                }
+              ],
+              "type": "IsIn"
+            }
+          },
+          "type": "Node"
+        }
       }
     },
     "predicates": {
@@ -483,25 +586,48 @@
           "type": "Duplicated"
         }
       },
-      "eq_date": {
-        "accepted": false,
-        "error": "[type-mismatch] val must be numeric (int or float) | field: val | value: 'dict'",
-        "error_type": "GFQLTypeError"
-      },
-      "eq_datetime": {
-        "accepted": false,
-        "error": "[type-mismatch] val must be numeric (int or float) | field: val | value: 'dict'",
-        "error_type": "GFQLTypeError"
-      },
       "eq_string_divergence": {
         "accepted": false,
         "error": "[type-mismatch] val must be numeric (int or float) | field: val | value: 'str'",
         "error_type": "GFQLTypeError"
       },
-      "eq_time": {
-        "accepted": false,
-        "error": "[type-mismatch] val must be numeric (int or float) | field: val | value: 'dict'",
-        "error_type": "GFQLTypeError"
+      "is_in_date": {
+        "accepted": true,
+        "canonical_json": {
+          "options": [
+            {
+              "timezone": "UTC",
+              "type": "datetime",
+              "value": "2024-01-02T00:00:00"
+            }
+          ],
+          "type": "IsIn"
+        }
+      },
+      "is_in_datetime": {
+        "accepted": true,
+        "canonical_json": {
+          "options": [
+            {
+              "timezone": "UTC",
+              "type": "datetime",
+              "value": "2024-01-02T03:04:05+00:00"
+            }
+          ],
+          "type": "IsIn"
+        }
+      },
+      "is_in_time": {
+        "accepted": true,
+        "canonical_json": {
+          "options": [
+            {
+              "type": "time",
+              "value": "03:04:05"
+            }
+          ],
+          "type": "IsIn"
+        }
       },
       "startswith_list_pat": {
         "accepted": true,
@@ -680,6 +806,44 @@
         "options": [
           "blue",
           "green"
+        ],
+        "type": "IsIn"
+      }
+    },
+    "is_in_date": {
+      "accepted": true,
+      "canonical_json": {
+        "options": [
+          {
+            "timezone": "UTC",
+            "type": "datetime",
+            "value": "2024-01-02T00:00:00"
+          }
+        ],
+        "type": "IsIn"
+      }
+    },
+    "is_in_datetime": {
+      "accepted": true,
+      "canonical_json": {
+        "options": [
+          {
+            "timezone": "UTC",
+            "type": "datetime",
+            "value": "2024-01-02T03:04:05+00:00"
+          }
+        ],
+        "type": "IsIn"
+      }
+    },
+    "is_in_time": {
+      "accepted": true,
+      "canonical_json": {
+        "options": [
+          {
+            "type": "time",
+            "value": "03:04:05"
+          }
         ],
         "type": "IsIn"
       }

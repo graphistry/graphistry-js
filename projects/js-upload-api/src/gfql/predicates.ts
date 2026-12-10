@@ -1,10 +1,26 @@
 import { toWire } from './ast.js';
 import { validatePredicateForWire, type JsonObject, type PredicateType } from './validator.js';
+function containsTemporal(value: unknown): boolean {
+    if (value instanceof Date) return true;
+    if (Array.isArray(value)) return value.some(containsTemporal);
+    if (value && typeof value === 'object') {
+        if ('type' in value && ['datetime', 'date', 'time'].includes(String((value as { type?: unknown }).type))) return true;
+        return Object.values(value).some(containsTemporal);
+    }
+    return false;
+}
+
 export class GFQLPredicate<T extends PredicateType = PredicateType> {
     readonly type: T;
     private readonly fields: JsonObject;
     constructor(type: T, fields: JsonObject = {}) { this.type = type; this.fields = fields; }
     to_json(): JsonObject {
+        if (['GT', 'LT', 'GE', 'LE', 'EQ', 'NE'].includes(this.type) && containsTemporal(this.fields.val)) {
+            throw new TypeError(`temporal values are not supported in ${this.type} by the GFQL wire format at PyGraphistry 0.57`);
+        }
+        if (this.type === 'Between' && (containsTemporal(this.fields.lower) || containsTemporal(this.fields.upper))) {
+            throw new TypeError(`temporal values are not supported in ${this.type} by the GFQL wire format at PyGraphistry 0.57`);
+        }
         const out = toWire({ type: this.type, ...this.fields }) as JsonObject;
         validatePredicateForWire(out); return out;
     }

@@ -9,4 +9,4 @@ Python version (read in container): 3.11.18
 Python Docker image ID (host docker inspect): sha256:58145caec316fb5cec5f429064bb41a42a5e3984f19d048ab76c834949153076
 Node 22 Docker image ID (host docker inspect): sha256:3a319ce3282091a28f5b19946999334d01698ed92c95f4e5a56b6c2d800d5139
 
-Inputs: all 10 existing AST fixtures, all 34 existing predicate fixtures, expanded P0074 AST/predicate cases, and JS-generated AST/predicate cases. Full acceptance, errors, and canonical Python JSON are stored in python-from-json-results.json.
+Inputs/results: 37 AST fixture/cases, 51 predicate fixture/cases, and 17 JS-generated AST/predicate cases; includes P0075 temporal acceptance-position probes for IsIn options and Call parameters. Full acceptance, errors, and canonical Python JSON are stored in python-from-json-results.json.

@@ -203,6 +203,78 @@
           }
         }
       }
+    },
+    "node_is_in_datetime": {
+      "type": "Node",
+      "filter_dict": {
+        "when": {
+          "type": "IsIn",
+          "options": [
+            {
+              "type": "datetime",
+              "value": "2024-01-02T03:04:05+00:00",
+              "timezone": "UTC"
+            }
+          ]
+        }
+      }
+    },
+    "node_is_in_date": {
+      "type": "Node",
+      "filter_dict": {
+        "when": {
+          "type": "IsIn",
+          "options": [
+            {
+              "type": "date",
+              "value": "2024-01-02"
+            }
+          ]
+        }
+      }
+    },
+    "node_is_in_time": {
+      "type": "Node",
+      "filter_dict": {
+        "when": {
+          "type": "IsIn",
+          "options": [
+            {
+              "type": "time",
+              "value": "03:04:05"
+            }
+          ]
+        }
+      }
+    },
+    "call_temporal_is_in": {
+      "type": "Call",
+      "function": "filter_nodes_by_dict",
+      "params": {
+        "filter_dict": {
+          "when": {
+            "type": "IsIn",
+            "options": [
+              {
+                "type": "datetime",
+                "value": "2024-01-02T03:04:05+00:00",
+                "timezone": "UTC"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "call_temporal_direct": {
+      "type": "Call",
+      "function": "circle_layout",
+      "params": {
+        "point_spacing": {
+          "type": "datetime",
+          "value": "2024-01-02T03:04:05+00:00",
+          "timezone": "UTC"
+        }
+      }
     }
   },
   "predicates": {
@@ -299,6 +371,34 @@
       "type": "Between",
       "lower": "a",
       "upper": "z"
+    },
+    "is_in_datetime": {
+      "type": "IsIn",
+      "options": [
+        {
+          "type": "datetime",
+          "value": "2024-01-02T03:04:05+00:00",
+          "timezone": "UTC"
+        }
+      ]
+    },
+    "is_in_date": {
+      "type": "IsIn",
+      "options": [
+        {
+          "type": "date",
+          "value": "2024-01-02"
+        }
+      ]
+    },
+    "is_in_time": {
+      "type": "IsIn",
+      "options": [
+        {
+          "type": "time",
+          "value": "03:04:05"
+        }
+      ]
     }
   }
 }

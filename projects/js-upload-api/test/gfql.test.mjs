@@ -91,16 +91,19 @@ assert.throws(() => gfql.validateAst({ type: 'Ref', ref: 'x', chain: [{ type: 'C
 assert.throws(() => gfql.validateAst({ type: 'Chain', chain: [], where: [{ eq: { left: 'x.col' } }] }), /right/);
 assert.throws(() => gfql.validatePredicate({ type: 'GT', val: 1, extra: true }), /unexpected field/);
 assert.throws(() => gfql.validatePredicate({ type: 'EQ', val: { type: 'date', value: '2024-01-02' } }), /expected a number/);
-assert.doesNotThrow(() => gfql.validatePredicateForWire({ type: 'EQ', val: { type: 'date', value: '2024-01-02' } }));
+assert.throws(() => gfql.validatePredicateForWire({ type: 'EQ', val: { type: 'date', value: '2024-01-02' } }), /expected a number/);
 assert.deepEqual(gfql.n({ drop: null, keep: 'yes' }).to_json(), { type: 'Node', filter_dict: { keep: 'yes' } });
 assert.deepEqual(gfql.chain([gfql.n()], []).to_json(), { type: 'Chain', chain: [{ type: 'Node', filter_dict: {} }] });
 assert.deepEqual(gfql.e_forward({}, { min_hops: null, max_hops: null, output_min_hops: null }).to_json(), { type: 'Edge', hops: 1, to_fixed_point: false, direction: 'forward' });
 const temporalDate = new Date('2024-01-02T03:04:05.000Z');
 const temporalWire = { type: 'datetime', value: '2024-01-02T03:04:05.000+00:00', timezone: 'UTC' };
 assert.deepEqual(gfql.toJSON(temporalDate), temporalWire);
-assert.deepEqual(gfql.eq(temporalDate).to_json(), { type: 'EQ', val: temporalWire });
-assert.deepEqual(gfql.eq(new gfql.DateValue('2024-01-02')).to_json(), { type: 'EQ', val: { type: 'date', value: '2024-01-02' } });
-assert.deepEqual(gfql.eq(new gfql.TimeValue('03:04:05')).to_json(), { type: 'EQ', val: { type: 'time', value: '03:04:05' } });
+for (const predicate of [gfql.gt, gfql.lt, gfql.ge, gfql.le, gfql.eq, gfql.ne]) assert.throws(() => predicate(temporalDate).to_json(), /temporal values are not supported in .* by the GFQL wire format at PyGraphistry 0\.57/);
+assert.throws(() => gfql.between(temporalDate, temporalDate).to_json(), /temporal values are not supported in Between by the GFQL wire format at PyGraphistry 0\.57/);
+assert.deepEqual(gfql.is_in([temporalDate, new gfql.DateValue('2024-01-02'), new gfql.TimeValue('03:04:05')]).to_json(), { type: 'IsIn', options: [temporalWire, { type: 'date', value: '2024-01-02' }, { type: 'time', value: '03:04:05' }] });
+assert.deepEqual(gfql.n({ when: gfql.is_in([temporalDate]) }).to_json(), { type: 'Node', filter_dict: { when: { type: 'IsIn', options: [temporalWire] } } });
+assert.deepEqual(gfql.call('filter_nodes_by_dict', { filter_dict: { when: gfql.is_in([temporalDate]) } }).to_json(), { type: 'Call', function: 'filter_nodes_by_dict', params: { filter_dict: { when: { type: 'IsIn', options: [temporalWire] } } } });
+assert.throws(() => gfql.call('circle_layout', { point_spacing: temporalDate }).to_json(), /only supported as direct IsIn options/);
 
 for (const results of [pythonResults.ast, pythonResults.predicates, pythonResults.js_generated.ast, pythonResults.js_generated.predicates]) {
     for (const result of Object.values(results)) assert.equal(typeof result.accepted, 'boolean');
@@ -115,6 +118,12 @@ assert.equal(pythonResults.predicates.between_default_inclusive.accepted, true);
 assert.equal(pythonResults.predicates.contains_full_options.accepted, true);
 assert.equal(pythonResults.predicates.eq_string_divergence.accepted, false);
 assert.equal(pythonResults.js_generated.ast.chain_where.accepted, true);
-assert.equal(pythonResults.js_generated.ast.node_datetime_predicate.accepted, false);
+assert.equal(pythonResults.js_generated.ast.node_is_in_datetime.accepted, true);
+assert.equal(pythonResults.js_generated.ast.call_temporal_is_in.accepted, true);
+assert.equal(pythonResults.ast.call_temporal_is_in.accepted, true);
+assert.equal(pythonResults.ast.call_temporal_direct.accepted, false);
+assert.equal(pythonResults.predicates.is_in_datetime.accepted, true);
+assert.equal(pythonResults.predicates.eq_datetime.accepted, false);
+assert.equal(pythonResults.predicates.between_temporal.accepted, false);
 assert.equal(pythonResults.js_generated.predicates.contains_full_options.accepted, true);
 console.log(`PyGraphistry oracle: ${Object.keys(pythonResults.ast).length} AST, ${Object.keys(pythonResults.predicates).length} predicate, ${Object.keys(pythonResults.js_generated.ast).length + Object.keys(pythonResults.js_generated.predicates).length} JS-generated cases`);

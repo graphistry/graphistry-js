@@ -48,13 +48,23 @@ function temporalValue(value: unknown, path: string): boolean {
     return true;
 }
 function comparisonValue(value: unknown, path: string, allowBuilderExtensions: boolean): void {
-    if ((allowBuilderExtensions && typeof value === 'string') || (typeof value === 'number' && Number.isFinite(value)) || (allowBuilderExtensions && temporalValue(value, path))) return;
+    if ((allowBuilderExtensions && typeof value === 'string') || (typeof value === 'number' && Number.isFinite(value))) return;
     return fail(path, 'expected a number');
 }
-function betweenValue(value: unknown, path: string, allowBuilderExtensions: boolean): 'number' | 'temporal' {
+function betweenValue(value: unknown, path: string): 'number' {
     if (typeof value === 'number' && Number.isFinite(value)) return 'number';
-    if (allowBuilderExtensions && temporalValue(value, path)) return 'temporal';
     return fail(path, 'expected a number');
+}
+function rejectTemporalOutsideIsInOptions(value: unknown, path: string): void {
+    if (temporalValue(value, path)) return fail(path, 'tagged temporal values are only supported as direct IsIn options');
+    if (Array.isArray(value)) { value.forEach((item, i) => rejectTemporalOutsideIsInOptions(item, `${path}[${i}]`)); return; }
+    if (object(value)) {
+        for (const [key, item] of Object.entries(value)) {
+            if (value.type === 'IsIn' && key === 'options' && Array.isArray(item)) {
+                item.forEach((option, i) => { if (!temporalValue(option, `${path}.${key}[${i}]`)) rejectTemporalOutsideIsInOptions(option, `${path}.${key}[${i}]`); });
+            } else rejectTemporalOutsideIsInOptions(item, `${path}.${key}`);
+        }
+    }
 }
 function stringOrStringList(v: unknown, path: string): void {
     if (typeof v === 'string') return;
@@ -81,13 +91,13 @@ function validatePredicateInternal(value: unknown, path: string, allowStringComp
             required(value, ['val'], path); comparisonValue(value.val, `${path}.val`, allowStringComparison); return;
         case 'Between': {
             required(value, ['lower', 'upper'], path);
-            const lower = betweenValue(value.lower, `${path}.lower`, allowStringComparison);
-            const upper = betweenValue(value.upper, `${path}.upper`, allowStringComparison);
+            const lower = betweenValue(value.lower, `${path}.lower`);
+            const upper = betweenValue(value.upper, `${path}.upper`);
             if (lower !== upper) fail(path, 'Between bounds must both be numeric or both be temporal');
             if ('inclusive' in value) bool(value.inclusive, `${path}.inclusive`);
             return;
         }
-        case 'IsIn': required(value, ['options'], path); if (!Array.isArray(value.options)) fail(`${path}.options`, 'expected array'); jsonValue(value.options, `${path}.options`); return;
+        case 'IsIn': required(value, ['options'], path); if (!Array.isArray(value.options)) fail(`${path}.options`, 'expected array'); rejectTemporalOutsideIsInOptions(value, path); jsonValue(value.options, `${path}.options`); return;
         case 'Duplicated': if ('keep' in value && value.keep !== false && value.keep !== 'first' && value.keep !== 'last') fail(`${path}.keep`, "expected 'first', 'last', or false"); return;
         case 'Contains': case 'Match': case 'Fullmatch':
             required(value, ['pat'], path); string(value.pat, `${path}.pat`);
@@ -193,7 +203,7 @@ function validateAstInternal(value: unknown, path: string, wire: boolean): asser
             required(value, ['function'], path); string(value.function, `${path}.function`);
             if (!(value.function as string).length) fail(`${path}.function`, 'must not be empty');
             if (value.params === undefined) return; // PyGraphistry defaults omitted params to {}.
-            map(value.params, `${path}.params`); jsonValue(value.params, `${path}.params`);
+            map(value.params, `${path}.params`); rejectTemporalOutsideIsInOptions(value.params, `${path}.params`); jsonValue(value.params, `${path}.params`);
             // Function safelist and per-function params are validated server-side; porting the full Python table is intentionally deferred.
             return;
         default: fail(`${path}.type`, `unsupported AST type '${type}'`);
