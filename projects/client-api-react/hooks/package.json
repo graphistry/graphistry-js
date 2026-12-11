@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "main": "../dist/hooks.cjs",
+  "module": "../dist/hooks.esm.js",
+  "types": "../dist/hooks.d.ts"
+}

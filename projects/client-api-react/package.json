@@ -13,6 +13,7 @@
   "files": [
     "assets",
     "dist",
+    "hooks",
     "docs",
     "README.md",
     "REFERENCE.md"
