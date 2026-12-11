@@ -171,7 +171,65 @@ try {
     await act(async () => renderer.unmount());
     assert.equal(protocolPosts.filter(({ type, path }) => type === 'graphistry-unsubscribe' && path === '.labels').length, 1,
         'unmounting root and hook play subscribers releases labels once');
+    // Legacy edges upload: the loading state the upload sets re-renders the component, and that
+    // render must not cancel the request (it did, so the iframe never got the uploaded dataset).
+    const xhrs = [];
+    class FakeXHR extends EventTarget {
+        constructor() {
+            super();
+            this.upload = new EventTarget();
+            this.readyState = 0;
+            this.status = 0;
+            this.response = null;
+            this.responseType = '';
+            this.aborted = false;
+            xhrs.push(this);
+        }
+        open(method, url) { this.method = method; this.url = url; this.readyState = 1; }
+        setRequestHeader() {}
+        send(body) { this.body = body; }
+        abort() { this.aborted = true; }
+        getAllResponseHeaders() { return 'content-type: application/json\r\n'; }
+        respond(json) {
+            this.status = 200;
+            this.readyState = 4;
+            this.response = json;
+            this.dispatchEvent(new Event('load'));
+        }
+    }
+    const savedXHR = globalThis.XMLHttpRequest;
+    globalThis.XMLHttpRequest = FakeXHR;
+    try {
+        const edges = [{ s: 'a', d: 'b' }];
+        const uploadTree = (graphEdges) => React.createElement(Graphistry, {
+            graphistryHost: 'https://hub.example', apiKey: 'test-key', showSplashScreen: true,
+            bindings: { sourceField: 's', destinationField: 'd', idField: 'n' }, edges: graphEdges
+        });
+        const iframeSrcs = () => renderer.root.findAllByType('iframe').map((node) => node.props.src);
+        await act(async () => {
+            renderer = TestRenderer.create(uploadTree(edges), { createNodeMock });
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        assert.equal(xhrs.length, 1, 'edges upload posts once');
+        assert.equal(xhrs[0].method, 'POST');
+        assert.match(xhrs[0].url, /^https:\/\/hub\.example\/etl\?key=test-key&apiversion=1&/);
+        assert.equal(xhrs[0].aborted, false, 'the re-render caused by the upload loading state keeps the request');
+        await act(async () => renderer.update(uploadTree([...edges])));
+        assert.equal(xhrs.length, 1, 'an equal edges array does not upload again');
+        assert.equal(xhrs[0].aborted, false);
+        await act(async () => {
+            xhrs[0].respond({ success: true, dataset: 'uploaded-1' });
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        assert.equal(iframeSrcs().filter((src) => src.includes('dataset=uploaded-1')).length, 1, 'the iframe loads the uploaded dataset');
+        await act(async () => renderer.update(uploadTree([{ s: 'b', d: 'c' }])));
+        assert.equal(xhrs.length, 2, 'new edges upload again');
+        await act(async () => renderer.unmount());
+        assert.equal(xhrs[1].aborted, true, 'unmount cancels the upload in flight');
+    } finally {
+        globalThis.XMLHttpRequest = savedXHR;
+    }
 } finally {
     Object.assign(console, saved);
 }
-console.log('Real Graphistry lifecycle, root-plus-hook shared selection and late play subscription PASS');
+console.log('Real Graphistry lifecycle, root-plus-hook shared selection, late play subscription and edges upload PASS');

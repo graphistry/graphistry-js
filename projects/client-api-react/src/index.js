@@ -143,14 +143,24 @@ const ETLUploader = (props) => {
         apiKey, graphistryHost
     } = props;
 
-    const prevEdges = usePrevious(edges);
-    const prevNodes = usePrevious(nodes);
-    const prevBindings = usePrevious(bindings);
+    // The graph last handled and its upload in flight. They live in a ref, not in effect cleanup: the
+    // loading state set below re-renders this component, and cleanup on that render cancelled the
+    // upload before its response arrived, so an upload never completed.
+    const noGraph = { edges: undefined, nodes: undefined, bindings: undefined };
+    const upload = useRef({ graph: noGraph, sub: null });
+    useEffect(() => () => {
+        if (upload.current.sub) {
+            upload.current.sub.unsubscribe();
+        }
+        // a remount (StrictMode) uploads again
+        upload.current = { graph: noGraph, sub: null };
+    }, []);
 
+    const handled = upload.current.graph;
     const hasDatasetOrUnchangedGraph = typeof dataset === 'string' || (
-        shallowEqual(prevEdges, edges) &&
-        shallowEqual(prevNodes, nodes) &&
-        shallowEqual(prevBindings, bindings));
+        shallowEqual(handled.edges, edges) &&
+        shallowEqual(handled.nodes, nodes) &&
+        shallowEqual(handled.bindings, bindings));
 
     const lacksGraphConfig = !edges ||
         !edges.length ||
@@ -164,6 +174,10 @@ const ETLUploader = (props) => {
         if (hasDatasetOrUnchangedGraph) {
             return;
         }
+        if (upload.current.sub) {
+            upload.current.sub.unsubscribe();
+        }
+        upload.current = { graph: { edges, nodes, bindings }, sub: null };
         if (lacksGraphConfig) {
             setLoading(false);
             setDataset(null);
@@ -182,17 +196,18 @@ const ETLUploader = (props) => {
             }?key=${encodeURIComponent(apiKey)
             }&apiversion=1${''
             }&agent=${encodeURIComponent(`'client-api-react'`)}`
-        const sub = ajax({
+        upload.current.sub = ajax({
             url,
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: payload
         })
             .pipe(
-                tap(({ response }) => {
+                // the upload's JSON body, not the AjaxResponse: next reads its dataset
+                map(({ response }) => response),
+                tap((response) => {
                     if (response && response.success) {
                         setLoading(!props.showSplashScreen)
-                        return response;
                     } else {
                         console.error('upload failed', response);
                         throw new Error('Error uploading graph');
@@ -213,13 +228,8 @@ const ETLUploader = (props) => {
                 }
             });
 
-        return () => {
-            sub.unsubscribe();
-        }
-
     }, [
         dataset, edges, nodes, bindings,
-        prevEdges, prevNodes, prevBindings,
         apiKey, graphistryHost,
         setLoading, setDataset, setLoadingMessage,
     ]);
