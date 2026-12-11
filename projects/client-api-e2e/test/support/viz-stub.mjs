@@ -92,7 +92,11 @@ export function createVizStub({ prefix = '', allowedCorsOrigins = [] } = {}) {
   const handle = async (req, res) => {
     const url = new URL(req.url || '/', 'http://stub.invalid');
     if (url.pathname === prefix + '/graph/graph.html') {
-      send(res, 200, 'text/html; charset=utf-8', graphPage);
+      if (url.searchParams.get('networkPolicyWss') === '1') {
+        send(res, 200, 'text/html; charset=utf-8', '<!doctype html><script>new WebSocket("wss://hub.graphistry.com/graph/network-policy-probe")</script>');
+      } else {
+        send(res, 200, 'text/html; charset=utf-8', graphPage);
+      }
       return true;
     }
     if (url.pathname === prefix + '/graph/stub.js') {
