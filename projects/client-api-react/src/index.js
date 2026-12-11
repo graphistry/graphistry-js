@@ -130,9 +130,10 @@ const defaultProps = {
 };
 
 /**
- * Upload graph props when their references or connection details change.
- * Keep edges, nodes, and bindings stable across unrelated renders (e.g. with module constants
- * or useMemo); a changed reference cancels the current upload and starts a replacement.
+ * Elements of edges and nodes, and values in bindings, are compared shallowly, so replacing
+ * an array or object with the same row objects or values does not trigger another upload.
+ * Changing a row identity, a bindings value, apiKey, or graphistryHost starts a new upload
+ * and cancels the one in flight.
  */
 const ETLUploader = (props) => {
 

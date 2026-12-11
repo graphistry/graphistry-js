@@ -52,7 +52,7 @@ export function App() {
 
 ## Upload data
 
-Graph and node arrays are compared shallowly: a new array with the same row objects does not trigger a re-upload; new row objects do. Keep edges, nodes, and bindings references stable across unrelated renders (module constants or useMemo). Changing a graph reference or connection prop cancels the in-flight upload and starts a replacement.
+Elements of `edges` and `nodes`, and the values in `bindings`, are compared shallowly. A new array or object with the same row objects or values does not trigger a re-upload. Changing a row identity, a bindings value, `apiKey`, or `graphistryHost` starts a new upload and cancels the one in flight.
 
 
 ## Settings and compatibility
