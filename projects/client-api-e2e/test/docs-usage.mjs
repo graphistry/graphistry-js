@@ -260,7 +260,15 @@ function attachPage(page) {
   page.on('dialog', (dialog) => { usageFailures.push({ step, problem: 'unexpected dialog: ' + dialog.message() }); dialog.dismiss().catch(() => {}); });
 }
 context.on('page', attachPage);
-const page = await context.newPage();
+let page = await context.newPage();
+// A new tab per entry in nightly mode (a heavy real-Hub frame can wedge its tab), and after any entry
+// failure in either mode, so one stuck entry cannot fail the ones after it.
+async function freshPage(force = false) {
+  if (!force && mode !== 'nightly') return;
+  const old = page;
+  page = await context.newPage();
+  await Promise.race([old.close({ runBeforeUnload: false }).catch(() => {}), sleep(10000)]);
+}
 
 // ---- helpers -------------------------------------------------------------------------------------
 async function goto(url) {
@@ -582,10 +590,12 @@ try {
       continue;
     }
     try {
+      await freshPage();
       if (entry.type === 'docs') await useDocs(entry);
       else await useStory(entry);
     } catch (error) {
       fail('entry failed: ' + String(error && error.message || error).split('\n')[0]);
+      await freshPage(true);
     }
   }
   const exampleRoot = resolve(docsRoot, 'examples');
@@ -593,9 +603,18 @@ try {
     const relativePath = file.slice(exampleRoot.length + 1).split(sep).join('/');
     if (only.size && !only.has(relativePath)) continue;
     step = 'examples/' + relativePath;
-    try { await useExample(relativePath); } catch (error) { fail('example failed: ' + String(error && error.message || error).split('\n')[0]); }
+    try {
+      await freshPage();
+      await useExample(relativePath);
+    } catch (error) {
+      fail('example failed: ' + String(error && error.message || error).split('\n')[0]);
+      await freshPage(true);
+    }
   }
-  if (!only.size || only.has('routes')) await checkRoutes(entries);
+  if (!only.size || only.has('routes')) {
+    await freshPage();
+    await checkRoutes(entries);
+  }
 } catch (error) {
   fatal = String(error && error.stack || error);
 } finally {
