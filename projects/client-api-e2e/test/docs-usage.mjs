@@ -192,17 +192,7 @@ const browser = await chromium.launch({
   args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist'],
 });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1, serviceWorkers: 'block' });
-const webSocketInitiators = new Map();
 const workerInitiators = new Map();
-await context.exposeBinding('__docsUsageRecordWebSocket', (source, url) => {
-  const frame = source.frame;
-  const frameChain = [];
-  for (let current = frame; current; current = current.parentFrame()) frameChain.push(current.url());
-  const record = { initiatorFrame: frame.url(), role: frameRole(frame), frameChain };
-  const queue = webSocketInitiators.get(String(url)) || [];
-  queue.push(record);
-  webSocketInitiators.set(String(url), queue);
-});
 await context.exposeBinding('__docsUsageRegisterWorker', (source, url) => {
   const ownerFrame = source.frame;
   workerInitiators.set(String(url), {
@@ -211,32 +201,6 @@ await context.exposeBinding('__docsUsageRegisterWorker', (source, url) => {
     frameChain: [ownerFrame.url()],
   });
 });
-await context.addInitScript(() => {
-  const NativeWebSocket = window.WebSocket;
-  window.WebSocket = new Proxy(NativeWebSocket, {
-    construct(target, args, newTarget) {
-      try { window.__docsUsageRecordWebSocket?.(String(args[0])); } catch {}
-      return Reflect.construct(target, args, newTarget);
-    }
-  });
-});
-// Record the iframe protocol in every frame: the viz frame sees the ack, Falcor ops and subscriptions.
-await context.addInitScript(() => {
-  const s = window.__docsUsage = { acks: 0, inits: 0, ops: [], subs: [] };
-  addEventListener('message', (event) => {
-    const d = event.data;
-    if (!d || typeof d.type !== 'string') return;
-    if (d.type === 'graphistry-init-ack') s.acks += 1;
-    else if (d.type === 'init') s.inits += 1;
-    else if (d.type === 'graphistry-subscribe') s.subs.push(d.path);
-    else if (d.type === 'falcor-operation') {
-      let detail = '';
-      try { detail = JSON.stringify(d.jsonGraphEnvelope || d.callPath || d.pathSets || null); } catch { detail = '?'; }
-      s.ops.push({ method: d.method, detail: String(detail).slice(0, 2000) });
-    }
-  }, true);
-});
-
 const requestRecords = new WeakMap();
 const activeRequestsByPage = new Map();
 const intentionalAborts = new WeakSet();
@@ -321,7 +285,27 @@ await context.routeWebSocket(() => true, async (ws) => {
   const realHubInPr = mode === 'pr' && new URL(url).hostname === new URL(HUB).hostname;
   let source;
   for (let attempt = 0; attempt < 25 && !source; attempt++) {
-    source = webSocketInitiators.get(url)?.shift();
+    for (const page of context.pages()) {
+      for (const frame of page.frames()) {
+        let initiated = false;
+        try {
+          initiated = await frame.evaluate((targetUrl) => {
+            const calls = window.__docsUsageWebSocketCalls;
+            const index = Array.isArray(calls) ? calls.indexOf(targetUrl) : -1;
+            if (index < 0) return false;
+            calls.splice(index, 1);
+            return true;
+          }, url);
+        } catch {}
+        if (initiated) {
+          const frameChain = [];
+          for (let current = frame; current; current = current.parentFrame()) frameChain.push(current.url());
+          source = { initiatorFrame: frame.url(), role: frameRole(frame), frameChain };
+          break;
+        }
+      }
+      if (source) break;
+    }
     if (!source) await sleep(20);
   }
   source = source || { initiatorFrame: '(unattributed websocket)', role: 'unknown', frameChain: [] };
@@ -337,6 +321,35 @@ await context.routeWebSocket(() => true, async (ws) => {
     ws.connectToServer();
   }
 });
+await context.addInitScript(() => {
+  const NativeWebSocket = window.WebSocket;
+  const calls = [];
+  Object.defineProperty(window, '__docsUsageWebSocketCalls', { configurable: true, value: calls });
+  const TrackedWebSocket = new Proxy(NativeWebSocket, {
+    construct(target, args, newTarget) {
+      calls.push(String(args[0]));
+      return Reflect.construct(target, args, newTarget);
+    }
+  });
+  Object.defineProperty(window, 'WebSocket', { configurable: true, writable: true, value: TrackedWebSocket });
+});
+// Record the iframe protocol in every frame: the viz frame sees the ack, Falcor ops and subscriptions.
+await context.addInitScript(() => {
+  const s = window.__docsUsage = { acks: 0, inits: 0, ops: [], subs: [] };
+  addEventListener('message', (event) => {
+    const d = event.data;
+    if (!d || typeof d.type !== 'string') return;
+    if (d.type === 'graphistry-init-ack') s.acks += 1;
+    else if (d.type === 'init') s.inits += 1;
+    else if (d.type === 'graphistry-subscribe') s.subs.push(d.path);
+    else if (d.type === 'falcor-operation') {
+      let detail = '';
+      try { detail = JSON.stringify(d.jsonGraphEnvelope || d.callPath || d.pathSets || null); } catch { detail = '?'; }
+      s.ops.push({ method: d.method, detail: String(detail).slice(0, 2000) });
+    }
+  }, true);
+});
+
 const redirectResponses = [];
 context.on('response', (response) => {
   const status = response.status();
