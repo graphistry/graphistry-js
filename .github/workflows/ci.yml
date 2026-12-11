@@ -63,7 +63,9 @@ jobs:
           else
             (cd "$dir" && npm ci)
           fi
-        done < <(find . -name package-lock.json -not -path '*/node_modules/*' -print | sort)
+        # The framework-consumers job installs the five framework fixture lockfiles itself.
+        done < <(find . -name package-lock.json -not -path '*/node_modules/*' -print \
+          | grep -vE '^\./projects/compat-tests/fixtures/(jest27|next-app-router|rollup4|webpack4|webpack5)/' | sort)
         git diff --exit-code -- '**/package-lock.json'
 
     - name: "Check release publish workflow policy"
@@ -208,6 +210,8 @@ jobs:
         with:
           name: a5-package-tarballs
           path: ${{ runner.temp }}/a5-packages
+      # Each fixture is copied to a temp dir and installed with `npm ci` from its committed lockfile
+      # (these five lockfiles are not part of the ci job's clean-install step).
       - name: Build and run packed webpack 5, webpack 4.47, Jest 27, Rollup 4, and Next.js App Router consumers
         env:
           A5_PACK_DIR: ${{ runner.temp }}/a5-packages

@@ -1,0 +1,14 @@
+{
+  "description": "Third-party or synthetic version literals that tools/check-version-agnostic.mjs cannot classify with a generic rule. Each entry names the exact file and versions and says why they are not @graphistry release versions. An entry that no longer matches fails the guard.",
+  "entries": [
+    { "path": "DEVELOP.md", "versions": ["11.6.2"], "reason": "Documents the npm toolchain version that the workflows pin with npm@11.6.2." },
+    { "path": "projects/client-api-react/README.md", "versions": ["16.8.6"], "reason": "React peer-dependency floor (peerDependencies react >=16.8.6), a third-party version." },
+    { "path": "projects/client-api-react/REFERENCE.md", "versions": ["16.8.6"], "reason": "React peer-dependency floor (peerDependencies react >=16.8.6), a third-party version." },
+    { "path": "projects/compat-tests/node-runtime-smoke.mjs", "versions": ["1.0.0"], "reason": "Own version of the scratch Node consumer manifest the smoke test writes; below every published @graphistry major." },
+    { "path": "projects/compat-tests/packed-smoke.mjs", "versions": ["19.2.4", "19.2.7"], "reason": "Default react and @types/react versions installed into the packed TypeScript consumer (overridable by env)." },
+    { "path": "projects/compat-tests/test/react-version-check.test.mjs", "versions": ["17.0.2", "18.3.1", "19.0.0"], "reason": "React versions fed to the fixture React-version assertion under test." },
+    { "path": "projects/rc-tests/run-react-live.mjs", "versions": ["17.0.2", "18.3.1", "19.2.4", "5.0.1", "6.4.1"], "reason": "React, react-scripts and Vite versions of the live React/CRA/Vite fixture apps." },
+    { "path": "projects/rc-tests/test/differential-report.test.mjs", "versions": ["2.3.4", "2.3.5"], "reason": "Synthetic candidate versions for report validation; no @graphistry package published a 2.3.x release (client-api 2.x starts at 2.12)." },
+    { "path": "tools/version-public-packages.mjs", "versions": ["1.2.3"], "reason": "Placeholder in the usage message; the real version always comes from the argument or A5_VERSION." }
+  ]
+}

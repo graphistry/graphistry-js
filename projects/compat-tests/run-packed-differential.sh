@@ -44,7 +44,16 @@ node -e '
     console.error(`surface-allowlist.json baselines must match baselineRuns: orphan=${orphan.join(",") || "-"} missing=${missing.join(",") || "-"}`);
     process.exit(2);
   }
-' "$compat/intended-diffs.json" "$compat/surface-allowlist.json"
+  // R4 probe consumers install from lockfiles: one per pinned baseline plus the candidate.
+  const fs = require("fs");
+  const consumers = fs.readdirSync(process.argv[3]).filter((name) => name !== "candidate");
+  const extra = consumers.filter((version) => !runs.includes(version));
+  const absent = runs.filter((version) => !consumers.includes(version));
+  if (extra.length || absent.length || !fs.existsSync(process.argv[3] + "/candidate/package-lock.json")) {
+    console.error(`surface-consumers/ must hold one locked consumer per baselineRuns key plus candidate/: extra=${extra.join(",") || "-"} missing=${absent.join(",") || "-"}`);
+    process.exit(2);
+  }
+' "$compat/intended-diffs.json" "$compat/surface-allowlist.json" "$compat/surface-consumers"
 
 # React and react-dom for rendering the extracted React bundles come from a lockfile (both React
 # bundles inline their own client-api), so the comparison never floats with npm latest.

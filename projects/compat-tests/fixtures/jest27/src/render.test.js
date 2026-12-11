@@ -6,9 +6,9 @@ const React = require('react');
 const { act } = React;
 const { createRoot } = require('react-dom/client');
 const { Graphistry } = require('@graphistry/client-api-react');
-// Jest 27 ignores package.json "exports", so the `/hooks` subpath does not resolve here (the package has
-// no root-level `hooks` file or directory). Legacy resolvers use the built file directly.
-const { GraphistryProvider, useGraphistry, useSelection } = require('@graphistry/client-api-react/dist/hooks.cjs');
+// Jest 27 ignores package.json "exports"; the `/hooks` subpath resolves through the package's
+// hooks/package.json stub, whose "main" field points at the CommonJS hooks build.
+const { GraphistryProvider, useGraphistry, useSelection } = require('@graphistry/client-api-react/hooks');
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 const graph = { graphistryHost: 'https://hub.graphistry.com', dataset: 'Miserables' };
@@ -33,6 +33,10 @@ test('<Graphistry> mounts its iframe in jsdom', () => {
     const frames = container.querySelectorAll('iframe');
     expect(frames).toHaveLength(1);
     expect(frames[0].getAttribute('src')).toMatch(iframeSrc);
+});
+
+test('/hooks resolves to the CommonJS hooks build through hooks/package.json', () => {
+    expect(require.resolve('@graphistry/client-api-react/hooks')).toMatch(/[\\/]@graphistry[\\/]client-api-react[\\/]dist[\\/]hooks\.cjs$/);
 });
 
 test('/hooks provider mounts the iframe and hook consumers start disconnected', () => {

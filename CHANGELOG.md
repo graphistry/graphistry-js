@@ -5,27 +5,173 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 ## Dev
 
+### Breaking changes (6.0)
+
+6.0 is a major release. Most applications upgrade without code changes; read each item below that matches how you use the packages.
+
+#### Package `exports` maps and deep imports
+
+`@graphistry/client-api` and `@graphistry/client-api-react` now declare `exports`. Node.js and exports-aware bundlers (webpack 5, Rollup, Vite, Next.js, esbuild) resolve only mapped subpaths, and `import` of a package root loads a native ESM build instead of the CommonJS `main`:
+
+```js
+// Before: import() and ESM-aware tools received the CommonJS build (dist/index.full.cjs.min.js)
+// After: they receive native ESM (client-api: dist/index.full.mjs, React: dist/index.mjs); require() still gets CommonJS
+import { graphistryJS } from '@graphistry/client-api';
+const { graphistryJS: fromRequire } = require('@graphistry/client-api'); // separate module instance
+```
+
+What still works: named imports and the default import of each package root; every file path shipped in the earlier packages under `dist/`, `src/`, `docs/`, `jsdocs/` and `assets/`, with or without its extension for the `dist/` bundles (for example `@graphistry/client-api-react/dist/index.esm`); `README.md`, `LICENSE`, `package.json` and the `package` alias. Exports-unaware tools such as webpack 4 and Jest 27 keep using `main` and `module`, and resolve `@graphistry/client-api-react/hooks` through a `hooks/package.json` stub.
+
+What changed: a subpath outside the map fails with `ERR_PACKAGE_PATH_NOT_EXPORTED`, and `require()` of the generated JSDoc assets needs the file extension. ESM and CommonJS entries are separate module instances, so do not mix `import` and `require()` of the same package in one application when class or singleton identity matters.
+
+```js
+// Before
+require.resolve('@graphistry/client-api/docs/scripts/search');
+// After
+require.resolve('@graphistry/client-api/docs/scripts/search.js');
+```
+
+#### React ESM entry and classic JSX
+
+`import` of `@graphistry/client-api-react` loads `dist/index.mjs`. The React package is compiled with the classic JSX transform (`React.createElement`) and no longer imports `react/jsx-runtime`, so direct Node ESM imports work with React 16.8+, 17, 18 and 19. Named imports are recommended; the default import is still an object with the same exports:
+
+```js
+// Recommended (before and after)
+import { Graphistry } from '@graphistry/client-api-react';
+// Still supported
+import GraphistryReact from '@graphistry/client-api-react';
+const { Graphistry: FromDefault } = GraphistryReact;
+```
+
+#### `@graphistry/node-api` requires Node.js 18 or newer
+
+The Node client uses the global `fetch` and no longer depends on `node-fetch-commonjs` (`engines.node` is `>=18`). Upgrade older runtimes; CI tests Node.js 22, 24 and 26. If your own code imported `node-fetch-commonjs` through this package, add it as your own dependency.
+
+```json
+// package.json of your service
+"engines": { "node": ">=18" }
+```
+
+#### Upload requests reject with `GraphistryHttpError`
+
+The low-level request calls change: `client.post()`, `file.createFile()`, `file.uploadData()` and dataset creation now reject with `GraphistryHttpError` on a non-2xx response instead of resolving with the error body. The parsed body is on `error.response` and the HTTP status on `error.status`; the diagnostic fields are still set before the rejection (`file.fileCreateResponse`, `file.fileUploadResponse`, `dataset.getCreateDatasetResponse()`).
+
+```js
+import { GraphistryHttpError } from '@graphistry/node-api';
+
+// Before: a non-2xx response resolved with the error body
+const created = await file.createFile(client);
+if (!created.file_id) console.error(created);
+
+// After: it rejects
+try {
+  await file.createFile(client);
+} catch (error) {
+  if (!(error instanceof GraphistryHttpError)) throw error;
+  console.error(error.status, error.response, file.fileCreateResponse);
+}
+```
+
+The high-level `file.upload()` and `dataset.upload()` already rejected on failed requests and still do, but the error for an HTTP failure is now a `GraphistryHttpError` with a message such as `Graphistry request failed with HTTP 422 (api/v2/files/)`, instead of a plain `Error` with messages such as `File creation failed 1`, `File upload failed 2, check file.fileUploadResponse`, `Unexpected file creation response, check file._fileCreateResponse` or `Unexpected dataset response, check dataset._createDatasetResponse`. If you match on those messages, check `error instanceof GraphistryHttpError` and `error.status` instead.
+
+```js
+// Before
+try { await dataset.upload(client); } catch (error) { if (/File upload failed/.test(error.message)) retry(); }
+// After
+try { await dataset.upload(client); } catch (error) { if (error instanceof GraphistryHttpError && error.status >= 500) retry(); else throw error; }
+```
+
+#### `fetchToken()` rejects with `GraphistryAuthError`
+
+`fetchToken()` rejects with `GraphistryAuthError` for an HTTP error with a JSON body (including 401) and for a 200 response without a token, instead of resolving `undefined`. A non-JSON error body, such as a proxy's HTML 502 page, rejects with `GraphistryResponseError`. Privacy failures keep their public message and keep the HTTP error as `cause`.
+
+```js
+import { GraphistryAuthError } from '@graphistry/node-api';
+
+// Before
+const token = await client.fetchToken(username, password);
+if (!token) throw new Error('login failed');
+
+// After
+try {
+  await client.fetchToken(username, password);
+} catch (error) {
+  if (error instanceof GraphistryAuthError) console.error('login failed', error.status);
+  else throw error;
+}
+```
+
+#### Shared subscriptions per frame in `client-api`
+
+Subscriptions to one iframe now share a single protocol subscription, including cloned `GraphistryState` values and React's root `onSelectionUpdate` together with `useSelection`:
+
+* **Selection options merge.** The upstream subscription uses `withColumns` if any subscriber asks for it and the largest `pageSize`; each subscriber still receives its own page slice and only the columns it requested. Adding a subscriber with different options replaces the upstream subscription.
+* **Labels replay.** A late `labelUpdates` or `subscribeLabels` subscriber immediately receives the current label snapshot.
+* **Play completion does not replay.** `playUpdates` and React `usePlayComplete` only report completions that happen after subscribing, including after a frame reload. Keep your own flag if you need to know about an earlier completion.
+* **Detached frames** report an `iframe is detached` error instead of a `TypeError`.
+
+```js
+import { selectionUpdates } from '@graphistry/client-api';
+
+// g is the connected GraphistryState. Before: two protocol subscriptions with their own options.
+// After: one shared subscription (withColumns on, pageSize 100); each subscriber gets its own shape.
+selectionUpdates(g, { pageSize: 10 }).subscribe(showIds);
+selectionUpdates(g, { pageSize: 100, withColumns: true }).subscribe(showTable);
+```
+
+#### Unchanged
+
+* `@graphistry/client-api` and `@graphistry/client-api-react` still export `Client` and `ClientPKey`. They are credentialed upload classes; keep them on a trusted server.
+* webpack 4 still needs to transpile the packages, as with earlier releases.
+
+### Changed
+
+* `client-api` and `client-api-react` declare package `exports`; see the upgrade guide above.
+* js-upload-api and node-api export typed request errors and RequestOptions, including timeoutMs and signal.
+
+### Fixed
+
+* Fixed direct Node ESM imports with React 16/17 by removing the JSX runtime subpath import from the React package build.
+
+### Added
+
+* Added the `@graphistry/client-api-react/hooks` package subpath; see the React package guide for usage. Exports-unaware tools resolve it through `hooks/package.json`.
+* Aligned client-api TypeScript declarations with supported operator chaining, nested encoding mappings, setting keys, and selection inputs.
+* Typed React selection/label update callbacks and options; deprecated the ignored `showPointsOfInterestLabels` prop.
+* Added the supported `onError` callback to `subscribeSelections` declarations.
+
+### Infra
+
+* CI compares packed candidates with pinned published baselines (wire protocol, upload HTTP and package surface) and builds webpack 5, webpack 4, Jest 27, Rollup 4 and Next.js App Router consumers.
+* Release automation checks the version, dist-tag and CHANGELOG heading before packing, publishes with an explicit dist-tag and skips packages already published with the tested bytes, and verifies dist-tags, provenance and integrity after publishing.
+
+## 5.1.10 - 2026-12-08
+
+### Fixed
+
+* Avoided default-only background writes, deduplicated initial settings per iframe Model, and kept prop updates bound to a reloaded Model.
+
+### Added
+
+* Invalid `encodeAxis` shapes now raise an actionable `TypeError` before a Falcor write.
+* Added frozen `REACT_SETTING_NAMES` and `URL_PARAM_NAMES` exports and singular icon prop aliases; deprecated neighborhood setting misspellings now warn.
+
+## 5.1.9 - 2026-12-05
+
 ### Changed
 
 * `client-api` now binds each embed to its own iframe and validates message source and origin. Callers can pin the visualization origin with `expectedOrigin`.
 * During same-origin navigation, a message queued by the previous document may be attributed to the new document; a follow-up protocol change will add per-load correlation.
 * `client-api` and `client-api-react` keep commands, callbacks, and subscriptions attached to the current visualization across iframe reloads, and release resources when components or subscribers are removed.
-* `client-api` shares each iframe's selection subscription across same-option subscribers and cloned graph states; distinct selection option sets keep separate subscriptions.
-* `playUpdates` and React `usePlayComplete` share the iframe labels stream and do not replay a completion to a late subscriber.
 * `client-api-react` resolves documented defaults with React 19 while retaining support for React 16.8/16.14, 17, 18, and 19. Iframe query values are encoded before navigation.
 * Upload clients refresh expired authentication, share concurrent refreshes, handle binary data without modifying the input, and report failed uploads.
-* Non-2xx upload responses retain their parsed diagnostic body. fetchToken() now rejects with GraphistryAuthError for HTTP failures and successful responses without a token, instead of resolving undefined; privacy failures keep their public message and retain the HTTP error as cause.
-* @graphistry/node-api now requires Node.js 18 or newer with native global fetch; its node-fetch-commonjs dependency was removed.
-* js-upload-api and node-api export typed request errors and RequestOptions, including timeoutMs and signal.
 
 ### Fixed
 
 * Corrected default size and color encoders, neighborhood setting names, reset behavior, and workbook save completion in `client-api`.
 * Fixed selection cache updates and restored selection, label, and play subscriptions after iframe reloads.
 * Fixed React prop updates, panel closing, in-flight update handling, and unmount cleanup across supported React versions.
-* Avoided default-only background writes, deduplicated initial settings per iframe Model, and kept prop updates bound to a reloaded Model.
 * Fixed CommonJS package version reporting and the minified full-bundle build output.
-* Fixed direct Node ESM imports with React 16/17 by removing the JSX runtime subpath import from the React package build.
 * Fixed upload URL encoding, stale-setting checks, and error reporting for failed authentication and uploads.
 
 ### Security
@@ -35,19 +181,12 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 ### Added
 
-* Added the `@graphistry/client-api-react/hooks` package subpath; see the React package guide for usage.
-* Invalid `encodeAxis` shapes now raise an actionable `TypeError` before a Falcor write.
 * `node-api` exports the `ClientType` union for password and personal-key clients.
-* Added frozen `REACT_SETTING_NAMES` and `URL_PARAM_NAMES` exports and singular icon prop aliases; deprecated neighborhood setting misspellings now warn.
 * Added protocol, upload, and React lifecycle coverage for the corrected behavior.
-* Aligned client-api TypeScript declarations with supported operator chaining, nested encoding mappings, setting keys, and selection inputs.
-* Typed React selection/label update callbacks and options; deprecated the ignored `showPointsOfInterestLabels` prop.
-* Added the supported `onError` callback to `subscribeSelections` declarations.
 
 ### Infra
 
 * The Docker build image no longer installs Python, make, or g++; the root watcher lock uses packaged platform binaries.
-
 * CI verifies packed consumers, the supported React matrix, browser messaging, and supported Node.js runtimes.
 * Release automation builds package tarballs once and tests those artifacts before publication.
 

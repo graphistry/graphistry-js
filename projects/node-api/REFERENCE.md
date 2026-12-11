@@ -1,6 +1,6 @@
 # Node API reference
 
-For a first upload, see the [package README](https://github.com/graphistry/graphistry-js/blob/master/projects/node-api/README.md). API docs: [Node TypeDoc](https://graphistry.github.io/graphistry-js/node-tsdocs/). Payload details: [Graphistry REST API](https://hub.graphistry.com/docs/api/).
+For a first upload, see the [package README](https://github.com/graphistry/graphistry-js/blob/master/projects/node-api/README.md). API docs: [Node TypeDoc](https://graphistry.github.io/graphistry-js/node-tsdocs/). Payload details: [Graphistry REST API](https://hub.graphistry.com/docs/api/). Upgrading from an earlier major release: see the [upgrade guide](https://github.com/graphistry/graphistry-js/blob/master/CHANGELOG.md#breaking-changes-60) for typed upload and `fetchToken()` rejections and the Node.js 18+ requirement.
 
 ## Server, organization, and token
 

@@ -7,6 +7,8 @@ npm install @graphistry/node-api
 npm install --save-dev @types/node
 ```
 
+Upgrading from an earlier major release? The [upgrade guide](https://github.com/graphistry/graphistry-js/blob/master/CHANGELOG.md#breaking-changes-60) covers the Node.js 18+ requirement, `GraphistryHttpError` upload rejections, and `GraphistryAuthError` from `fetchToken()`.
+
 ## Upload a dataset with request controls
 
 ```ts

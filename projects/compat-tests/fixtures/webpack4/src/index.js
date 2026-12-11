@@ -1,9 +1,8 @@
 import React from 'react';
 import { Graphistry } from '@graphistry/client-api-react';
-// webpack 4 ignores package.json "exports", so the `/hooks` subpath does not resolve (the package has
-// no root-level `hooks` file or directory), and webpack 4 cannot import named exports of CommonJS
-// react from dist/hooks.mjs. Legacy bundlers use the CommonJS hooks build directly.
-import { GraphistryProvider, useSelection } from '@graphistry/client-api-react/dist/hooks.cjs';
+// webpack 4 ignores package.json "exports"; the `/hooks` subpath resolves through the package's
+// hooks/package.json stub, whose "module" field points at the .js ESM hooks build.
+import { GraphistryProvider, useSelection } from '@graphistry/client-api-react/hooks';
 
 function SelectionStatus() {
     const { selection } = useSelection();

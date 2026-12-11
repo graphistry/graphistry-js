@@ -2,6 +2,8 @@
 
 Environment-neutral core library used by Graphistry's Node and browser packages. For application code, see `@graphistry/client-api` (browser embeds), `@graphistry/client-api-react` (React), and `@graphistry/node-api` (trusted Node uploads).
 
+Upgrading from an earlier major release? The [upgrade guide](https://github.com/graphistry/graphistry-js/blob/master/CHANGELOG.md#breaking-changes-60) covers `GraphistryHttpError` upload rejections and `GraphistryAuthError` from `fetchToken()`.
+
 ## Server-side Cypher queries
 
 Use either authenticated client to send a Cypher string to the dataset GFQL endpoint. The string is sent unchanged; parsing and validation happen on the server.
