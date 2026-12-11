@@ -30,7 +30,8 @@ let currentStage = 'bootstrap';
 
 try {
     currentStage = 'resolve versions and browser';
-    baselineVersion = process.env.BASELINE_VERSION || execFileSync('npm', ['view', '@graphistry/client-api', 'version'], { encoding: 'utf8' }).trim();
+    // Default to the newest pinned baseline (first baselineRuns key), never to npm latest.
+    baselineVersion = process.env.BASELINE_VERSION || Object.keys(JSON.parse(await readFile(resolve(here, '../compat-tests/intended-diffs.json'), 'utf8')).baselineRuns)[0];
     candidateVersion = process.env.CANDIDATE_VERSION || JSON.parse(await readFile(resolve(here, 'node_modules/@graphistry/client-api/package.json'), 'utf8')).version;
     console.log(`Live baseline=${baselineVersion} candidate=${candidateVersion}`);
     browserType = { chromium, firefox, webkit }[browserName];

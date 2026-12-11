@@ -8,7 +8,11 @@ on:
         type: string
         required: true
       baseline_version:
-        description: Published baseline override (defaults to latest published).
+        description: Live-comparison baseline; must be a pinned baselineRuns key in projects/compat-tests/intended-diffs.json (defaults to the first, newest one).
+        type: string
+        required: false
+      dist_tag:
+        description: Optional expected npm dist-tag (latest, next, or backport); the release gate fails if it differs from the derived tag.
         type: string
         required: false
       enable_publish:
@@ -30,6 +34,8 @@ jobs:
     outputs:
       candidate_version: ${{ steps.versions.outputs.candidate_version }}
       baseline_version: ${{ steps.versions.outputs.baseline_version }}
+      differential_report: ${{ steps.versions.outputs.differential_report }}
+      dist_tag: ${{ steps.gates.outputs.dist_tag }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -53,12 +59,24 @@ jobs:
             candidate="$(node -p 'require("./projects/js-upload-api/package.json").version || ""')"
           fi
           [[ -n "$candidate" ]] || { echo "Candidate version is missing." >&2; exit 2; }
-          baseline="$REQUESTED_BASELINE"
-          if [[ -z "$baseline" ]]; then baseline="$(npm view @graphistry/client-api version)"; fi
-          [[ -n "$baseline" ]] || { echo "Published baseline version is missing." >&2; exit 2; }
+          # Baselines come from the pinned, sha256-checked baselineRuns list, never from npm latest.
+          mapfile -t pinned < <(node -e 'for (const v of Object.keys(require("./projects/compat-tests/intended-diffs.json").baselineRuns || {})) console.log(v)')
+          (( ${#pinned[@]} > 0 )) || { echo "No pinned baselines in intended-diffs.json baselineRuns." >&2; exit 2; }
+          baseline="${REQUESTED_BASELINE:-${pinned[0]}}"
+          printf '%s\n' "${pinned[@]}" | grep -qxF -- "$baseline" || { echo "Baseline $baseline is not a pinned baselineRuns key (${pinned[*]})." >&2; exit 2; }
+          # run-packed-differential.sh writes the first baseline's report to A5_REPORT_PATH and the others with a -<version> suffix.
+          report="a5-differential.json"
+          if [[ "$baseline" != "${pinned[0]}" ]]; then report="a5-differential-$baseline.json"; fi
           echo "candidate_version=$candidate" >> "$GITHUB_OUTPUT"
           echo "baseline_version=$baseline" >> "$GITHUB_OUTPUT"
-          echo "Resolved candidate=$candidate baseline=$baseline"
+          echo "differential_report=$report" >> "$GITHUB_OUTPUT"
+          echo "Resolved candidate=$candidate live baseline=$baseline pinned baselines=${pinned[*]}"
+      - name: Release gates (semver, unpublished, dist-tag, CHANGELOG heading)
+        id: gates
+        env:
+          CANDIDATE_VERSION: ${{ steps.versions.outputs.candidate_version }}
+          REQUESTED_DIST_TAG: ${{ inputs.dist_tag }}
+        run: node tools/release-gate.mjs check --version "$CANDIDATE_VERSION" --tag "${REQUESTED_DIST_TAG:-}" --changelog CHANGELOG.md --github-output "$GITHUB_OUTPUT"
       - name: Build and pack candidate without a tag
         env:
           A5_VERSION: ${{ steps.versions.outputs.candidate_version }}
@@ -93,7 +111,7 @@ jobs:
           path: ${{ runner.temp }}/rc-packages
       - name: Install compatibility test dependencies
         run: npm --prefix projects/compat-tests ci
-      - name: Compare packed candidate with the published baseline
+      - name: Compare packed candidate with every pinned published baseline
         env:
           BASELINE_VERSION: ${{ needs.candidate-pack.outputs.baseline_version }}
           CANDIDATE_VERSION: ${{ needs.candidate-pack.outputs.candidate_version }}
@@ -107,7 +125,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: a5-differential-report
-          path: ${{ runner.temp }}/a5-differential.json
+          path: |
+            ${{ runner.temp }}/a5-differential.json
+            ${{ runner.temp }}/a5-differential-*.json
           if-no-files-found: error
           retention-days: 14
 
@@ -149,7 +169,7 @@ jobs:
           A5_CONSUMERS_VERIFIED: '1'
           BASELINE_VERSION: ${{ needs.candidate-pack.outputs.baseline_version }}
           CANDIDATE_VERSION: ${{ needs.candidate-pack.outputs.candidate_version }}
-          A5_DIFFERENTIAL_REPORT: ${{ runner.temp }}/a5-differential.json
+          A5_DIFFERENTIAL_REPORT: ${{ runner.temp }}/${{ needs.candidate-pack.outputs.differential_report }}
           A5_REQUIRE_DIFFERENTIAL_REPORT: '1'
           A5_EVIDENCE_DIR: ${{ runner.temp }}/a5-live-${{ matrix.browser }}
           A5_CLIENT_API_IIFE: ${{ github.workspace }}/projects/rc-tests/node_modules/@graphistry/client-api/dist/index.full.iife.js
@@ -242,12 +262,38 @@ jobs:
       - name: Publish the exact tested tarballs in dependency order (OIDC Trusted Publishing)
         env:
           CANDIDATE_VERSION: ${{ needs.candidate-pack.outputs.candidate_version }}
+          DIST_TAG: ${{ needs.candidate-pack.outputs.dist_tag }}
         shell: bash
         run: |
           set -euo pipefail
-          echo "Publishing with npm $(npm --version) via OIDC Trusted Publishing"
+          case "$DIST_TAG" in
+            latest|next|backport) ;;
+            *) echo "Release gate dist-tag is missing or unexpected: '$DIST_TAG'." >&2; exit 1 ;;
+          esac
+          if [[ "$CANDIDATE_VERSION" == *-* && "$DIST_TAG" != next ]]; then
+            echo "Prerelease $CANDIDATE_VERSION must publish under dist-tag next, not $DIST_TAG." >&2
+            exit 1
+          fi
+          echo "Publishing with npm $(npm --version) via OIDC Trusted Publishing under dist-tag $DIST_TAG"
+          # Idempotent: re-running this job after a partial publish skips packages already published
+          # with the tested tarball integrity and fails on any other published integrity.
           for package in js-upload-api client-api client-api-react node-api; do
-            npm publish "$RUNNER_TEMP/rc-packages/graphistry-$package-$CANDIDATE_VERSION.tgz" --access public --provenance --registry https://registry.npmjs.org
+            tarball="$RUNNER_TEMP/rc-packages/graphistry-$package-$CANDIDATE_VERSION.tgz"
+            local_integrity="$(node -e 'const c = require("crypto"); process.stdout.write("sha512-" + c.createHash("sha512").update(require("fs").readFileSync(process.argv[1])).digest("base64"))' "$tarball")"
+            published_integrity=""
+            if ! published_integrity="$(npm view "@graphistry/$package@$CANDIDATE_VERSION" dist.integrity --registry https://registry.npmjs.org 2>"$RUNNER_TEMP/npm-view.err")"; then
+              grep -q E404 "$RUNNER_TEMP/npm-view.err" || { cat "$RUNNER_TEMP/npm-view.err" >&2; exit 1; }
+              published_integrity=""
+            fi
+            if [[ -n "$published_integrity" ]]; then
+              if [[ "$published_integrity" == "$local_integrity" ]]; then
+                echo "Skipping @graphistry/$package@$CANDIDATE_VERSION: already published with the tested integrity."
+                continue
+              fi
+              echo "@graphistry/$package@$CANDIDATE_VERSION is published with integrity $published_integrity, not the tested $local_integrity." >&2
+              exit 1
+            fi
+            npm publish "$tarball" --access public --provenance --registry https://registry.npmjs.org --tag "$DIST_TAG"
           done
 
   post-publish-smoke:
@@ -260,7 +306,14 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Install published packages and smoke CJS/ESM exports
+      - name: Pin npm
+        run: npm install --global npm@11.6.2
+      - uses: actions/download-artifact@v8
+        with:
+          name: rc-packages-${{ needs.candidate-pack.outputs.candidate_version }}
+          path: ${{ runner.temp }}/rc-packages
+      - name: Verify dist-tags, provenance, integrity and CJS/ESM imports of the published packages
         env:
           CANDIDATE_VERSION: ${{ needs.candidate-pack.outputs.candidate_version }}
-        run: node projects/rc-tests/post-publish-smoke.mjs "$CANDIDATE_VERSION"
+          DIST_TAG: ${{ needs.candidate-pack.outputs.dist_tag }}
+        run: node projects/rc-tests/post-publish-smoke.mjs "$CANDIDATE_VERSION" --tag "$DIST_TAG" --pack-dir "$RUNNER_TEMP/rc-packages"

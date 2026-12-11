@@ -23,9 +23,10 @@ for (const name of packageNames) {
     assert.ok(file, `No exact ${name} candidate tarball found in ${packDir}`);
     candidate[name] = join(packDir, file);
 }
-const baselineVersion = process.env.BASELINE_VERSION || execFileSync('npm', ['view', '@graphistry/client-api', 'version'], { encoding: 'utf8' }).trim();
 const candidateVersion = JSON.parse(execFileSync('tar', ['-xOf', candidate['client-api'], 'package/package.json'], { encoding: 'utf8' })).version;
 const intendedDiffs = JSON.parse(await readFile(resolve(here, '../compat-tests/intended-diffs.json'), 'utf8'));
+// Default to the newest pinned baseline (first baselineRuns key), never to npm latest.
+const baselineVersion = process.env.BASELINE_VERSION || Object.keys(intendedDiffs.baselineRuns)[0];
 const { signatures: intendedHubErrorSignatures, expectedSelectionGateSignature } = getHubErrorAllowlist(intendedDiffs, baselineVersion);
 console.log(`React live baseline=${baselineVersion} candidate=${candidateVersion}`);
 const baselineDir = await mkdtemp(join(tmpdir(), 'graphistry-react-baseline-'));

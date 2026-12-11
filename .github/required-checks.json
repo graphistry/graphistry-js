@@ -1,0 +1,16 @@
+{
+  "description": "Status checks that branch protection on master requires. projects/rc-tests/test/workflow-policy.test.mjs fails if ci.yml stops rendering any of these job names, so renaming a job or matrix value cannot silently drop a required check.",
+  "workflow": ".github/workflows/ci.yml",
+  "checks": [
+    "ci (22)",
+    "ci (26)",
+    "build-pack",
+    "artifact-unit-differential",
+    "consumer-apps",
+    "stub-browser",
+    "React react16-14",
+    "React react17",
+    "React react18-strict",
+    "React react19"
+  ]
+}

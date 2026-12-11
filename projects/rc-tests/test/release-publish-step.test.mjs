@@ -1,0 +1,117 @@
+// Runs the publish job's shell step from release-candidate.yml with a fake `npm` on PATH, so the
+// idempotency and dist-tag rules are tested as written in the workflow. Versions are synthetic.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { load } from 'js-yaml';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const workflow = load(readFileSync(resolve(here, '../../../.github/workflows/release-candidate.yml'), 'utf8'));
+const script = workflow.jobs.publish.steps.find((step) => String(step.run || '').includes('npm publish')).run;
+const slugs = ['js-upload-api', 'client-api', 'client-api-react', 'node-api'];
+const version = '1.4.0';
+
+// Fake npm: `view` answers from $FAKE_REGISTRY/<package>@<version> with "/" replaced by "_"
+// (missing file -> E404, or ECONNRESET when $FAKE_REGISTRY/network-error exists); every call is
+// logged to $FAKE_LOG.
+const fakeNpm = `#!/usr/bin/env bash
+if [[ "$1" == "--version" ]]; then echo fake; exit 0; fi
+echo "$*" >> "$FAKE_LOG"
+if [[ "$1" == "view" ]]; then
+  file="$FAKE_REGISTRY/\${2//\\//_}"
+  if [[ -f "$file" ]]; then cat "$file"; exit 0; fi
+  if [[ -f "$FAKE_REGISTRY/network-error" ]]; then echo "npm error code ECONNRESET" >&2; exit 1; fi
+  echo "npm error code E404" >&2; exit 1
+fi
+exit 0
+`;
+
+function setup({ prerelease = false } = {}) {
+    const root = mkdtempSync(join(tmpdir(), 'publish-step-'));
+    const bin = join(root, 'bin');
+    const registry = join(root, 'registry');
+    const temp = join(root, 'runner-temp');
+    mkdirSync(bin); mkdirSync(registry); mkdirSync(join(temp, 'rc-packages'), { recursive: true });
+    writeFileSync(join(bin, 'npm'), fakeNpm);
+    chmodSync(join(bin, 'npm'), 0o755);
+    const candidate = prerelease ? `${version}-rc.1` : version;
+    const integrity = {};
+    for (const slug of slugs) {
+        const file = join(temp, 'rc-packages', `graphistry-${slug}-${candidate}.tgz`);
+        writeFileSync(file, `tarball ${slug}`);
+        integrity[slug] = `sha512-${createHash('sha512').update(readFileSync(file)).digest('base64')}`;
+    }
+    return { bin, registry, temp, candidate, integrity, log: join(root, 'npm.log') };
+}
+
+function run(ctx, distTag) {
+    const result = spawnSync('bash', ['-c', script], {
+        encoding: 'utf8',
+        env: { ...process.env, PATH: `${ctx.bin}:${process.env.PATH}`, RUNNER_TEMP: ctx.temp, CANDIDATE_VERSION: ctx.candidate, DIST_TAG: distTag, FAKE_REGISTRY: ctx.registry, FAKE_LOG: ctx.log },
+    });
+    let log = '';
+    try { log = readFileSync(ctx.log, 'utf8'); } catch {}
+    return { ...result, publishes: log.split('\n').filter((line) => line.startsWith('publish ')) };
+}
+
+const published = (ctx, slug, value) => writeFileSync(join(ctx.registry, `@graphistry_${slug}@${ctx.candidate}`), `${value}\n`);
+const files = (result) => result.publishes.map((line) => line.split(' ')[1].split('/').pop());
+
+test('publishes every unpublished package with an explicit --tag in dependency order', () => {
+    const ctx = setup();
+    const result = run(ctx, 'latest');
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(files(result), slugs.map((slug) => `graphistry-${slug}-${version}.tgz`));
+    for (const line of result.publishes) assert.match(line, /--access public --provenance --registry https:\/\/registry\.npmjs\.org --tag latest$/);
+});
+
+test('re-run after a partial publish skips packages published with the same integrity', () => {
+    const ctx = setup();
+    published(ctx, 'js-upload-api', ctx.integrity['js-upload-api']);
+    published(ctx, 'client-api', ctx.integrity['client-api']);
+    const result = run(ctx, 'latest');
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Skipping @graphistry\/js-upload-api@1\.4\.0: already published with the tested integrity/);
+    assert.deepEqual(files(result), [`graphistry-client-api-react-${version}.tgz`, `graphistry-node-api-${version}.tgz`]);
+});
+
+test('fails when a package is published with different bytes', () => {
+    const ctx = setup();
+    published(ctx, 'js-upload-api', ctx.integrity['js-upload-api']);
+    published(ctx, 'client-api', 'sha512-different');
+    const result = run(ctx, 'latest');
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /@graphistry\/client-api@1\.4\.0 is published with integrity sha512-different/);
+    assert.deepEqual(result.publishes, []);
+});
+
+test('fails closed on registry errors other than E404', () => {
+    const ctx = setup();
+    writeFileSync(join(ctx.registry, 'network-error'), '');
+    const result = run(ctx, 'latest');
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /ECONNRESET/);
+    assert.deepEqual(result.publishes, []);
+});
+
+test('fails: missing or unexpected dist-tag, and a prerelease outside next', () => {
+    for (const tag of ['', 'beta']) {
+        const result = run(setup(), tag);
+        assert.equal(result.status, 1, tag);
+        assert.match(result.stderr, /dist-tag is missing or unexpected/);
+        assert.deepEqual(result.publishes, []);
+    }
+    const pre = run(setup({ prerelease: true }), 'latest');
+    assert.equal(pre.status, 1);
+    assert.match(pre.stderr, /Prerelease 1\.4\.0-rc\.1 must publish under dist-tag next, not latest/);
+    assert.deepEqual(pre.publishes, []);
+    const ok = run(setup({ prerelease: true }), 'next');
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.equal(ok.publishes.length, 4);
+    for (const line of ok.publishes) assert.match(line, /--tag next$/);
+});
