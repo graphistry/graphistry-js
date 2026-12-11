@@ -132,19 +132,23 @@ Object.defineProperty(window.HTMLIFrameElement.prototype, 'contentWindow', {
         calls.push(data);
         const currentCache = cache();
         const reply = (kind, value) => {
-          emit(child, { type: 'falcor-operation-' + data.id, kind, ...(value ? { value } : {}) });
-          if (kind === 'C') pending.delete(data.id);
+          act(() => {
+            emit(child, { type: 'falcor-operation-' + data.id, kind, ...(value ? { value } : {}) });
+            if (kind === 'C') pending.delete(data.id);
+          });
         };
         if (data.type === 'ready') {
           let initialCache = currentCache;
-          if (duplicateInitialModelGet) {
+          if (duplicateInitialModelGet && new URL(frame.src).searchParams.get('dataset') === 'Miserables') {
             duplicateInitialModelGet = false;
             duplicateModelGetPending = true;
             initialCache = cache();
             const currentView = initialCache.workbooksById.w.views.current.value.at(-1);
             delete initialCache.workbooksById.w.viewsById[currentView].id;
           }
-          setTimeout(() => emit(child, { type: 'init', agent: 'graphistryjs', cache: initialCache, subscriptionAPIVersion: 1 }), 0);
+          setTimeout(() => act(() => emit(child, {
+            type: 'init', agent: 'graphistryjs', cache: initialCache, subscriptionAPIVersion: 1
+          })), 0);
         } else if (data.type === 'falcor-operation' && data.method === 'get') {
           pending.add(data.id);
           const repeatForSameModel = duplicateModelGetPending;
@@ -296,6 +300,17 @@ async function waitForIdle() {
   assert.equal(payload.labels.length, 2, 'ETLUploader sent node labels');
   assert.deepEqual(payload.bindings, { idField: 'id', sourceField: 'source', destinationField: 'target' },
     'ETLUploader sent graph bindings');
+
+  const uploadedFrame = document.querySelector('iframe');
+  assert.ok(uploadedFrame, 'the completed ETL upload mounted its dataset iframe');
+  const uploadedDatasetId = upload.response.dataset;
+  assert.equal(new URL(uploadedFrame.src).searchParams.get('dataset'), uploadedDatasetId,
+    'the mounted iframe uses the dataset id returned by ETLUploader');
+  const uploadToolbarSets = calls.filter((message) =>
+    message.type === 'falcor-operation' && message.method === 'set' &&
+    (message.jsonGraphEnvelope?.paths || []).some((path) => path.slice(4).join('.') === 'toolbar.visible'));
+  assert.equal(uploadToolbarSets.length, 1,
+    'the uploaded dataset iframe sends exactly one initial toolbar.visible SET');
 
   await assertDefaultsOnly({ React, jsx, Graphistry, render, strict: isStrict, settle, waitForIdle, rootNode, calls,
     isInitialSetPending: () => delayInitialSetReply });
