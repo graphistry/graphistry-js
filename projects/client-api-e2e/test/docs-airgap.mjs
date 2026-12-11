@@ -4,12 +4,15 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { createVizStub } from './support/viz-stub.mjs';
 
 const repoRoot = resolve(fileURLToPath(new URL('../../../', import.meta.url)));
 const docsRoot = resolve(repoRoot, 'docs-build');
 const evidenceDir = process.env.DOCS_AIRGAP_EVIDENCE_DIR || '/tmp/docs-airgap-evidence';
 const mount = '/tenant/static/js-docs/';
 const graphStub = '/tenant/graph/graph.html';
+// The React upload stories post to the self-hosted viz server's upload endpoint.
+const uploadStub = createVizStub({ prefix: '/tenant' });
 await mkdir(evidenceDir, { recursive: true });
 const mime = {
   '.css': 'text/css',
@@ -38,6 +41,7 @@ async function walk(dir) {
 
 const server = createServer(async (req, res) => {
   const pathname = new URL(req.url || '/', 'http://localhost').pathname;
+  if (pathname === '/tenant/etl' && await uploadStub.handle(req, res)) return;
   if (pathname === graphStub) {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end('<!doctype html><title>Local graph iframe stub</title><main id=graph-stub>LOCAL_GRAPH_STUB</main>');
