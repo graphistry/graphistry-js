@@ -18,3 +18,7 @@ docker run --rm \
     -v "$(pwd)/docs-build:/out" \
     graphistry/graphistry-js:latest \
     -c "chown -R $(id -u):$(id -g) /out"
+
+# GitHub Pages deploys this folder from the docs branch; without .nojekyll its Jekyll build drops
+# every _-prefixed path. tools/check-docs-airgap-static.mjs checks this.
+touch docs-build/.nojekyll
