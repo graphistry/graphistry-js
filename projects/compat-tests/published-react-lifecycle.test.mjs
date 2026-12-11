@@ -272,6 +272,127 @@ async function runScenarios(mode) {
     await settle();
     assert.equal(count('graphistry-unsubscribe', '.labels'), 1, 'unmounting root and hook play subscribers releases labels once');
 
+    if (strictAll) {
+        const originalXHR = globalThis.XMLHttpRequest;
+        const originalWindowXHR = window.XMLHttpRequest;
+        const uploadRequests = [];
+        class FakeXHR extends window.EventTarget {
+            constructor() {
+                super();
+                this.upload = new window.EventTarget();
+                this.headers = {};
+                this.readyState = 0;
+                this.status = 0;
+                this.response = null;
+                this.responseType = '';
+                this.aborted = false;
+                uploadRequests.push(this);
+            }
+            open(method, url) { this.method = method; this.url = url; this.readyState = 1; }
+            setRequestHeader(name, value) { this.headers[name] = value; }
+            getAllResponseHeaders() { return 'content-type: application/json\r\n'; }
+            getResponseHeader(name) { return name.toLowerCase() === 'content-type' ? 'application/json' : null; }
+            send(body) { this.body = body; }
+            abort() {
+                this.aborted = true;
+                this.dispatchEvent(new window.Event('abort'));
+            }
+            respond(response) {
+                this.status = 200;
+                this.readyState = 4;
+                this.response = response;
+                this.dispatchEvent(new window.Event('load'));
+            }
+        }
+        globalThis.XMLHttpRequest = FakeXHR;
+        window.XMLHttpRequest = FakeXHR;
+        const uploadEdges = [{ source: 'upload-source', target: 'upload-target' }];
+        const uploadBindings = { idField: 'id', sourceField: 'source', destinationField: 'target' };
+        const renderUpload = (props = {}) => render(React.createElement(React.StrictMode, null,
+            React.createElement(Graphistry, {
+                graphistryHost: origin,
+                apiKey: 'key-one',
+                edges: uploadEdges,
+                nodes: [{ id: 'upload-source' }, { id: 'upload-target' }],
+                bindings: uploadBindings,
+                showLoadingIndicator: false,
+                showSplashScreen: true,
+                ...props
+            })));
+        const nextRequest = async (after, label) => waitFor(label, () => {
+            const request = uploadRequests.slice(after).findLast((item) => !item.aborted);
+            assert.ok(request, label + ': a current XHR exists');
+            return request;
+        });
+        try {
+            renderUpload();
+            const firstStart = 0;
+            const firstRequest = await nextRequest(firstStart, 'StrictMode ETL upload starts');
+            assert.equal(firstRequest.method, 'POST', 'ETLUploader uses POST in the published fixture');
+            assert.equal(new URL(firstRequest.url).searchParams.get('key'), 'key-one');
+
+            const beforeKeyChange = uploadRequests.length;
+            renderUpload({ apiKey: 'key-two' });
+            const keyRequest = await nextRequest(beforeKeyChange, 'apiKey change replaces upload');
+            assert.equal(firstRequest.aborted, true, 'apiKey changes abort the previous upload');
+            assert.equal(new URL(keyRequest.url).searchParams.get('key'), 'key-two');
+            await act(async () => {
+                firstRequest.respond({ success: true, dataset: 'stale-key-dataset' });
+                await sleep(0);
+            });
+            assert.equal([...document.querySelectorAll('iframe')].some((frame) =>
+                new URL(frame.src).searchParams.get('dataset') === 'stale-key-dataset'), false,
+                'a late response from the old apiKey is ignored');
+
+            const beforeHostChange = uploadRequests.length;
+            renderUpload({ apiKey: 'key-two', graphistryHost: 'https://other.example' });
+            const hostRequest = await nextRequest(beforeHostChange, 'graphistryHost change replaces upload');
+            assert.equal(keyRequest.aborted, true, 'graphistryHost changes abort the previous upload');
+            assert.equal(new URL(hostRequest.url).origin, 'https://other.example');
+            await act(async () => {
+                keyRequest.respond({ success: true, dataset: 'stale-host-dataset' });
+                hostRequest.respond({ success: true, dataset: 'host-dataset' });
+                await sleep(20);
+            });
+            await waitFor('host upload iframe', () => {
+                const frame = [...document.querySelectorAll('iframe')].find((item) =>
+                    new URL(item.src).searchParams.get('dataset') === 'host-dataset');
+                assert.ok(frame, 'the latest host upload controls the rendered dataset');
+                assert.equal(new URL(frame.src).origin, 'https://other.example');
+            });
+
+            const beforeExplicit = uploadRequests.length;
+            renderUpload({
+                apiKey: 'key-two',
+                graphistryHost: 'https://other.example',
+                edges: [{ source: 'next-source', target: 'next-target' }]
+            });
+            const pendingEdges = await nextRequest(beforeExplicit, 'changed edges start a replacement upload');
+            const explicitEdges = [{ source: 'next-source', target: 'next-target' }];
+            renderUpload({
+                apiKey: 'key-two',
+                graphistryHost: 'https://other.example',
+                edges: explicitEdges,
+                dataset: 'explicit-dataset'
+            });
+            assert.equal(pendingEdges.aborted, true, 'an explicit dataset cancels the changed-edges upload');
+            await act(async () => {
+                pendingEdges.respond({ success: true, dataset: 'late-explicit-dataset' });
+                await sleep(20);
+            });
+            await waitFor('explicit dataset iframe', () => assert.ok([...document.querySelectorAll('iframe')].some((frame) =>
+                new URL(frame.src).searchParams.get('dataset') === 'explicit-dataset')));
+            assert.equal([...document.querySelectorAll('iframe')].some((frame) =>
+                new URL(frame.src).searchParams.get('dataset') === 'late-explicit-dataset'), false,
+                'a late upload cannot override the explicit dataset prop');
+        } finally {
+            render(null);
+            globalThis.XMLHttpRequest = originalXHR;
+            window.XMLHttpRequest = originalWindowXHR;
+            await settle();
+        }
+    }
+
     act(() => root.unmount());
     container.remove();
 }
