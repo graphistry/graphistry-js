@@ -1,7 +1,8 @@
 export const HUB_ISSUE_REVIEW_BY = '2027-03-01';
 export const SELECTION_HUB_ISSUE_REVIEW_BY = HUB_ISSUE_REVIEW_BY;
 
-const unavailableSelectionSubscribe = /^Unavailable subscription path requested \{\s*data:\s*\{\s*type: 'graphistry-(?:un)?subscribe',\s*agent: 'graphistryjs',\s*path: '\.selection\.labels',\s*options:\s*\{\s*pageSize: 1000,\s*withColumns: false\s*\}\s*\},\s*allowedPaths: '\.labels',\s*flag_unsafe_jsapi_export_row: false\s*\}/;
+const unavailableSelectionSubscribe = /^Unavailable subscription path requested \{\s*data:\s*\{\s*type: 'graphistry-subscribe',\s*agent: 'graphistryjs',\s*path: '\.selection\.labels',\s*options:\s*\{\s*pageSize: 1000,\s*withColumns: false\s*\}\s*\},\s*allowedPaths: '\.labels',\s*flag_unsafe_jsapi_export_row: false\s*\}/;
+const unavailableSelectionUnsubscribe = /^Unavailable subscription path requested \{\s*data:\s*\{\s*type: 'graphistry-unsubscribe',\s*agent: 'graphistryjs',\s*path: '\.selection\.labels'\s*\},\s*allowedPaths: '\.labels',\s*flag_unsafe_jsapi_export_row: false\s*\}/;
 const reverseIndexIncomingEdges = (text) => {
     if (!/^(?:Uncaught )?TypeError: Cannot read properties of undefined \(reading 'length'\)/.test(text)) return false;
     const firstFrame = text.match(/(?:^|\n)\s*at\s+([^\n]+)/);
@@ -30,7 +31,7 @@ export function classifyKnownHubIssue(record, today = new Date().toISOString().s
     if (record.frameRole !== 'viz') return null;
     const text = recordText(record);
     let issueClass = null;
-    if (record.console === true && unavailableSelectionSubscribe.test(text)) {
+    if (record.console === true && (unavailableSelectionSubscribe.test(text) || unavailableSelectionUnsubscribe.test(text))) {
         issueClass = 'selection subscription refusal';
     } else if (reverseIndexIncomingEdges(text)) {
         issueClass = 'reverseIndexIncomingEdges undefined length';

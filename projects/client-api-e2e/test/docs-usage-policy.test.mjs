@@ -23,8 +23,13 @@ test('selection refusal is exact, viz-only, and reviewed through 2027-03-01 on a
     assert.equal(classifyKnownHubIssue(selectionIssue, '2027-03-02').expired, true);
     assert.equal(classifyKnownHubIssue({ ...selectionIssue, frameRole: 'storybook-preview' }, '2026-12-11'), null);
     assert.equal(classifyKnownHubIssue({ ...selectionIssue, console: false }, '2026-12-11'), null);
-    assert.equal(classifyKnownHubIssue({ ...selectionIssue, text: selectionIssue.text.replace('graphistry-subscribe', 'graphistry-unsubscribe') }, '2026-12-11').issueClass, 'selection subscription refusal');
-    assert.equal(classifyKnownHubIssue({ ...selectionIssue, text: selectionIssue.text.replace("allowedPaths: '.labels'", "allowedPaths: '.other'") }, '2026-12-11'), null);
+    const unsubscribeIssue = {
+        ...selectionIssue,
+        text: "Unavailable subscription path requested { data: { type: 'graphistry-unsubscribe', agent: 'graphistryjs', path: '.selection.labels' }, allowedPaths: '.labels', flag_unsafe_jsapi_export_row: false }",
+    };
+    assert.equal(classifyKnownHubIssue(unsubscribeIssue, '2026-12-11').issueClass, 'selection subscription refusal');
+    assert.equal(classifyKnownHubIssue({ ...unsubscribeIssue, text: unsubscribeIssue.text.replace('.selection.labels', '.other') }, '2026-12-11'), null);
+    assert.equal(classifyKnownHubIssue({ ...unsubscribeIssue, frameRole: 'top' }, '2026-12-11'), null);
 });
 
 test('reverseIndexIncomingEdges known Hub error requires exact undefined-length signature and viz role', () => {
