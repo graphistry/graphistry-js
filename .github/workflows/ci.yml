@@ -284,7 +284,7 @@ jobs:
   docs-airgap:
     name: Docs air-gap browser
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
         with:
@@ -308,14 +308,30 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Scan generated static resources and absolute URLs
         run: node tools/check-docs-airgap-static.mjs
+      # Published Storybook IDs (tools/docs-storybook-ids.json) must keep resolving; that script explains
+      # how to update the snapshot deliberately when a rename is intended.
+      - name: Check published Storybook IDs and Nexus-linked routes
+        run: node tools/check-docs-url-guard.mjs
       - name: Run prefixed-path air-gap browser matrix
         env:
           DOCS_AIRGAP_EVIDENCE_DIR: ${{ runner.temp }}/docs-airgap-screenshots
         run: npm --prefix projects/client-api-e2e run test:docs-airgap
+      # Use every entry (session start, story actions, one Controls change per React story, uploads,
+      # example buttons) with the viz stub on a second origin; any request outside the docs origin and
+      # the viz origin, from any frame, fails. Runs the GitHub Pages and self-hosted layouts.
+      - name: Use every docs entry offline (docs origin + stub viz origin only)
+        env:
+          DOCS_USAGE_EVIDENCE_DIR: ${{ runner.temp }}/docs-usage
+        run: npm --prefix projects/client-api-e2e run test:docs-usage
+      - name: Docs usage summary
+        if: always()
+        run: cat "$RUNNER_TEMP"/docs-usage/*/summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "No docs usage summary." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: docs-airgap-screenshots
-          path: ${{ runner.temp }}/docs-airgap-screenshots/
+          path: |
+            ${{ runner.temp }}/docs-airgap-screenshots/
+            ${{ runner.temp }}/docs-usage/
           if-no-files-found: warn
           retention-days: 7
