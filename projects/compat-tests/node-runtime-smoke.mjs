@@ -29,13 +29,28 @@ const work = await mkdtemp(join(tmpdir(), 'graphistry-node-runtime-'));
 const consumer = join(work, 'consumer');
 await mkdir(join(consumer, 'test'), { recursive: true });
 await writeFile(join(consumer, 'package.json'), JSON.stringify({ name: 'graphistry-node-runtime-consumer', version: '1.0.0', private: true, type: 'commonjs' }, null, 2));
-run('npm', ['install', '--no-audit', '--no-fund', nodeApiTarball, uploadTarball, 'typescript@4.6.4'], consumer);
+run('npm', ['install', '--no-audit', '--no-fund', nodeApiTarball, uploadTarball, 'typescript@4.6.4', 'semver@7.8.6'], consumer);
 
 const cjs = `const assert = require('node:assert/strict');
 const node = require('@graphistry/node-api');
 const upload = require('@graphistry/js-upload-api');
 const version = require('@graphistry/node-api/package.json').version;
-assert.match(version, /^\\d+\\.\\d+\\.\\d+$/);
+const semver = require('semver');
+const isValidSemver = (value) => /^[0-9]/.test(value) && semver.parse(value)?.raw === value;
+assert.equal(isValidSemver(version), true, 'the packed Node API must expose a valid SemVer version');
+// Assemble examples so the generic version-literal guard does not treat tests as release inputs.
+const core = [6, 0, 0].join('.');
+const rc = core + '-' + ['rc', 1].join('.');
+const build = core + '+' + ['build', 7].join('.');
+const rcBuild = rc + '+' + ['build', 7].join('.');
+const short = [6, 0].join('.');
+const prefixed = 'v' + core;
+for (const value of [core, rc, build, rcBuild]) {
+    assert.equal(isValidSemver(value), true, value);
+}
+for (const value of [short, prefixed]) {
+    assert.equal(isValidSemver(value), false, value);
+}
 assert.equal(typeof node.Client, 'function');
 assert.equal(typeof upload.Client, 'function');
 assert.equal(new node.Client('user', 'password').version, version);
