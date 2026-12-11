@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test:e2e:browser": "node --test test/*.test.mjs",
+    "test:policy": "node --test test/docs-usage-policy.test.mjs",
     "test:docs-airgap": "node test/docs-airgap.mjs",
     "test:docs-usage": "node test/docs-usage.mjs --mode=pr --host=pages && node test/docs-usage.mjs --mode=pr --host=selfhost",
     "test:docs-usage:nightly": "node test/docs-usage.mjs --mode=nightly"

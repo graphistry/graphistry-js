@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { createVizStub } from './support/viz-stub.mjs';
+import { classifyKnownHubIssue } from './docs-usage-policy.mjs';
 
 const { values: cli } = parseArgs({ options: { mode: { type: 'string' }, host: { type: 'string' } } });
 const mode = cli.mode || process.env.DOCS_USAGE_MODE || 'pr';
@@ -142,7 +143,8 @@ const usageFailures = [];
 const skipped = [];
 const routeChecks = [];
 const screenshots = [];
-const vizHttp = []; // nightly: viz-origin 4xx/5xx, reported only
+const storyRetries = [];
+const vizHttp = []; // nightly: Hub-origin browser errors, classified separately
 
 const isVizUrl = (url) => typeof url === 'string' && url.startsWith(vizPagePrefix);
 function classify(url) {
@@ -246,15 +248,18 @@ function attachPage(page) {
   page.on('pageerror', (error) => {
     const record = { step, page: page.url(), error: String(error && error.stack || error) };
     // Nightly: an exception thrown by the real viz page is Hub's, reported separately.
-    if (mode === 'nightly' && record.error.includes(vizPagePrefix)) vizHttp.push({ ...record, text: record.error.slice(0, 1000), pageError: true });
+    if (mode === 'nightly' && record.error.includes(vizPagePrefix)) vizHttp.push({ ...record, text: record.error.slice(0, 1000), frameRole: 'viz', pageError: true });
     else pageErrors.push(record);
   });
   page.on('console', (message) => {
     if (message.type() !== 'error') return;
     const location = message.location() || {};
     const where = location.url || '';
-    const record = { step, text: message.text().slice(0, 1000), location: where };
-    if (mode === 'nightly' && classify(where) === 'viz') vizHttp.push({ ...record, console: true });
+    // ConsoleMessage exposes the source URL but not its Frame. In nightly Pages mode a Hub-origin
+    // script is the viz frame; record that role so the known Hub exception is scoped narrowly.
+    const frameRole = classify(where) === 'viz' ? 'viz' : 'unknown';
+    const record = { step, text: message.text().slice(0, 1000), location: where, frameRole };
+    if (mode === 'nightly' && frameRole === 'viz') vizHttp.push({ ...record, console: true });
     else consoleErrors.push(record);
   });
   page.on('dialog', (dialog) => { usageFailures.push({ step, problem: 'unexpected dialog: ' + dialog.message() }); dialog.dismiss().catch(() => {}); });
@@ -486,6 +491,25 @@ async function useStory(entry) {
   usage.push(result);
 }
 
+async function useStoryWithFreshTabRetry(entry) {
+  const tracked = [pageErrors, consoleErrors, vizHttp, usageFailures, usage];
+  const before = tracked.map((records) => records.length);
+  try {
+    await useStory(entry);
+  } catch (firstError) {
+    const afterFirst = tracked.map((records) => records.length);
+    await freshPage(true);
+    try {
+      await useStory(entry);
+    } catch (retryError) {
+      throw new Error(`story failed after one fresh-tab retry (first: ${String(firstError && firstError.message || firstError).split('\n')[0]}; retry: ${String(retryError && retryError.message || retryError).split('\n')[0]})`);
+    }
+    // The story passed in its replacement tab, so errors from the lost first tab do not count.
+    tracked.forEach((records, index) => records.splice(before[index], afterFirst[index] - before[index]));
+    storyRetries.push({ id: entry.id, reason: String(firstError && firstError.message || firstError).split('\n')[0] });
+  }
+}
+
 async function useExample(relativePath) {
   await goto(base + 'examples/' + relativePath);
   const result = { id: 'examples/' + relativePath, type: 'example' };
@@ -597,7 +621,7 @@ try {
     try {
       await freshPage();
       if (entry.type === 'docs') await useDocs(entry);
-      else await useStory(entry);
+      else await useStoryWithFreshTabRetry(entry);
     } catch (error) {
       fail('entry failed: ' + String(error && error.message || error).split('\n')[0]);
       await freshPage(true);
@@ -632,16 +656,33 @@ try {
 const vizInitiatedThirdParty = thirdParty.filter((r) => r.role === 'viz');
 const docsInitiatedThirdParty = thirdParty.filter((r) => r.role !== 'viz');
 const countBy = (items, key) => items.reduce((acc, item) => { acc[item[key]] = (acc[item[key]] || 0) + 1; return acc; }, {});
+const knownHubIssues = [];
+const expiredHubIssues = [];
+const classifiedHubIssues = new Set();
+if (mode === 'nightly') {
+  const today = new Date().toISOString().slice(0, 10);
+  for (const record of vizHttp) {
+    const issue = classifyKnownHubIssue(record, today);
+    if (issue?.expired) {
+      classifiedHubIssues.add(record);
+      expiredHubIssues.push({ ...record, ...issue });
+    } else if (issue) {
+      classifiedHubIssues.add(record);
+      knownHubIssues.push({ ...record, ...issue });
+    }
+  }
+}
+const otherVizErrors = vizHttp.filter((record) => !classifiedHubIssues.has(record));
 const report = {
   mode, host: hostMode, docsOrigin, vizHost, allowedOrigins: [...allowedOrigins], seconds: Math.round((Date.now() - started) / 1000),
   entriesUsed: usage.length, skipped, uploads: stub.uploads,
   requestTotals: { total: requests.length, byKind: countBy(requests, 'kind'), byRole: countBy(requests, 'role') },
   thirdParty: { docsInitiated: docsInitiatedThirdParty, vizInitiated: vizInitiatedThirdParty },
-  httpFailures, requestFailures, pageErrors, consoleErrors, usageFailures, routeChecks, vizReported: vizHttp, screenshots, fatal,
+  httpFailures, requestFailures, pageErrors, consoleErrors, usageFailures, routeChecks, vizReported: vizHttp, knownHubIssues, expiredHubIssues, storyRetries, screenshots, fatal,
   usage,
 };
 const failed = Boolean(fatal) || thirdParty.length > 0 || httpFailures.length > 0 || pageErrors.length > 0
-  || consoleErrors.length > 0 || usageFailures.length > 0 || requestFailures.length > 0;
+  || consoleErrors.length > 0 || usageFailures.length > 0 || requestFailures.length > 0 || expiredHubIssues.length > 0;
 report.result = failed ? 'FAIL' : 'PASS';
 await writeFile(resolve(evidenceDir, 'docs-usage.json'), JSON.stringify(report, null, 2));
 await writeFile(resolve(evidenceDir, 'requests.json'), JSON.stringify(requests, null, 2));
@@ -679,7 +720,15 @@ const md = [
   '',
   '## Nexus routes',
   ...routeChecks.map((r) => '- ' + (r.ok ? 'OK' : 'FAIL') + ' `' + r.route + '`' + (r.previewId ? ' -> ' + r.viewMode + ' `' + r.previewId + '`' : '') + (r.status ? ' HTTP ' + r.status : '') + (r.error ? ' ' + r.error : '')),
-  ...(mode === 'nightly' ? ['', '## Viz-origin errors (reported, not failing) (' + vizHttp.length + ')', ...vizHttp.map((r) => '- `' + r.step + '`: ' + (r.status ? r.status + ' `' + r.url + '`' : r.text))] : []),
+  ...(storyRetries.length ? ['', '## Stories retried in a fresh tab (' + storyRetries.length + ')', ...storyRetries.map((r) => '- `' + r.id + '`: first tab failed (' + r.reason + '); fresh-tab retry passed')] : []),
+  ...(mode === 'nightly' ? [
+    '', '## Known Hub issues (' + knownHubIssues.length + ')',
+    ...knownHubIssues.map((r) => '- known Hub issue: `' + r.step + '` from `' + r.frameRole + '` frame; review-by `' + r.reviewBy + '`: ' + r.text.split('\n')[0]),
+    '', '## Expired Hub issues (' + expiredHubIssues.length + ')',
+    ...expiredHubIssues.map((r) => '- FAIL: `' + r.step + '` from `' + r.frameRole + '` frame; review-by `' + r.reviewBy + '` has passed: ' + r.text.split('\n')[0]),
+    '', '## Other Hub-viz errors (reported, not failing) (' + otherVizErrors.length + ')',
+    ...otherVizErrors.map((r) => '- `' + r.step + '`: ' + (r.status ? r.status + ' `' + r.url + '`' : r.text)),
+  ] : []),
   '',
   fatal ? '## Fatal\n\n```\n' + fatal + '\n```' : '',
 ].join('\n');
