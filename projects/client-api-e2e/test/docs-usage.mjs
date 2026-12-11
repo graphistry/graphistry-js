@@ -506,6 +506,11 @@ async function useExample(relativePath) {
     result.selectionShown = Boolean(updated);
     if (!updated) fail('example.html did not show the selection update');
   }
+  // The toggles pages enable their controls (opacity 1) once their client-api pipeline has the session.
+  if (result.connected && await page.locator('#controls').count()) {
+    await page.waitForFunction(() => document.getElementById('controls').style.opacity === '1', null, { timeout: 30000 })
+      .catch(() => fail('example controls were not enabled after the connection'));
+  }
   const buttons = page.locator('button');
   await waitFor(async () => (await buttons.count()) > 0 || !result.connected, 5000);
   const buttonCount = await buttons.count();
