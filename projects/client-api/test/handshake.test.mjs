@@ -661,14 +661,19 @@ test('a circular first-read error is reported safely and retried', async () => {
     frame.failNextGet.self = frame.failNextGet;
     const logged = [];
     const error = console.error;
-    console.error = (...args) => logged.push(args.map((value) => value && value.message ? value.message : String(value)).join(' '));
+    console.error = (...args) => logged.push(args);
     try {
         const a = connect(new FakeIframe(frame));
         await waitFor(() => a.states.length >= 1, 'state after circular error retry', 3000);
-        assert.ok(logged.some((line) => line.includes('iframe model initialization error:') && line.includes('[Circular]')),
-            `circular error detail was not reported safely: ${logged.join(' | ')}`);
-        assert.ok(!logged.some((line) => line.includes('Converting circular structure to JSON')),
-            `error reporting attempted to JSON-stringify a circular value: ${logged.join(' | ')}`);
+        const renderedLogs = logged.flat().map((value) => String(value)).join(' | ');
+        assert.ok(renderedLogs.includes('iframe model initialization error:') && renderedLogs.includes('[Circular]'),
+            `circular error detail was not reported safely: ${renderedLogs}`);
+        assert.ok(!renderedLogs.includes('Converting circular structure to JSON'),
+            `error reporting attempted to JSON-stringify a circular value: ${renderedLogs}`);
+        const retryErrorLog = logged.find((args) => args[0] === 'Graphistry API: retrying2 get e');
+        assert.ok(retryErrorLog, 'retrying2 error detail was not logged');
+        assert.equal(typeof retryErrorLog[1], 'string', 'retrying2 logger passed a raw error object to the console');
+        assert.ok(retryErrorLog[1].includes('[Circular]'), 'retrying2 logger omitted the circular-safe error detail');
         a.sub.unsubscribe();
     } finally {
         console.error = error;

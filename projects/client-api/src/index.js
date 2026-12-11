@@ -2147,12 +2147,12 @@ function formatErrorDetail(error) {
             return value;
         });
         if (serialized !== undefined) return serialized;
-    } catch {
+    } catch (e) {
         // Fall through to a safe string representation for non-JSON error values.
     }
     try {
         return String(error);
-    } catch {
+    } catch (e) {
         return 'unprintable error';
     }
 }
@@ -2344,7 +2344,7 @@ export function graphistryJS(iFrame, { expectedOrigin: expectedOriginOption } = 
                 }),
                 retryWhen(errors => {
                     return errors.pipe(
-                        tap((e) => { console.error('Graphistry API: retrying2 get e', e); }),
+                        tap((e) => { console.error('Graphistry API: retrying2 get e', formatErrorDetail(e)); }),
                         delay(1000),
                         tap((v) => { console.debug('Graphistry API: retrying2 get v', v); })
                     );
