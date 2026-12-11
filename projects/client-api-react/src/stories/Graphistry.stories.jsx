@@ -370,7 +370,7 @@ export const LayoutLockedRadius = {
 };
 
 export const RadialAxisAndLayout = {
-  render: () => (
+  render: (args) => (
     <Graphistry
       {...defaultSettings}
       lockedR={true}
@@ -383,12 +383,13 @@ export const RadialAxisAndLayout = {
         { r: 200 },
         { r: 220 },
       ]}
+      {...args}
     />
   ),
 };
 
 export const VerticalAxisAndLayout = {
-  render: () => (
+  render: (args) => (
     <Graphistry
       {...defaultSettings}
       lockedY={true}
@@ -419,6 +420,7 @@ export const VerticalAxisAndLayout = {
           width: 100,
         },
       ]}
+      {...args}
     />
   ),
 };
