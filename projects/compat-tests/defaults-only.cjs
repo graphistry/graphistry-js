@@ -21,6 +21,9 @@ const expectedDefaults = {
 
 async function assertDefaultsOnly({ React, jsx, Graphistry, render, strict, settle, waitForIdle, rootNode, calls, isInitialSetPending }) {
   const renderMaybeStrict = (value) => render(strict ? React.createElement(React.StrictMode, null, value) : value);
+  // The runner mounts and completes an ETLUploader iframe before this isolated settings case.
+  // Ignore that earlier iframe's operations when checking this case's initial SETs.
+  calls.length = 0;
   renderMaybeStrict(jsx(Graphistry, {
     dataset: 'Miserables',
     onClientAPIConnected: () => {

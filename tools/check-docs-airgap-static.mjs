@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
-import { extname, relative, resolve } from 'node:path';
+import { extname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -68,6 +68,13 @@ for (const required of ['index.html', 'index.json', 'jsdocs/index.html', 'node-t
 }
 await readdir(resolve(docsRoot, 'examples'));
 
+// GitHub Pages runs Jekyll on branch deploys unless .nojekyll exists, and Jekyll drops every path with
+// a segment starting with '_' (Vite and Storybook chunk names can). tools/storybook.sh writes it.
+const underscored = allFiles.map((path) => relative(docsRoot, path)).filter((path) => path.split(sep).some((part) => part.startsWith('_')));
+const hasNoJekyll = allFiles.some((path) => relative(docsRoot, path) === '.nojekyll');
+assert(hasNoJekyll || underscored.length === 0,
+  'docs-build has _-prefixed paths that GitHub Pages (Jekyll) would drop, and no .nojekyll:\n' + underscored.join('\n'));
+
 const resourceHits = [];
 const resourceTag = /<(?:script|link|img|iframe|source|video|audio|object)\b[^>]*>/gi;
 const resourceAttr = /\b(?:src|href|poster|data)\s*=\s*['"]([^'"]+)['"]/i;
@@ -99,4 +106,4 @@ for (const path of allFiles) {
 }
 assert.deepEqual(resourceHits, [], 'built HTML/CSS contains external resource URLs:\n' + resourceHits.join('\n'));
 assert.deepEqual(unknownUrls, [], 'built JavaScript contains unallowlisted absolute URLs:\n' + unknownUrls.join('\n'));
-console.log('Docs static air-gap scan PASS: ' + allFiles.length + ' files; no external HTML/CSS resources; JS absolute URLs covered by ' + urlReasons.size + ' reasoned host allowlist entries.');
+console.log('Docs static air-gap scan PASS: ' + allFiles.length + ' files; no external HTML/CSS resources; JS absolute URLs covered by ' + urlReasons.size + ' reasoned host allowlist entries; .nojekyll ' + (hasNoJekyll ? 'present' : 'absent') + ', ' + underscored.length + ' _-prefixed paths.');

@@ -346,6 +346,31 @@ test('a repeated init from the same page keeps one state and one data source', a
     assert.strictEqual(messageListeners(), before, 'window message listeners left behind after unsubscribe');
 });
 
+test('a circular init cache does not trigger a retry error', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    frame.init = function () {
+        const cache = this.cache();
+        const first = {};
+        const second = {};
+        first['\x1ef_next'] = second;
+        second['\x1ef_prev'] = first;
+        cache.circularList = first;
+        this.toParent({ type: 'init', agent: 'graphistryjs', cache, subscriptionAPIVersion: 1 });
+    };
+    const logged = [];
+    const error = console.error;
+    console.error = (...args) => logged.push(args.map((value) => String(value)).join(' '));
+    try {
+        const a = connect(new FakeIframe(frame));
+        await waitFor(() => a.states.length >= 1, 'state after circular init cache', 3000);
+        assert.ok(!logged.some((line) => line.includes('Converting circular structure to JSON')),
+            `circular init cache caused a retry error: ${logged.join(' | ')}`);
+        a.sub.unsubscribe();
+    } finally {
+        console.error = error;
+    }
+});
+
 test('partial inits of the same workbook (as the page streams its first read) give one state', async () => {
     const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
     const iframe = new FakeIframe(frame);
@@ -648,6 +673,32 @@ test('a failed first read is retried and its error detail is logged', async () =
         const a = connect(new FakeIframe(frame));
         await waitFor(() => a.states.length >= 1, 'state after retry', 3000);
         assert.ok(logged.some((line) => line.includes('boom')), `error detail not logged: ${logged.join(' | ')}`);
+        a.sub.unsubscribe();
+    } finally {
+        console.error = error;
+    }
+});
+
+test('a circular first-read error is reported safely and retried', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    frame.init = function () { this.toParent({ type: 'init', agent: 'graphistryjs', cache: {}, subscriptionAPIVersion: 1 }); };
+    frame.failNextGet = {};
+    frame.failNextGet.self = frame.failNextGet;
+    const logged = [];
+    const error = console.error;
+    console.error = (...args) => logged.push(args);
+    try {
+        const a = connect(new FakeIframe(frame));
+        await waitFor(() => a.states.length >= 1, 'state after circular error retry', 3000);
+        const renderedLogs = logged.flat().map((value) => String(value)).join(' | ');
+        assert.ok(renderedLogs.includes('iframe model initialization error:') && renderedLogs.includes('[Circular]'),
+            `circular error detail was not reported safely: ${renderedLogs}`);
+        assert.ok(!renderedLogs.includes('Converting circular structure to JSON'),
+            `error reporting attempted to JSON-stringify a circular value: ${renderedLogs}`);
+        const retryErrorLog = logged.find((args) => args[0] === 'Graphistry API: retrying2 get e');
+        assert.ok(retryErrorLog, 'retrying2 error detail was not logged');
+        assert.equal(typeof retryErrorLog[1], 'string', 'retrying2 logger passed a raw error object to the console');
+        assert.ok(retryErrorLog[1].includes('[Circular]'), 'retrying2 logger omitted the circular-safe error detail');
         a.sub.unsubscribe();
     } finally {
         console.error = error;

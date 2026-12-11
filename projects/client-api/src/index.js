@@ -1962,7 +1962,7 @@ function initWorkbooks({ cache, cache2 }) {
     const value = cache || cache2 || null;
     const graph = value && (value.jsonGraph || value);
     const ids = Object.keys((graph && graph.workbooksById) || {}).sort();
-    return ids.length ? ids.join(',') : JSON.stringify(value);
+    return ids.length ? ids.join(',') : stringifyWithCircularReferences(value);
 }
 
 function initView({ cache, cache2 }) {
@@ -2133,6 +2133,34 @@ function aliasLegacyToplevels(o) {
 
 //Convenience functions that match the old API
 //(Deprecate?)
+function stringifyWithCircularReferences(value) {
+    const seen = new WeakSet();
+    return JSON.stringify(value, (_key, item) => {
+        if (item && typeof item === 'object') {
+            if (seen.has(item)) return '[Circular]';
+            seen.add(item);
+        }
+        return item;
+    });
+}
+
+function formatErrorDetail(error) {
+    if (error && typeof error.message === 'string' && error.message) {
+        return error.message;
+    }
+    try {
+        const serialized = stringifyWithCircularReferences(error);
+        if (serialized !== undefined) return serialized;
+    } catch (e) {
+        // Fall through to a safe string representation for non-JSON error values.
+    }
+    try {
+        return String(error);
+    } catch (e) {
+        return 'unprintable error';
+    }
+}
+
 function addCallbacks(obs, target) {
 
     if (!target) {
@@ -2250,7 +2278,7 @@ export function graphistryJS(iFrame, { expectedOrigin: expectedOriginOption } = 
                                 // workbooks is read now: the Model built from this init later mutates its cache
                                 map(({ data: { cache, subscriptionAPIVersion }, cache: cache2, origin }) => {
                                     if (learnedOrigin === undefined) learnedOrigin = origin;
-                                    return ({ target, frameGeneration, cacheSignature: JSON.stringify(cache || cache2 || null),
+                                    return ({ target, frameGeneration, cacheSignature: stringifyWithCircularReferences(cache || cache2 || null),
                                         expectedOrigin: learnedOrigin, targetOrigin: frameOrigin(origin), cache, cache2, subscriptionAPIVersion,
                                         workbooks: initWorkbooks({ cache, cache2 }), view: initView({ cache, cache2 }) });
                                 }),
@@ -2291,7 +2319,7 @@ export function graphistryJS(iFrame, { expectedOrigin: expectedOriginOption } = 
                                 (result) => { console.debug('client new observable next', result); subscriber.next(result); },
                                 (error) => {
                                     // keep the frame's error: it is what the retry log shows
-                                    const detail = (error && error.message) || JSON.stringify(error);
+                                    const detail = formatErrorDetail(error);
                                     subscriber.error(Object.assign(new Error(`iframe model initialization error: ${detail}`), { error }));
                                 },
                                 // Stay open after the first read: this state's data source must keep working
@@ -2320,7 +2348,7 @@ export function graphistryJS(iFrame, { expectedOrigin: expectedOriginOption } = 
                 }),
                 retryWhen(errors => {
                     return errors.pipe(
-                        tap((e) => { console.error('Graphistry API: retrying2 get e', e); }),
+                        tap((e) => { console.error('Graphistry API: retrying2 get e', formatErrorDetail(e)); }),
                         delay(1000),
                         tap((v) => { console.debug('Graphistry API: retrying2 get v', v); })
                     );

@@ -194,13 +194,6 @@
             }
         }
 
-        function openInNewWindow() {
-            window.g.getCurrentWorkbook().subscribe(function (workbook) {
-                window.open(
-                    '/graph/graph.html?dataset=Miserables&workbook=' + workbook.id,
-                    '_blank');
-            });
-        }
         </script>
     </head>
     <body>
@@ -263,15 +256,13 @@
                                          window.g.updateSetting('center', 0);">zoom regular (bounding box)</button>
                     </td>
                 </tr>
+                <!-- Saving and reopening workbooks: see toggles.html for the current pipeable API.
                 <tr>
                     <td>Save</td>
                     <td>
-                        <button onclick="window.g.getCurrentWorkbook().subscribe(function (workbook) { alert(workbook.id); })">get workbook id</button>
                         <button onclick="window.g.saveWorkbook()">save workbook</button>
-                        <button onclick="openInNewWindow()">open in new window</button>
-                        <!--
-                        <button onclick="window.g.exportStatic('mytest', function (err, url) { alert('view at: ' + url); })">export static: "mytest"</button>-->
                     </td>
+                -->
                 <!--
                 <tr style="opacity: 0.5">
                     <td>Encodings</td>
@@ -341,45 +332,20 @@
                     </td>
                 </tr>
                 <tr>
-                    <td>Add Column</td>
-                    <td><script>
-                        var numNodes = 77;
-                        var numEdges = 254;
-                        var arrOfNodeValues = Array.apply(null, Array(numNodes)).map(Number.prototype.valueOf,1);
-                        arrOfNodeValues[1] = 2;
-                        arrOfNodeValues[2] = 2;
-                        var arrOfEdgeValues = Array.apply(null, Array(numEdges)).map(String.prototype.valueOf, "sampleString");
-                        arrOfEdgeValues[2] = "differentString";
-                        arrOfEdgeValues[3] = "differentString";
-
-                        [
-                            ['point', 'demoPointNumValues', arrOfNodeValues, 'number'],
-                            ['edge', 'demoEdgeStrValues', arrOfEdgeValues, 'string']
-                        ].forEach(function (args) {
-                            var htmlString = '<button onclick=\'window.g.addColumns(["' + args[0]
-                                + '", "' + args[1] + '", ' + JSON.stringify(args[2]) + ', "'
-                                + args[3] + '"' + "])'>"
-                                + 'Add Column: ' + args[1] + "</button>";
-                            document.write(htmlString);
-                        });
-
-                    </script></td>
-                </tr>
-                <tr>
                     <td>Panel Visibility</td>
                     <td>
                         <button onclick="window.g.toggleToolbar(false)">Hide toolbar</button>
                         <button onclick="window.g.toggleToolbar(true)">Show toolbar</button>
-                        <button onclick="window.g.toggleLeftPanel('filters', true)">Show filters</button>
-                        <button onclick="window.g.toggleLeftPanel('filters', false)">Hide filters</button>
-                        <button onclick="window.g.toggleLeftPanel('exclusions', true)">Show exclusions</button>
-                        <button onclick="window.g.toggleLeftPanel('exclusions', false)">Hide exclusions</button>
-                        <button onclick="window.g.toggleLeftPanel('labels', true)">Show labels</button>
-                        <button onclick="window.g.toggleLeftPanel('labels', false)">Hide labels</button>
-                        <button onclick="window.g.toggleLeftPanel('scene', true)">Show scene</button>
-                        <button onclick="window.g.toggleLeftPanel('scene', false)">Hide scene</button>
-                        <button onclick="window.g.toggleLeftPanel('layout', true)">Show layout</button>
-                        <button onclick="window.g.toggleLeftPanel('layout', false)">Hide layout</button>
+                        <button onclick="window.g.togglePanel('filters', true)">Show filters</button>
+                        <button onclick="window.g.togglePanel('filters', false)">Hide filters</button>
+                        <button onclick="window.g.togglePanel('exclusions', true)">Show exclusions</button>
+                        <button onclick="window.g.togglePanel('exclusions', false)">Hide exclusions</button>
+                        <button onclick="window.g.togglePanel('labels', true)">Show labels</button>
+                        <button onclick="window.g.togglePanel('labels', false)">Hide labels</button>
+                        <button onclick="window.g.togglePanel('scene', true)">Show scene</button>
+                        <button onclick="window.g.togglePanel('scene', false)">Hide scene</button>
+                        <button onclick="window.g.togglePanel('layout', true)">Show layout</button>
+                        <button onclick="window.g.togglePanel('layout', false)">Hide layout</button>
                         <button onclick="window.g.toggleInspector(true)">Show inspector</button>
                         <button onclick="window.g.toggleInspector(false)">Hide inspector</button>
                         <button onclick="window.g.toggleHistograms(true)">Show histograms</button>

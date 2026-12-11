@@ -7,6 +7,7 @@ import { Graphistry } from '../src/index.js';
 globalThis.window = new EventTarget();
 const disconnects = [];
 const protocolPosts = [];
+const settingOperations = [];
 let activeContentWindow;
 const observedSelections = {};
 let observedCompletion;
@@ -35,6 +36,9 @@ const createNodeMock = (element) => {
     const respond = (message, result) => toParent({ type: `falcor-operation-${message.id}`, ...result });
     contentWindow = {
         postMessage(message) {
+            if (message.type === 'falcor-operation' && message.method === 'set') {
+                settingOperations.push(message);
+            }
             if (message.type === 'graphistry-subscribe' || message.type === 'graphistry-unsubscribe') {
                 protocolPosts.push(message);
             }
@@ -171,7 +175,168 @@ try {
     await act(async () => renderer.unmount());
     assert.equal(protocolPosts.filter(({ type, path }) => type === 'graphistry-unsubscribe' && path === '.labels').length, 1,
         'unmounting root and hook play subscribers releases labels once');
+    // Legacy edges upload: the loading state the upload sets re-renders the component, and that
+    // render must not cancel the request (it did, so the iframe never got the uploaded dataset).
+    const xhrs = [];
+    class FakeXHR extends EventTarget {
+        constructor() {
+            super();
+            this.upload = new EventTarget();
+            this.readyState = 0;
+            this.status = 0;
+            this.response = null;
+            this.responseType = '';
+            this.aborted = false;
+            xhrs.push(this);
+        }
+        open(method, url) { this.method = method; this.url = url; this.readyState = 1; }
+        setRequestHeader() {}
+        send(body) { this.body = body; }
+        abort() { this.aborted = true; }
+        getAllResponseHeaders() { return 'content-type: application/json\r\n'; }
+        respond(json) {
+            this.status = 200;
+            this.readyState = 4;
+            this.response = json;
+            this.dispatchEvent(new Event('load'));
+        }
+    }
+    const savedXHR = globalThis.XMLHttpRequest;
+    globalThis.XMLHttpRequest = FakeXHR;
+    try {
+        const edges = [{ s: 'a', d: 'b' }];
+        const bindings = { sourceField: 's', destinationField: 'd', idField: 'n' };
+        settingOperations.length = 0;
+        const uploadTree = (graphEdges, extraProps = {}) => React.createElement(Graphistry, {
+            graphistryHost: 'https://hub.example', apiKey: 'test-key', showSplashScreen: true,
+            bindings, edges: graphEdges,
+            ...extraProps
+        });
+        const iframeSrcs = () => renderer.root.findAllByType('iframe').map((node) => node.props.src);
+        await act(async () => {
+            renderer = TestRenderer.create(uploadTree(edges), { createNodeMock });
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        assert.equal(xhrs.length, 1, 'edges upload posts once');
+        assert.equal(xhrs[0].method, 'POST');
+        assert.match(xhrs[0].url, /^https:\/\/hub\.example\/etl\?key=test-key&apiversion=1&/);
+        assert.equal(xhrs[0].aborted, false, 'the re-render caused by the upload loading state keeps the request');
+        await act(async () => renderer.update(uploadTree(edges, { backgroundColor: '#123456' })));
+        assert.equal(xhrs.length, 1, 'an unrelated prop change with the same graph references does not upload again');
+        assert.equal(xhrs[0].aborted, false, 'an unrelated prop change keeps the current upload');
+        await act(async () => renderer.update(uploadTree([...edges])));
+        assert.equal(xhrs.length, 1, 'an equal edges array does not upload again');
+        assert.equal(xhrs[0].aborted, false);
+        await act(async () => {
+            xhrs[0].respond({ success: true, dataset: 'uploaded-1' });
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        assert.equal(iframeSrcs().filter((src) => src.includes('dataset=uploaded-1')).length, 1, 'the iframe loads the uploaded dataset');
+        const toolbarValues = () => settingOperations.flatMap(({ jsonGraphEnvelope }) =>
+            (jsonGraphEnvelope.paths || []).flatMap((path) => {
+                if (path.slice(4).join('.') !== 'toolbar.visible') return [];
+                let node = jsonGraphEnvelope.jsonGraph;
+                for (const key of path) node = node && node[key];
+                return [node && node.value];
+            }));
+        assert.deepEqual(toolbarValues(), [true], 'the uploaded dataset applies its initial toolbar setting once');
+        await act(async () => renderer.update(uploadTree([{ s: 'b', d: 'c' }], { showToolbar: false })));
+        assert.equal(xhrs.length, 2, 'new edges upload again');
+        await act(async () => {
+            xhrs[1].respond({ success: true, dataset: 'uploaded-2' });
+            await new Promise((resolve) => setTimeout(resolve, 40));
+        });
+        assert.equal(iframeSrcs().filter((src) => src.includes('dataset=uploaded-2')).length, 1, 'updated edges load their uploaded dataset');
+        assert.deepEqual(toolbarValues(), [true, false, false], 'the current iframe receives the prop update once and the new edges-backed dataset applies that setting once');
+        await act(async () => renderer.unmount());
+        assert.equal(xhrs[1].aborted, false, 'the completed updated edges upload is no longer in flight');
+
+        // Explicit dataset props cancel an upload in flight and remain authoritative if its
+        // transport delivers a late load event after unsubscribe.
+        xhrs.length = 0;
+        const explicitEdges = [{ s: 'explicit-source', d: 'explicit-target' }];
+        await act(async () => {
+            renderer = TestRenderer.create(uploadTree(explicitEdges), { createNodeMock });
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        assert.equal(xhrs.length, 1, 'explicit-dataset scenario starts one upload');
+        await act(async () => renderer.update(uploadTree(explicitEdges, { dataset: 'explicit-dataset' })));
+        assert.equal(xhrs[0].aborted, true, 'an explicit dataset cancels the in-flight upload');
+        await act(async () => {
+            xhrs[0].respond({ success: true, dataset: 'late-explicit-upload' });
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        assert.equal(iframeSrcs().filter((src) => src.includes('dataset=explicit-dataset')).length, 1,
+            'the explicit dataset wins over a late upload response');
+        assert.equal(iframeSrcs().some((src) => src.includes('late-explicit-upload')), false,
+            'the late upload result does not replace the explicit dataset');
+        await act(async () => renderer.unmount());
+
+        // Unmounting while an upload is pending cancels its transport and ignores even a late
+        // transport completion, without emitting another iframe operation.
+        xhrs.length = 0;
+        const unmountEdges = [{ s: 'unmount-source', d: 'unmount-target' }];
+        await act(async () => {
+            renderer = TestRenderer.create(uploadTree(unmountEdges), { createNodeMock });
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        assert.equal(xhrs.length, 1, 'unmount scenario starts one upload');
+        assert.equal(xhrs[0].aborted, false, 'upload is pending before unmount');
+        const operationsAtUnmount = settingOperations.length;
+        await act(async () => renderer.unmount());
+        assert.equal(xhrs[0].aborted, true, 'unmount aborts the in-flight upload');
+        await act(async () => {
+            xhrs[0].respond({ success: true, dataset: 'late-unmount-upload' });
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        assert.equal(settingOperations.length, operationsAtUnmount,
+            'a late response after unmount sends no follow-up iframe operations');
+        assert.equal(renderer.toJSON(), null, 'the renderer stays unmounted after a late upload response');
+
+        // Credential and host changes replace the request. Late responses from cancelled XHRs
+        // must not set a dataset over the current connection's result.
+        xhrs.length = 0;
+        const connectionEdges = [{ s: 'connection-source', d: 'connection-target' }];
+        await act(async () => {
+            renderer = TestRenderer.create(uploadTree(connectionEdges), { createNodeMock });
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        assert.equal(xhrs.length, 1);
+        await act(async () => renderer.update(uploadTree(connectionEdges, { apiKey: 'changed-key' })));
+        assert.equal(xhrs.length, 2, 'changing apiKey starts a replacement upload');
+        assert.equal(xhrs[0].aborted, true, 'changing apiKey aborts the previous upload');
+        assert.match(xhrs[1].url, /key=changed-key/);
+        await act(async () => {
+            xhrs[0].respond({ success: true, dataset: 'late-old-key' });
+            xhrs[1].respond({ success: true, dataset: 'new-key-dataset' });
+            await new Promise((resolve) => setTimeout(resolve, 30));
+        });
+        assert.equal(iframeSrcs().some((src) => src.includes('late-old-key')), false,
+            'the old key response is ignored');
+        assert.equal(iframeSrcs().filter((src) => src.includes('dataset=new-key-dataset')).length, 1);
+
+        const nextEdges = [{ s: 'host-source', d: 'host-target' }];
+        await act(async () => renderer.update(uploadTree(nextEdges, { apiKey: 'changed-key' })));
+        assert.equal(xhrs.length, 3, 'changed graph data starts a new upload');
+        await act(async () => renderer.update(uploadTree(nextEdges, {
+            apiKey: 'changed-key', graphistryHost: 'https://other.example'
+        })));
+        assert.equal(xhrs.length, 4, 'changing graphistryHost starts a replacement upload');
+        assert.equal(xhrs[2].aborted, true, 'changing graphistryHost aborts the previous upload');
+        assert.match(xhrs[3].url, /^https:\/\/other\.example\/etl\?/);
+        await act(async () => {
+            xhrs[2].respond({ success: true, dataset: 'late-old-host' });
+            xhrs[3].respond({ success: true, dataset: 'new-host-dataset' });
+            await new Promise((resolve) => setTimeout(resolve, 30));
+        });
+        assert.equal(iframeSrcs().some((src) => src.includes('late-old-host')), false,
+            'the old host response is ignored');
+        assert.equal(iframeSrcs().filter((src) => src.includes('dataset=new-host-dataset')).length, 1);
+        await act(async () => renderer.unmount());
+    } finally {
+        globalThis.XMLHttpRequest = savedXHR;
+    }
 } finally {
     Object.assign(console, saved);
 }
-console.log('Real Graphistry lifecycle, root-plus-hook shared selection and late play subscription PASS');
+console.log('Real Graphistry lifecycle, root-plus-hook shared selection, late play subscription and edges upload PASS');

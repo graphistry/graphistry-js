@@ -32,21 +32,34 @@ const defaultSettings = {
   graphistryHost,
 };
 
+// Keep upload inputs stable while Storybook Controls rerender the story. A color or callback
+// arg change must not look like new graph data and start another ETL upload.
+const uploadBindings = {
+  sourceField: 's',
+  destinationField: 'd',
+  idField: 'n',
+};
+const uploadEdges = [
+  { s: 'a', d: 'b', v: 2 },
+  { s: 'b', d: 'c', v: 3 },
+];
+const uploadEdgesAndNodes = [
+  { s: 'a', d: 'b', v1: 2 },
+  { s: 'b', d: 'c', v1: 3 },
+];
+const uploadNodes = [
+  { n: 'a', v2: 2 },
+  { n: 'b', v2: 4 },
+];
+
 export const UploadEdges = {
   render: (args) => (
     <Graphistry
       {...defaultSettings}
       play={1}
       apiKey={'PUT_KEY_HERE'}
-      bindings={{
-        sourceField: 's',
-        destinationField: 'd',
-        idField: 'n',
-      }}
-      edges={[
-        { s: 'a', d: 'b', v: 2 },
-        { s: 'b', d: 'c', v: 3 },
-      ]}
+      bindings={uploadBindings}
+      edges={uploadEdges}
       {...args}
     />
   ),
@@ -58,19 +71,9 @@ export const UploadEdgesAndNodes = {
       {...defaultSettings}
       play={1}
       apiKey="PUT_KEY_HERE"
-      bindings={{
-        sourceField: 's',
-        destinationField: 'd',
-        idField: 'n',
-      }}
-      edges={[
-        { s: 'a', d: 'b', v1: 2 },
-        { s: 'b', d: 'c', v1: 3 },
-      ]}
-      nodes={[
-        { n: 'a', v2: 2 },
-        { n: 'b', v2: 4 },
-      ]}
+      bindings={uploadBindings}
+      edges={uploadEdgesAndNodes}
+      nodes={uploadNodes}
       {...args}
     />
   ),

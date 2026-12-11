@@ -49,6 +49,12 @@ export function App() {
 }
 ```
 
+
+## Upload data
+
+Elements of `edges` and `nodes`, and the values in `bindings`, are compared shallowly. A new array or object with the same row objects or values does not trigger a re-upload. Changing a row identity, a bindings value, `apiKey`, or `graphistryHost` starts a new upload and cancels the one in flight.
+
+
 ## Settings and compatibility
 
 The package exports frozen `REACT_SETTING_NAMES` and `URL_PARAM_NAMES` arrays. React 16.8.6 and newer are supported. CI checks React 16.14, 17, 18 StrictMode, and 19 StrictMode. See the [compatibility fixtures](https://github.com/graphistry/graphistry-js/blob/master/projects/compat-tests/README.md) for the current matrix. The `/hooks` subpath has import/require type declarations; use a TypeScript resolver that honors package exports, such as `node16`, `nodenext`, or `bundler`.

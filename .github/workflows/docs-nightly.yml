@@ -1,0 +1,54 @@
+name: Docs nightly live usage
+
+# Uses every docs entry against the real https://hub.graphistry.com (GitHub Pages layout) and fails on
+# any request outside {docs origin, hub.graphistry.com} from any frame. Requests initiated by the Hub
+# viz frame are reported separately in the summary. Upload stories are skipped: they need Hub
+# credentials. A failing scheduled run is the alert.
+on:
+  schedule:
+    - cron: '30 11 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docs-live-usage:
+    name: Docs live usage (hub.graphistry.com)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: projects/client-api-e2e/package-lock.json
+      - name: Build documentation exactly as Storybook deployment does
+        run: |
+          docker compose build
+          ./tools/storybook.sh
+          ./tools/jsdocs.sh
+          ./tools/node-tsdocs.sh
+          ./tools/examples.sh
+      - name: Install Playwright test dependencies
+        run: |
+          cd projects/client-api-e2e
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Use every docs entry against hub.graphistry.com
+        env:
+          DOCS_USAGE_EVIDENCE_DIR: ${{ runner.temp }}/docs-usage
+        run: npm --prefix projects/client-api-e2e run test:docs-usage:nightly
+      - name: Summary
+        if: always()
+        run: cat "$RUNNER_TEMP"/docs-usage/*/summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "No docs usage summary." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: docs-live-usage
+          path: ${{ runner.temp }}/docs-usage/
+          if-no-files-found: warn
+          retention-days: 14

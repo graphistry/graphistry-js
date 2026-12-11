@@ -66,8 +66,8 @@ export class FakeFrame {
         };
     }
     toParent(data, origin = this.origin) {
-        // a browser delivers a copy of each posted message (structured clone)
-        const copy = JSON.parse(JSON.stringify(data));
+        // A browser structured-clones posted messages, including cycles in error objects.
+        const copy = structuredClone(data);
         setTimeout(() => globalThis.window.dispatchEvent(messageEvent(copy, this.window, origin)), 0);
     }
     init() {

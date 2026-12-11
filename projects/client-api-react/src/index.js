@@ -129,10 +129,12 @@ const defaultProps = {
     tolerateLoadErrors: true
 };
 
-// Post upon fresh data
-// dataset, edges, nodes, bindings, prevEdges, prevNodes, prevBindings
-// setLoading, setDataset, setLoadingMessage
-// apiKey, graphistryHost, vizStyle, vizClassName, allowFullScreen, backgroundColor,
+/**
+ * Elements of edges and nodes, and values in bindings, are compared shallowly, so replacing
+ * an array or object with the same row objects or values does not trigger another upload.
+ * Changing a row identity, a bindings value, apiKey, or graphistryHost starts a new upload
+ * and cancels the one in flight.
+ */
 const ETLUploader = (props) => {
 
     console.warn('ETLUploader will be switching to JWT based methods');
@@ -143,27 +145,54 @@ const ETLUploader = (props) => {
         apiKey, graphistryHost
     } = props;
 
-    const prevEdges = usePrevious(edges);
-    const prevNodes = usePrevious(nodes);
-    const prevBindings = usePrevious(bindings);
-
-    const hasDatasetOrUnchangedGraph = typeof dataset === 'string' || (
-        shallowEqual(prevEdges, edges) &&
-        shallowEqual(prevNodes, nodes) &&
-        shallowEqual(prevBindings, bindings));
-
-    const lacksGraphConfig = !edges ||
-        !edges.length ||
-        !apiKey ||
-        !bindings ||
-        !bindings.sourceField ||
-        !bindings.destinationField || (
-            !bindings.idField && nodes && nodes.length);
+    const noGraph = { edges: undefined, nodes: undefined, bindings: undefined };
+    const upload = useRef({
+        graph: noGraph, apiKey: undefined, graphistryHost: undefined,
+        explicitDataset: undefined, sub: null
+    });
+    useEffect(() => () => {
+        const current = upload.current;
+        if (current.sub) current.sub.unsubscribe();
+        upload.current = {
+            graph: noGraph, apiKey: undefined, graphistryHost: undefined,
+            explicitDataset: undefined, sub: null
+        };
+    }, []);
 
     useEffect(() => {
-        if (hasDatasetOrUnchangedGraph) {
+        const current = upload.current;
+        if (typeof dataset === 'string') {
+            if (current.sub) current.sub.unsubscribe();
+            if (current.explicitDataset !== dataset || current.sub) {
+                upload.current = {
+                    graph: noGraph, apiKey, graphistryHost,
+                    explicitDataset: dataset, sub: null
+                };
+            }
             return;
         }
+
+        const sameGraph = shallowEqual(current.graph.edges, edges) &&
+            shallowEqual(current.graph.nodes, nodes) &&
+            shallowEqual(current.graph.bindings, bindings);
+        const sameConnection = current.apiKey === apiKey &&
+            current.graphistryHost === graphistryHost;
+        if (sameGraph && sameConnection && current.explicitDataset === undefined) return;
+
+        if (current.sub) current.sub.unsubscribe();
+        const request = {
+            graph: { edges, nodes, bindings }, apiKey, graphistryHost,
+            explicitDataset: undefined, sub: null
+        };
+        upload.current = request;
+
+        const lacksGraphConfig = !edges ||
+            !edges.length ||
+            !apiKey ||
+            !bindings ||
+            !bindings.sourceField ||
+            !bindings.destinationField || (
+                !bindings.idField && nodes && nodes.length);
         if (lacksGraphConfig) {
             setLoading(false);
             setDataset(null);
@@ -178,22 +207,18 @@ const ETLUploader = (props) => {
         const name = createGraphName();
         const payload = { type, name, graph: edges, labels: nodes, bindings };
         // The URL carries the API key and the payload carries the user's graph: neither is logged.
-        const url = `${graphistryHost || ''}/etl${''
-            }?key=${encodeURIComponent(apiKey)
-            }&apiversion=1${''
-            }&agent=${encodeURIComponent(`'client-api-react'`)}`
-        const sub = ajax({
+        const url = (graphistryHost || '') + '/etl?key=' + encodeURIComponent(apiKey) +
+            '&apiversion=1&agent=' + encodeURIComponent("'client-api-react'");
+        request.sub = ajax({
             url,
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: payload
         })
             .pipe(
-                tap(({ response }) => {
-                    if (response && response.success) {
-                        setLoading(!props.showSplashScreen)
-                        return response;
-                    } else {
+                map(({ response }) => response),
+                tap((response) => {
+                    if (!response || !response.success) {
                         console.error('upload failed', response);
                         throw new Error('Error uploading graph');
                     }
@@ -202,31 +227,26 @@ const ETLUploader = (props) => {
             )
             .subscribe({
                 next(response) {
+                    if (upload.current !== request) return;
                     setLoading(false);
                     setDataset(response.dataset);
                 },
                 error(error) {
+                    if (upload.current !== request) return;
                     setLoading(false);
                     setDataset(null);
                     setLoadingMessage('Error uploading graph');
                     console.error('error uploading graph', error);
                 }
             });
-
-        return () => {
-            sub.unsubscribe();
-        }
-
     }, [
         dataset, edges, nodes, bindings,
-        prevEdges, prevNodes, prevBindings,
         apiKey, graphistryHost,
         setLoading, setDataset, setLoadingMessage,
     ]);
 
     return null;
 };
-
 
 function propsToCommands({ g, props, prevState, axesMap, tolerateLoadErrors, initial = false, hasExplicitBackgroundColor = true }) {
 
