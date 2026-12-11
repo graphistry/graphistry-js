@@ -1,0 +1,17 @@
+{
+  "name": "@graphistry/private-surface-consumer-candidate",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Locked third-party dependencies and peers of the candidate packages for the R4 probe consumer; baseline-surface-differential.mjs unpacks the candidate tarballs over this tree and fails if a declared dependency is not satisfied.",
+  "dependencies": {
+    "@graphistry/falcor-json-graph": "^2.9.10",
+    "@graphistry/falcor-model-rxjs": "2.11.0",
+    "@graphistry/falcor-socket-datasource": "2.11.3",
+    "prop-types": ">=15.6.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "rxjs": "7.8.2",
+    "shallowequal": "1.1.0",
+    "uuid": "11.1.1"
+  }
+}

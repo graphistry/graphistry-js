@@ -55,8 +55,9 @@ builds, and runs the fixture's own `npm test` on the output:
 | `rollup4` | Rollup 4 + node-resolve/commonjs | ESM-only bundle loads and server-renders both entry points |
 | `next-app-router` | Next.js 15 App Router, React 19 | `next build` prerenders a server component that renders a `'use client'` wrapper around `<Graphistry>` and `GraphistryProvider` |
 
-webpack 4 and Jest 27 ignore package `exports`, so they import the hooks from
-`@graphistry/client-api-react/dist/hooks.cjs`; the `/hooks` subpath needs an exports-aware resolver.
+webpack 4 and Jest 27 ignore package `exports`; they resolve `@graphistry/client-api-react/hooks`
+through the package's `hooks/package.json` stub (`main` is the CommonJS hooks build, `module` the
+`.js` ESM build that webpack 4 can read).
 
 ```sh
 A5_PACK_DIR=/tmp/a5-packages npm run test:framework-consumers
@@ -74,6 +75,13 @@ and built artifacts; `run-packed-differential.sh` runs it for every pinned basel
 `updateSetting`, and `updateZoom` export, every React binding and panel transition, and a graphURL
 matrix. It fails on unapproved differences; expected behavior changes are pinned to #208 fixes in
 the report.
+
+The package-surface differential installs its probe consumers from lockfiles in `surface-consumers/`:
+one directory per `baselineRuns` key (the four published packages plus React; their locked integrity
+must equal the sha256-pinned baseline tarballs) and `candidate/` (the candidate's third-party
+dependencies and peers, over which the candidate tarballs are unpacked; a declared dependency the
+lock does not satisfy fails). When adding a baseline, add its directory and run
+`npm install --package-lock-only` there; refresh `candidate/` when package dependencies change.
 
 ## Reference apps
 

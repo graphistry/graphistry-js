@@ -1,0 +1,14 @@
+{
+  "name": "@graphistry/private-surface-consumer-baseline",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Locked R4 probe consumer for one pinned baseline: the four published packages plus React for the React package peers. baseline-surface-differential.mjs checks that the locked package integrity equals the sha256-pinned baseline tarball.",
+  "dependencies": {
+    "@graphistry/client-api": "5.1.8",
+    "@graphistry/client-api-react": "5.1.8",
+    "@graphistry/js-upload-api": "5.1.8",
+    "@graphistry/node-api": "5.1.8",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  }
+}

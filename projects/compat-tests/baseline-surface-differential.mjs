@@ -8,7 +8,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,6 +40,11 @@ const allowed = new Map((baselinePolicy.entries || []).map(({ id, reason }) => {
   assert.ok(typeof reason === 'string' && reason.length > 10, `surface allowlist entry ${id} needs a written reason`);
   return [id, reason];
 }));
+
+// Probe consumers install from committed lockfiles (surface-consumers/<baseline>/ and
+// surface-consumers/candidate/), so no dependency floats between runs.
+const consumersDir = resolve(fileURLToPath(new URL('./surface-consumers/', import.meta.url)));
+const semver = createRequire(import.meta.url)('semver');
 
 const work = mkdtempSync(join(tmpdir(), 'graphistry-surface-'));
 const archiveFor = (dir, slug, version) => join(dir, `graphistry-${slug}-${version}.tgz`);
@@ -101,11 +107,49 @@ for (const slug of packageSlugs) {
   for (const specifier of [...candidates].sort()) specifiers.push({ package: name, specifier });
 }
 
+const integrityOf = (file) => `sha512-${createHash('sha512').update(readFileSync(file)).digest('base64')}`;
+function installLockedConsumer(side, consumerDir) {
+  const lockDir = join(consumersDir, side === 'baseline' ? baselineVersion : 'candidate');
+  if (!existsSync(join(lockDir, 'package-lock.json'))) {
+    throw new Error(`Missing locked probe consumer ${lockDir}; add package.json and package-lock.json for it (see compat-tests/README.md).`);
+  }
+  cpSync(join(lockDir, 'package.json'), join(consumerDir, 'package.json'));
+  cpSync(join(lockDir, 'package-lock.json'), join(consumerDir, 'package-lock.json'));
+  execFileSync('npm', ['ci', '--prefix', consumerDir, '--no-audit', '--no-fund'], { stdio: 'pipe' });
+  const lock = JSON.parse(readFileSync(join(consumerDir, 'package-lock.json'), 'utf8'));
+  if (side === 'baseline') {
+    // The baseline lock installs the published packages from the registry; tie each one to the
+    // sha256-pinned tarball that run-packed-differential.sh verified.
+    for (const slug of packageSlugs) {
+      const entry = lock.packages?.[`node_modules/${packageNames[slug]}`];
+      assert.equal(entry?.version, baselineVersion, `${lockDir} must lock ${packageNames[slug]}@${baselineVersion}`);
+      assert.equal(entry.integrity, integrityOf(archiveFor(baselineDir, slug, baselineVersion)), `${lockDir} locks different bytes for ${packageNames[slug]}@${baselineVersion} than the pinned baseline tarball`);
+    }
+    return;
+  }
+  // The candidate lock holds the candidate's third-party dependencies and peers; the candidate
+  // tarballs are unpacked over it. Every declared dependency must be satisfied by the locked tree.
+  for (const slug of packageSlugs) {
+    const target = join(consumerDir, 'node_modules', packageNames[slug]);
+    rmSync(target, { recursive: true, force: true });
+    mkdirSync(target, { recursive: true });
+    execFileSync('tar', ['-xzf', archiveFor(candidateDir, slug, candidateVersion), '--strip-components=1', '-C', target]);
+  }
+  for (const slug of packageSlugs) {
+    const manifest = JSON.parse(readFileSync(join(consumerDir, 'node_modules', packageNames[slug], 'package.json'), 'utf8'));
+    for (const [name, range] of Object.entries({ ...manifest.peerDependencies, ...manifest.dependencies })) {
+      if (Object.values(packageNames).includes(name)) continue;
+      const file = join(consumerDir, 'node_modules', name, 'package.json');
+      const installed = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).version : null;
+      assert.ok(installed && semver.satisfies(installed, range), `${packageNames[slug]} needs ${name}@${range} but ${lockDir} locks ${installed || 'nothing'}; update that lockfile.`);
+    }
+  }
+}
+
 function probe(side) {
   const consumerDir = join(work, `consumer-${side}`);
   mkdirSync(consumerDir, { recursive: true });
-  const tarballs = packageSlugs.map((slug) => (side === 'baseline' ? archiveFor(baselineDir, slug, baselineVersion) : archiveFor(candidateDir, slug, candidateVersion)));
-  execFileSync('npm', ['install', '--prefix', consumerDir, '--no-audit', '--no-fund', '--no-package-lock', ...tarballs, 'react@18.3.1', 'react-dom@18.3.1'], { stdio: 'pipe' });
+  installLockedConsumer(side, consumerDir);
   const probeFile = join(consumerDir, 'surface-probe.mjs');
   writeFileSync(probeFile, `
     import { createRequire } from 'node:module';
