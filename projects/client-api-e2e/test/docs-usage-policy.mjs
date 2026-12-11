@@ -14,16 +14,16 @@ const reportOnlyHubSignaturePatterns = [
     ['no-GL renderer', /(?:no|missing|unavailable|failed to create).{0,40}(?:webgl|gl)\s*renderer|(?:webgl|gl)\s*renderer.{0,40}(?:unavailable|missing|not found|failed)/i],
     ['getParameter', /\bgetParameter\b/i],
     ['context loss', /webglcontextlost|context\s+lost|context\s+loss|context_loss_webgl/i],
-    ['no-GL', /\bno\s+(?:web\s*gl|webgl(?:\s*2)?|gl|gpu)\b|\b(?:cannot|could not|unable to|failed to|not supported|unavailable|disabled)\s+(?:initialize\s+|create\s+)?(?:web\s*gl|webgl(?:\s*2)?|gl|gpu)\b|\b(?:webgl(?:\s*2)?|web\s*gl|gl|gpu)\b.{0,60}\b(?:not supported|unavailable|failed|disabled)\b/i],
+    ['no-GL', /\bno\s+(?:web\s*gl|webgl(?:\s*2)?|gl)(?:\s+context)?\b|\b(?:web\s*gl|webgl(?:\s*2)?|gl)\b.{0,60}\b(?:not supported|unavailable|disabled|no context)\b|\b(?:not supported|unavailable|disabled)\b.{0,60}\b(?:web\s*gl|webgl(?:\s*2)?|gl)\b/i],
 ];
 
 function recordText(record) {
-    return [record.text, record.error].filter(Boolean).join('\n');
+    return [record.text, record.error, record.stack].filter(Boolean).join('\n');
 }
 
 export function classifyHubVizSignature(record) {
     if (record.frameRole !== 'viz' && record.role !== 'viz') return null;
-    const text = [recordText(record), record.url].filter(Boolean).join('\n');
+    const text = recordText(record);
     return reportOnlyHubSignaturePatterns.find(([, pattern]) => pattern.test(text))?.[0] ?? null;
 }
 

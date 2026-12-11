@@ -79,6 +79,10 @@ test('documented WebGL signatures are report-only by class; unknown Hub errors s
     assert.equal(classifyHubVizSignature({ frameRole: 'viz', text: 'WebGL2 initialization failed' }), 'WebGL2 init');
     assert.deepEqual(classifyHubVizError({ frameRole: 'viz', text: 'Hub introduced a new error' }), { policy: 'fail', signatureClass: 'new Hub signature', reviewBy: null });
     assert.equal(classifyHubVizSignature({ frameRole: 'storybook-preview', text: 'WebGL Context Loss' }), null);
+    assert.equal(classifyHubVizSignature({ frameRole: 'viz', text: 'WebGL shader link failed' }), null);
+    assert.equal(classifyHubVizSignature({ frameRole: 'viz', text: 'GL draw failed: buffer too small' }), null);
+    assert.equal(classifyHubVizSignature({ frameRole: 'viz', text: 'Unknown graphics error', stack: 'at renderer (WebGL context unavailable)' }), 'no-GL');
+    assert.equal(classifyHubVizSignature({ frameRole: 'viz', text: 'Hub introduced a new error', url: 'https://hub.graphistry.com/graph/gl-webgl-unavailable' }), null);
 });
 
 test('only nightly viz-origin Hub aborts are report-only', () => {
