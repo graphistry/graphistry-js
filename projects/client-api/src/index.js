@@ -1962,7 +1962,7 @@ function initWorkbooks({ cache, cache2 }) {
     const value = cache || cache2 || null;
     const graph = value && (value.jsonGraph || value);
     const ids = Object.keys((graph && graph.workbooksById) || {}).sort();
-    return ids.length ? ids.join(',') : JSON.stringify(value);
+    return ids.length ? ids.join(',') : stringifyWithCircularReferences(value);
 }
 
 function initView({ cache, cache2 }) {
@@ -2133,19 +2133,23 @@ function aliasLegacyToplevels(o) {
 
 //Convenience functions that match the old API
 //(Deprecate?)
+function stringifyWithCircularReferences(value) {
+    const seen = new WeakSet();
+    return JSON.stringify(value, (_key, item) => {
+        if (item && typeof item === 'object') {
+            if (seen.has(item)) return '[Circular]';
+            seen.add(item);
+        }
+        return item;
+    });
+}
+
 function formatErrorDetail(error) {
     if (error && typeof error.message === 'string' && error.message) {
         return error.message;
     }
     try {
-        const seen = new WeakSet();
-        const serialized = JSON.stringify(error, (_key, value) => {
-            if (value && typeof value === 'object') {
-                if (seen.has(value)) return '[Circular]';
-                seen.add(value);
-            }
-            return value;
-        });
+        const serialized = stringifyWithCircularReferences(error);
         if (serialized !== undefined) return serialized;
     } catch (e) {
         // Fall through to a safe string representation for non-JSON error values.
@@ -2274,7 +2278,7 @@ export function graphistryJS(iFrame, { expectedOrigin: expectedOriginOption } = 
                                 // workbooks is read now: the Model built from this init later mutates its cache
                                 map(({ data: { cache, subscriptionAPIVersion }, cache: cache2, origin }) => {
                                     if (learnedOrigin === undefined) learnedOrigin = origin;
-                                    return ({ target, frameGeneration, cacheSignature: JSON.stringify(cache || cache2 || null),
+                                    return ({ target, frameGeneration, cacheSignature: stringifyWithCircularReferences(cache || cache2 || null),
                                         expectedOrigin: learnedOrigin, targetOrigin: frameOrigin(origin), cache, cache2, subscriptionAPIVersion,
                                         workbooks: initWorkbooks({ cache, cache2 }), view: initView({ cache, cache2 }) });
                                 }),

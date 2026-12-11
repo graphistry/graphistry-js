@@ -346,6 +346,31 @@ test('a repeated init from the same page keeps one state and one data source', a
     assert.strictEqual(messageListeners(), before, 'window message listeners left behind after unsubscribe');
 });
 
+test('a circular init cache does not trigger a retry error', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    frame.init = function () {
+        const cache = this.cache();
+        const first = {};
+        const second = {};
+        first['\x1ef_next'] = second;
+        second['\x1ef_prev'] = first;
+        cache.circularList = first;
+        this.toParent({ type: 'init', agent: 'graphistryjs', cache, subscriptionAPIVersion: 1 });
+    };
+    const logged = [];
+    const error = console.error;
+    console.error = (...args) => logged.push(args.map((value) => String(value)).join(' '));
+    try {
+        const a = connect(new FakeIframe(frame));
+        await waitFor(() => a.states.length >= 1, 'state after circular init cache', 3000);
+        assert.ok(!logged.some((line) => line.includes('Converting circular structure to JSON')),
+            `circular init cache caused a retry error: ${logged.join(' | ')}`);
+        a.sub.unsubscribe();
+    } finally {
+        console.error = error;
+    }
+});
+
 test('partial inits of the same workbook (as the page streams its first read) give one state', async () => {
     const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
     const iframe = new FakeIframe(frame);
