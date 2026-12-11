@@ -2133,6 +2133,30 @@ function aliasLegacyToplevels(o) {
 
 //Convenience functions that match the old API
 //(Deprecate?)
+function formatErrorDetail(error) {
+    if (error && typeof error.message === 'string' && error.message) {
+        return error.message;
+    }
+    try {
+        const seen = new WeakSet();
+        const serialized = JSON.stringify(error, (_key, value) => {
+            if (value && typeof value === 'object') {
+                if (seen.has(value)) return '[Circular]';
+                seen.add(value);
+            }
+            return value;
+        });
+        if (serialized !== undefined) return serialized;
+    } catch {
+        // Fall through to a safe string representation for non-JSON error values.
+    }
+    try {
+        return String(error);
+    } catch {
+        return 'unprintable error';
+    }
+}
+
 function addCallbacks(obs, target) {
 
     if (!target) {
@@ -2291,7 +2315,7 @@ export function graphistryJS(iFrame, { expectedOrigin: expectedOriginOption } = 
                                 (result) => { console.debug('client new observable next', result); subscriber.next(result); },
                                 (error) => {
                                     // keep the frame's error: it is what the retry log shows
-                                    const detail = (error && error.message) || JSON.stringify(error);
+                                    const detail = formatErrorDetail(error);
                                     subscriber.error(Object.assign(new Error(`iframe model initialization error: ${detail}`), { error }));
                                 },
                                 // Stay open after the first read: this state's data source must keep working

@@ -654,6 +654,27 @@ test('a failed first read is retried and its error detail is logged', async () =
     }
 });
 
+test('a circular first-read error is reported safely and retried', async () => {
+    const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
+    frame.init = function () { this.toParent({ type: 'init', agent: 'graphistryjs', cache: {}, subscriptionAPIVersion: 1 }); };
+    frame.failNextGet = {};
+    frame.failNextGet.self = frame.failNextGet;
+    const logged = [];
+    const error = console.error;
+    console.error = (...args) => logged.push(args.map((value) => value && value.message ? value.message : String(value)).join(' '));
+    try {
+        const a = connect(new FakeIframe(frame));
+        await waitFor(() => a.states.length >= 1, 'state after circular error retry', 3000);
+        assert.ok(logged.some((line) => line.includes('iframe model initialization error:') && line.includes('[Circular]')),
+            `circular error detail was not reported safely: ${logged.join(' | ')}`);
+        assert.ok(!logged.some((line) => line.includes('Converting circular structure to JSON')),
+            `error reporting attempted to JSON-stringify a circular value: ${logged.join(' | ')}`);
+        a.sub.unsubscribe();
+    } finally {
+        console.error = error;
+    }
+});
+
 test('resetIcons and resetColor without a graph type reset points and edges; resetSize resets points', async () => {
     const frame = new FakeFrame({ workbook: 'w1', view: 'v1' });
     const a = connect(new FakeIframe(frame));
