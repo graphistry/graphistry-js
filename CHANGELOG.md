@@ -34,6 +34,10 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 * Removed logging of sensitive request, credential, token, URL, and upload-payload data from upload clients.
 * Removed the unused `crypto-browserify` dependency and updated the wrapper UUID dependency. The datasource still includes UUID 9, which has a moderate advisory.
 
+### Deprecated
+
+* Deprecated browser `Client` and `ClientPKey` constructors; use `@graphistry/node-api` on a trusted server. Removal is planned once server-issued tokens are available.
+
 ### Added
 
 * Added the `@graphistry/client-api-react/hooks` package subpath; see the React package guide for usage.

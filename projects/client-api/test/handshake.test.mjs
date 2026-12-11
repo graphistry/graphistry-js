@@ -11,7 +11,9 @@ globalThis.window = fakeWindow;
 console.debug = () => {};
 console.info = () => {};
 
-const { graphistryJS, labelUpdates, selectionUpdates, subscribeLabels, subscribeSelections, playUpdates, updateSetting, encodeAxis } = await import('../src/index.js');
+const { Client, ClientPKey, graphistryJS, labelUpdates, selectionUpdates, subscribeLabels, subscribeSelections, playUpdates, updateSetting, encodeAxis } = await import('../src/index.js');
+const { Client: NodeClient, ClientPKey: NodeClientPKey } = await import('../../node-api/dist/index.js');
+fakeWindow.fetch = async () => { throw new Error('credential-client constructor test must not send requests'); };
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -35,6 +37,37 @@ const messageEvent = (data, source, origin) => {
 };
 
 const viewPath = (g) => g.view.getPath().join('.');
+
+test('browser credential clients warn once; node-api clients do not warn and constructors retain defaults', async () => {
+    const warnings = [];
+    const originalWarn = console.warn;
+    console.warn = (...args) => warnings.push(args.map(String).join(' '));
+    try {
+        const browserClient = new Client('', '');
+        const secondBrowserClient = new Client('', '');
+        const browserPKey = new ClientPKey('', '');
+        assert.strictEqual(browserClient.host, 'hub.graphistry.com');
+        assert.strictEqual(browserClient.protocol, 'https');
+        assert.strictEqual(browserClient.agent, '@graphistry/client-api');
+        assert.strictEqual(browserClient.isServerConfigured(), false);
+        assert.strictEqual(secondBrowserClient.checkStale('', '', 'https', 'hub.graphistry.com'), false);
+        assert.strictEqual(browserPKey.agent, '@graphistry/client-api');
+        assert.strictEqual(browserPKey.isServerConfigured(), false);
+        assert.strictEqual(browserPKey.checkStale('', '', 'https', 'hub.graphistry.com'), false);
+        assert.strictEqual(warnings.length, 1, 'both browser constructors warn only once per process');
+        assert.match(warnings[0], /@graphistry\/node-api/);
+        assert.match(warnings[0], /trusted server/);
+        assert.match(warnings[0], /server-issued tokens/);
+
+        const nodeClient = new NodeClient('', '');
+        const nodePKey = new NodeClientPKey('', '');
+        assert.strictEqual(nodeClient.agent, '@graphistry/node-api');
+        assert.strictEqual(nodePKey.agent, '@graphistry/node-api');
+        assert.strictEqual(warnings.length, 1, 'node-api constructors do not emit the browser deprecation warning');
+    } finally {
+        console.warn = originalWarn;
+    }
+});
 
 // Subscribe to graphistryJS(iframe), collecting every emitted state.
 function connect(iframe, options) {

@@ -8,6 +8,13 @@ import { advanceInitState, areSameInit, isAllowedFrameEvent } from './frame-poli
 
 
 const CLIENT_SUBSCRIPTION_API_VERSION = 1;
+let warnedBrowserCredentialClientDeprecation = false;
+
+function warnBrowserCredentialClientDeprecation() {
+    if (warnedBrowserCredentialClientDeprecation) return;
+    warnedBrowserCredentialClientDeprecation = true;
+    console.warn('@graphistry/client-api Client and ClientPKey are deprecated for browser use. Use @graphistry/node-api on a trusted server for credentialed uploads; removal is planned once server-issued tokens are available.');
+}
 
 // Warning: must export variable seperately from declaration as workaround for JSDoc parsing error
 
@@ -43,10 +50,12 @@ export { NodeFile };
  * Class wrapping @graphistry/js-upload-api::Client for client->server File and Dataset uploads using username and password authentication.
  * @global
  * @extends ClientBase
+ * @deprecated Browser credentialed uploads expose secrets in browser code. Use `@graphistry/node-api` on a trusted server. Planned for removal once server-issued tokens are available.
  */
 class Client extends ClientBase {
     /**
      * Create a Client
+     * @deprecated Use `@graphistry/node-api` on a trusted server for credentialed uploads.
      * @constructor
      * @param {string} username - Graphistry server username
      * @param {string} password - Graphistry server password
@@ -69,6 +78,7 @@ class Client extends ClientBase {
         clientProtocolHostname,
         version
     ) {
+        warnBrowserCredentialClientDeprecation();
         // console.debug('new client', { username }, { password }, { protocol }, { host }, { clientProtocolHostname }, { version });
         super(
             username, password, org,
@@ -86,6 +96,7 @@ export { Client };
 class ClientPKey extends ClientPKeyBase {
     /**
      * Create a Client
+     * @deprecated Use `@graphistry/node-api` on a trusted server for credentialed uploads.
      * @constructor
      * @param {string} personalKeyId - Graphistry server personal key ID
      * @param {string} personalKeySecret - Graphistry server personal key secret
@@ -108,6 +119,7 @@ class ClientPKey extends ClientPKeyBase {
         clientProtocolHostname,
         version
     ) {
+        warnBrowserCredentialClientDeprecation();
         // console.debug('new client', { personalKeyId }, { personalKeySecret }, { protocol }, { host }, { clientProtocolHostname }, { version });
         super(
             personalKeyId, personalKeySecret, org,
