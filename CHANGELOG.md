@@ -52,29 +52,38 @@ The Node client uses the global `fetch` and no longer depends on `node-fetch-com
 "engines": { "node": ">=18" }
 ```
 
-#### Upload errors reject with `GraphistryHttpError`
+#### Upload requests reject with `GraphistryHttpError`
 
-Non-2xx responses from file and dataset uploads now reject with `GraphistryHttpError` instead of resolving with the error body. The parsed body is on `error.response` and the HTTP status on `error.status`. The diagnostic fields are still set before the rejection: `file.fileCreateResponse`, `file.fileUploadResponse` and `dataset.getCreateDatasetResponse()`.
+The low-level request calls change: `client.post()`, `file.createFile()`, `file.uploadData()` and dataset creation now reject with `GraphistryHttpError` on a non-2xx response instead of resolving with the error body. The parsed body is on `error.response` and the HTTP status on `error.status`; the diagnostic fields are still set before the rejection (`file.fileCreateResponse`, `file.fileUploadResponse`, `dataset.getCreateDatasetResponse()`).
 
 ```js
 import { GraphistryHttpError } from '@graphistry/node-api';
 
-// Before: a failed upload resolved; callers inspected the stored response afterwards
-await dataset.upload(client);
-if (!dataset.datasetID) console.error(dataset.getCreateDatasetResponse());
+// Before: a non-2xx response resolved with the error body
+const created = await file.createFile(client);
+if (!created.file_id) console.error(created);
 
-// After: a failed upload rejects
+// After: it rejects
 try {
-  await dataset.upload(client);
+  await file.createFile(client);
 } catch (error) {
   if (!(error instanceof GraphistryHttpError)) throw error;
-  console.error(error.status, error.response, dataset.getCreateDatasetResponse());
+  console.error(error.status, error.response, file.fileCreateResponse);
 }
+```
+
+The high-level `file.upload()` and `dataset.upload()` already rejected on failed requests and still do, but the error for an HTTP failure is now a `GraphistryHttpError` with a message such as `Graphistry request failed with HTTP 422 (api/v2/files/)`, instead of a plain `Error` with messages such as `File creation failed 1`, `File upload failed 2, check file.fileUploadResponse`, `Unexpected file creation response, check file._fileCreateResponse` or `Unexpected dataset response, check dataset._createDatasetResponse`. If you match on those messages, check `error instanceof GraphistryHttpError` and `error.status` instead.
+
+```js
+// Before
+try { await dataset.upload(client); } catch (error) { if (/File upload failed/.test(error.message)) retry(); }
+// After
+try { await dataset.upload(client); } catch (error) { if (error instanceof GraphistryHttpError && error.status >= 500) retry(); else throw error; }
 ```
 
 #### `fetchToken()` rejects with `GraphistryAuthError`
 
-`fetchToken()` rejects with `GraphistryAuthError` for an HTTP error (including 401) and for a 200 response without a token, instead of resolving `undefined`. Privacy failures keep their public message and keep the HTTP error as `cause`.
+`fetchToken()` rejects with `GraphistryAuthError` for an HTTP error with a JSON body (including 401) and for a 200 response without a token, instead of resolving `undefined`. A non-JSON error body, such as a proxy's HTML 502 page, rejects with `GraphistryResponseError`. Privacy failures keep their public message and keep the HTTP error as `cause`.
 
 ```js
 import { GraphistryAuthError } from '@graphistry/node-api';
