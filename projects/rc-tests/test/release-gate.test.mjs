@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { changelogHasHeading, compareVersions, deriveDistTag, parseVersion, runChecks, tarballIntegrity } from '../../../tools/release-gate.mjs';
+import { changelogHasHeading, checkOrder, compareVersions, deriveDistTag, parseVersion, runChecks, tarballIntegrity } from '../../../tools/release-gate.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const gateScript = resolve(here, '../../../tools/release-gate.mjs');
@@ -138,4 +138,50 @@ test('CLI writes outputs on success and exits 1 on a gate failure', async () => 
     const integrity = await runCli(['integrity', tarball]);
     assert.equal(integrity.stdout.trim(), tarballIntegrity(tarball));
     assert.match(integrity.stdout, /^sha512-[A-Za-z0-9+/]+=*\n$/);
+});
+
+test('dry-run mode: already-published and missing heading are warnings; semver and dist-tag still fail', async () => {
+    // A validation dispatch on master: Dev heading only, version already published.
+    const master = writeChangelog('## Dev\n');
+    const dry = await runChecks({ version: '1.0.0', changelog: master, registry, mode: 'dry-run' });
+    assert.deepEqual(dry.failures, []);
+    assert.equal(dry.warnings.length, 5, '4 already-published warnings + 1 missing heading');
+    assert.equal(dry.distTag, 'latest');
+    const publish = await runChecks({ version: '1.0.0', changelog: master, registry, mode: 'publish' });
+    assert.equal(publish.failures.length, 5);
+    assert.deepEqual(publish.warnings, []);
+    const badSemver = await runChecks({ version: '1.0', changelog: master, registry, mode: 'dry-run' });
+    assert.match(badSemver.failures[0], /not valid semver/);
+    const badTag = await runChecks({ version: '1.1.0-rc.1', tag: 'latest', changelog: master, registry, mode: 'dry-run' });
+    assert.ok(badTag.failures.some((line) => /must publish under dist-tag next/.test(line)));
+    const mismatch = await runChecks({ version: '0.9.4', tag: 'latest', changelog: master, registry, mode: 'dry-run' });
+    assert.ok(mismatch.failures.some((line) => /does not match the derived dist-tag "backport"/.test(line)));
+    await assert.rejects(runChecks({ version: '1.0.1', changelog: master, registry, mode: 'maybe' }), /Unknown gate mode/);
+});
+
+test('CLI dry-run exits 0 with warnings; publish mode exits 1', async () => {
+    const master = writeChangelog('## Dev\n');
+    const dry = await runCli(['check', '--version', '1.0.0', '--mode', 'dry-run', '--changelog', master, '--registry', registry]);
+    assert.equal(dry.status, 0, dry.stderr);
+    assert.match(dry.stdout, /::warning::Release gate \(dry-run, not publishing\): @graphistry\/client-api@1\.0\.0 is already published/);
+    assert.match(dry.stdout, /Release gate PASS \(dry-run, 5 warning\(s\)\)/);
+    const publish = await runCli(['check', '--version', '1.0.0', '--mode', 'publish', '--changelog', master, '--registry', registry]);
+    assert.equal(publish.status, 1);
+    const badTag = await runCli(['check', '--version', '1.1.0-rc.1', '--mode', 'dry-run', '--tag', 'latest', '--changelog', master, '--registry', registry]);
+    assert.equal(badTag.status, 1, 'dist-tag problems fail even in dry-run');
+});
+
+test('order re-check before publish', async () => {
+    assert.equal(checkOrder({ version: '1.1.0', tag: 'latest', latest: '1.0.0' }), null);
+    assert.equal(checkOrder({ version: '1.1.0', tag: 'latest', latest: '1.1.0' }), null, 'a re-run after a partial publish passes');
+    assert.equal(checkOrder({ version: '1.1.0', tag: 'latest', latest: '' }), null, 'a new package has no latest');
+    assert.match(checkOrder({ version: '1.1.0', tag: 'latest', latest: '1.2.0' }), /latest moved to 1\.2\.0/);
+    assert.equal(checkOrder({ version: '0.9.4', tag: 'backport', latest: '1.0.0' }), null);
+    assert.match(checkOrder({ version: '1.3.0', tag: 'backport', latest: '1.0.0' }), /no longer below/);
+    assert.equal(checkOrder({ version: '1.1.0-rc.2', tag: 'next', next: '1.1.0-rc.1' }), null);
+    assert.match(checkOrder({ version: '1.1.0-rc.1', tag: 'next', next: '1.1.0-rc.2' }), /next moved to 1\.1\.0-rc\.2/);
+    assert.match(checkOrder({ version: '1.1.0', tag: 'next' }), /Only prereleases/);
+    const cli = await runCli(['order', '--version', '1.1.0', '--tag', 'latest', '--latest', '1.2.0', '--next', '']);
+    assert.equal(cli.status, 1);
+    assert.match(cli.stderr, /Release order check FAILED/);
 });

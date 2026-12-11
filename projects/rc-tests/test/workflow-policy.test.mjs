@@ -109,6 +109,27 @@ assert.equal(pack.outputs.differential_report, '${{ steps.versions.outputs.diffe
 assert.equal(liveRun.env.A5_DIFFERENTIAL_REPORT, '${{ runner.temp }}/${{ needs.candidate-pack.outputs.differential_report }}');
 assert.equal(consumerRun.env.BASELINE_VERSION, '${{ needs.candidate-pack.outputs.baseline_version }}');
 
+// Gate mode: only a publishing dispatch makes the publish-only checks fatal.
+assert.equal(gate.env.GATE_MODE, "${{ github.event_name == 'workflow_dispatch' && inputs.enable_publish == true && 'publish' || 'dry-run' }}");
+assert.match(gate.run, /--mode "\$GATE_MODE"/);
+assert.match(gateSource, /mode === 'publish' \? failures : warnings/, 'only the publish-only checks may become warnings');
+
+// Publish waits for every test job, and its condition cannot bypass a failed or cancelled dependency.
+for (const job of ['candidate-pack', 'candidate-consumers', 'candidate-live', 'candidate-react-live']) {
+    assert.ok(publish.needs.includes(job), `publish must need ${job}`);
+}
+for (const job of [publish, smoke]) assert.doesNotMatch(normalize(job.if), /always\(\)|cancelled\(\)|failure\(\)|success\(\)/, 'publish conditions must not override failed or cancelled needs');
+
+// Release race: one publish at a time, never cancelled, and the dist-tag order is re-checked right
+// before each npm publish.
+assert.equal(publish.concurrency?.group, 'npm-publish-graphistry');
+assert.equal(publish.concurrency?.['cancel-in-progress'], false, 'a running publish must never be cancelled');
+const orderIndex = publishStep.run.indexOf('tools/release-gate.mjs order');
+assert.ok(orderIndex > 0 && orderIndex < publishStep.run.indexOf('npm publish "$tarball"'), 'the dist-tag order re-check must run right before npm publish');
+assert.match(publishStep.run, /current_tag "\$package" latest/);
+assert.match(publishStep.run, /current_tag "\$package" next/);
+assert.ok(publish.steps.some((step) => step.uses === 'actions/checkout@v7' && step.with?.['persist-credentials'] === false), 'publish checks out the release gate without persisted credentials');
+
 // Publish passes the derived dist-tag explicitly and is idempotent per package.
 assert.equal(publishStep.env.DIST_TAG, '${{ needs.candidate-pack.outputs.dist_tag }}');
 assert.match(publishStep.run, /npm publish "\$tarball" --access public --provenance --registry https:\/\/registry\.npmjs\.org --tag "\$DIST_TAG"/);

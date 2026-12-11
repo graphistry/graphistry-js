@@ -16,14 +16,14 @@ const script = workflow.jobs.publish.steps.find((step) => String(step.run || '')
 const slugs = ['js-upload-api', 'client-api', 'client-api-react', 'node-api'];
 const version = '1.4.0';
 
-// Fake npm: `view` answers from $FAKE_REGISTRY/<package>@<version> with "/" replaced by "_"
-// (missing file -> E404, or ECONNRESET when $FAKE_REGISTRY/network-error exists); every call is
+// Fake npm: `view <spec> <field>` answers from $FAKE_REGISTRY/<spec>__<field> with "/" replaced by
+// "_" (missing file -> E404, or ECONNRESET when $FAKE_REGISTRY/network-error exists); every call is
 // logged to $FAKE_LOG.
 const fakeNpm = `#!/usr/bin/env bash
 if [[ "$1" == "--version" ]]; then echo fake; exit 0; fi
 echo "$*" >> "$FAKE_LOG"
 if [[ "$1" == "view" ]]; then
-  file="$FAKE_REGISTRY/\${2//\\//_}"
+  file="$FAKE_REGISTRY/\${2//\\//_}__$3"
   if [[ -f "$file" ]]; then cat "$file"; exit 0; fi
   if [[ -f "$FAKE_REGISTRY/network-error" ]]; then echo "npm error code ECONNRESET" >&2; exit 1; fi
   echo "npm error code E404" >&2; exit 1
@@ -51,6 +51,7 @@ function setup({ prerelease = false } = {}) {
 
 function run(ctx, distTag) {
     const result = spawnSync('bash', ['-c', script], {
+        cwd: resolve(here, '../../..'),
         encoding: 'utf8',
         env: { ...process.env, PATH: `${ctx.bin}:${process.env.PATH}`, RUNNER_TEMP: ctx.temp, CANDIDATE_VERSION: ctx.candidate, DIST_TAG: distTag, FAKE_REGISTRY: ctx.registry, FAKE_LOG: ctx.log },
     });
@@ -59,7 +60,8 @@ function run(ctx, distTag) {
     return { ...result, publishes: log.split('\n').filter((line) => line.startsWith('publish ')) };
 }
 
-const published = (ctx, slug, value) => writeFileSync(join(ctx.registry, `@graphistry_${slug}@${ctx.candidate}`), `${value}\n`);
+const published = (ctx, slug, value) => writeFileSync(join(ctx.registry, `@graphistry_${slug}@${ctx.candidate}__dist.integrity`), `${value}\n`);
+const distTag = (ctx, slug, tag, value) => writeFileSync(join(ctx.registry, `@graphistry_${slug}__dist-tags.${tag}`), `${value}\n`);
 const files = (result) => result.publishes.map((line) => line.split(' ')[1].split('/').pop());
 
 test('publishes every unpublished package with an explicit --tag in dependency order', () => {
@@ -114,4 +116,27 @@ test('fails: missing or unexpected dist-tag, and a prerelease outside next', () 
     assert.equal(ok.status, 0, ok.stderr);
     assert.equal(ok.publishes.length, 4);
     for (const line of ok.publishes) assert.match(line, /--tag next$/);
+});
+
+test('re-checks dist-tag order right before each publish', () => {
+    const ok = setup();
+    for (const slug of slugs) distTag(ok, slug, 'latest', '1.3.9');
+    const passed = run(ok, 'latest');
+    assert.equal(passed.status, 0, passed.stderr);
+    assert.equal(passed.publishes.length, 4);
+
+    const raced = setup();
+    distTag(raced, 'js-upload-api', 'latest', '1.3.9');
+    distTag(raced, 'client-api', 'latest', '1.5.0');
+    const failed = run(raced, 'latest');
+    assert.equal(failed.status, 1);
+    assert.match(failed.stderr, /dist-tag latest moved to 1\.5\.0 since the release gate ran/);
+    assert.deepEqual(files(failed), [`graphistry-js-upload-api-${version}.tgz`], 'publishing stops at the package whose latest moved');
+
+    const pre = setup({ prerelease: true });
+    distTag(pre, 'js-upload-api', 'next', '1.4.0-rc.2');
+    const nextRace = run(pre, 'next');
+    assert.equal(nextRace.status, 1);
+    assert.match(nextRace.stderr, /dist-tag next moved to 1\.4\.0-rc\.2/);
+    assert.deepEqual(nextRace.publishes, []);
 });

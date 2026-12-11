@@ -76,7 +76,10 @@ jobs:
         env:
           CANDIDATE_VERSION: ${{ steps.versions.outputs.candidate_version }}
           REQUESTED_DIST_TAG: ${{ inputs.dist_tag }}
-        run: node tools/release-gate.mjs check --version "$CANDIDATE_VERSION" --tag "${REQUESTED_DIST_TAG:-}" --changelog CHANGELOG.md --github-output "$GITHUB_OUTPUT"
+          # Only a dispatch with enable_publish can publish; every other run is a validation run whose
+          # already-published and CHANGELOG-heading findings are warnings. Semver and dist-tag still fail.
+          GATE_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.enable_publish == true && 'publish' || 'dry-run' }}
+        run: node tools/release-gate.mjs check --version "$CANDIDATE_VERSION" --mode "$GATE_MODE" --tag "${REQUESTED_DIST_TAG:-}" --changelog CHANGELOG.md --github-output "$GITHUB_OUTPUT"
       - name: Build and pack candidate without a tag
         env:
           A5_VERSION: ${{ steps.versions.outputs.candidate_version }}
@@ -227,6 +230,10 @@ jobs:
     if: >-
       ${{ vars.NPM_RELEASE_ENABLED == 'true' && github.event_name == 'workflow_dispatch' && inputs.enable_publish == true && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/release/')) }}
     runs-on: ubuntu-latest
+    # One publish at a time across runs; a running publish is never cancelled.
+    concurrency:
+      group: npm-publish-graphistry
+      cancel-in-progress: false
     environment:
       name: npm-release
     permissions:
@@ -249,6 +256,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           name: rc-packages-${{ needs.candidate-pack.outputs.candidate_version }}
@@ -275,6 +285,15 @@ jobs:
             exit 1
           fi
           echo "Publishing with npm $(npm --version) via OIDC Trusted Publishing under dist-tag $DIST_TAG"
+          # Current dist-tag of a package: empty when the package does not exist yet; other errors fail.
+          current_tag() {
+            local out
+            if out="$(npm view "@graphistry/$1" "dist-tags.$2" --registry https://registry.npmjs.org 2>"$RUNNER_TEMP/npm-tag.err")"; then
+              printf '%s' "$out"
+            else
+              grep -q E404 "$RUNNER_TEMP/npm-tag.err" || { cat "$RUNNER_TEMP/npm-tag.err" >&2; return 1; }
+            fi
+          }
           # Idempotent: re-running this job after a partial publish skips packages already published
           # with the tested tarball integrity and fails on any other published integrity.
           for package in js-upload-api client-api client-api-react node-api; do
@@ -293,6 +312,11 @@ jobs:
               echo "@graphistry/$package@$CANDIDATE_VERSION is published with integrity $published_integrity, not the tested $local_integrity." >&2
               exit 1
             fi
+            # Re-check the dist-tag order right before publishing: another release may have moved
+            # latest or next since the gate ran.
+            current_latest="$(current_tag "$package" latest)"
+            current_next="$(current_tag "$package" next)"
+            node tools/release-gate.mjs order --version "$CANDIDATE_VERSION" --tag "$DIST_TAG" --latest "$current_latest" --next "$current_next"
             npm publish "$tarball" --access public --provenance --registry https://registry.npmjs.org --tag "$DIST_TAG"
           done
 
