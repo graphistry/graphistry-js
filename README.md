@@ -13,7 +13,7 @@ Graphistry connects JavaScript apps with a broader graph intelligence ecosystem:
 | Upload files and datasets from a trusted Node.js service | [`@graphistry/node-api`](projects/node-api/README.md) | [Node API reference](https://graphistry.github.io/graphistry-js/node-tsdocs/) |
 | Query uploaded datasets with Cypher from a trusted Node.js service | [`@graphistry/node-api`](projects/node-api/README.md) | [Server-side Cypher guide](projects/js-upload-api/README.md#server-side-cypher-queries) |
 
-Install the package for the runtime you use; aligned packages work together. The React `/hooks` export was added in the release listed in [CHANGELOG.md](CHANGELOG.md); the Node client also exposes server-side Cypher queries as documented in its package guide. Package exports provide ESM/CommonJS declarations for supported Node and TypeScript resolvers.
+Install the package for the runtime you use; aligned packages work together. Upgrading from an earlier major release? Read the [upgrade guide](CHANGELOG.md#breaking-changes-60) first. The React `/hooks` export was added in the release listed in [CHANGELOG.md](CHANGELOG.md); the Node client also exposes server-side Cypher queries as documented in its package guide. Package exports provide ESM/CommonJS declarations for supported Node and TypeScript resolvers.
 
 ## Browser embed
 

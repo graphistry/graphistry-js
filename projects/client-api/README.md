@@ -6,6 +6,8 @@ Control a Graphistry visualization embedded in an iframe from browser JavaScript
 npm install @graphistry/client-api
 ```
 
+Upgrading from an earlier major release? The [upgrade guide](https://github.com/graphistry/graphistry-js/blob/master/CHANGELOG.md#breaking-changes-60) covers the package `exports` map, deep-import paths, and shared selection, label, and play subscriptions.
+
 ## Embed and interact
 
 ```html

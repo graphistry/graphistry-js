@@ -6,6 +6,8 @@ React components and hooks for embedding and interacting with Graphistry visuali
 npm install @graphistry/client-api-react
 ```
 
+Upgrading from an earlier major release? The [upgrade guide](https://github.com/graphistry/graphistry-js/blob/master/CHANGELOG.md#breaking-changes-60) covers the package `exports` map, the native ESM entry, deep-import paths, and shared subscriptions.
+
 ## Dashboard with selection table
 
 ```jsx
