@@ -145,8 +145,6 @@ const ETLUploader = (props) => {
     } = props;
 
     const noGraph = { edges: undefined, nodes: undefined, bindings: undefined };
-    const latestProps = useRef(props);
-    latestProps.current = props;
     const upload = useRef({
         graph: noGraph, apiKey: undefined, graphistryHost: undefined,
         explicitDataset: undefined, sub: null
@@ -228,26 +226,12 @@ const ETLUploader = (props) => {
             )
             .subscribe({
                 next(response) {
-                    const currentProps = latestProps.current;
-                    if (upload.current !== request ||
-                        typeof currentProps.dataset === 'string' ||
-                        currentProps.apiKey !== request.apiKey ||
-                        currentProps.graphistryHost !== request.graphistryHost ||
-                        !shallowEqual(currentProps.edges, request.graph.edges) ||
-                        !shallowEqual(currentProps.nodes, request.graph.nodes) ||
-                        !shallowEqual(currentProps.bindings, request.graph.bindings)) return;
+                    if (upload.current !== request) return;
                     setLoading(false);
                     setDataset(response.dataset);
                 },
                 error(error) {
-                    const currentProps = latestProps.current;
-                    if (upload.current !== request ||
-                        typeof currentProps.dataset === 'string' ||
-                        currentProps.apiKey !== request.apiKey ||
-                        currentProps.graphistryHost !== request.graphistryHost ||
-                        !shallowEqual(currentProps.edges, request.graph.edges) ||
-                        !shallowEqual(currentProps.nodes, request.graph.nodes) ||
-                        !shallowEqual(currentProps.bindings, request.graph.bindings)) return;
+                    if (upload.current !== request) return;
                     setLoading(false);
                     setDataset(null);
                     setLoadingMessage('Error uploading graph');

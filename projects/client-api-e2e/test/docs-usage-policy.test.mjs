@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-    classifyHubVizSignature, classifyKnownHubIssue, classifyHubVizError, isReportOnlyHubVizAbort,
+    classifyHubVizSignature, classifyKnownHubIssue, classifyHubVizError, isReportOnlyHubVizAbort, isReportOnlyHubErrorTelemetry,
     HUB_ISSUE_REVIEW_BY, SELECTION_HUB_ISSUE_REVIEW_BY,
 } from './docs-usage-policy.mjs';
 
@@ -36,8 +36,16 @@ test('reverseIndexIncomingEdges known Hub error requires exact undefined-length 
         label: 'known Hub issue', issueClass: 'reverseIndexIncomingEdges undefined length',
         reviewBy: HUB_ISSUE_REVIEW_BY, expired: false,
     });
+    const consoleRecord = { ...record, error: undefined, console: true, text: 'Uncaught ' + record.error };
+    assert.equal(classifyKnownHubIssue(consoleRecord, '2026-12-11').issueClass, 'reverseIndexIncomingEdges undefined length');
     assert.equal(classifyKnownHubIssue({ ...record, error: record.error.replace('reverseIndexIncomingEdges', 'otherFunction') }, '2026-12-11'), null);
     assert.equal(classifyKnownHubIssue({ ...record, frameRole: 'top' }, '2026-12-11'), null);
+    const buriedFrame = record.error.replace(
+        'at c2.reverseIndexIncomingEdges',
+        'at c2.unrelatedRenderer'
+    ).replace('at c2.renderSlowEffects', 'at c2.reverseIndexIncomingEdges');
+    assert.equal(classifyKnownHubIssue({ ...record, error: buriedFrame }, '2026-12-11'), null,
+        'reverseIndexIncomingEdges only in a later stack frame is not the documented issue');
 });
 
 test('documented WebGL signatures are report-only by class; unknown Hub errors stay unknown', () => {
@@ -55,6 +63,15 @@ test('documented WebGL signatures are report-only by class; unknown Hub errors s
         assert.equal(classifyHubVizSignature({ frameRole: 'viz', text }), expected, text);
     }
     assert.equal(classifyHubVizSignature({ frameRole: 'viz', text: 'Hub introduced a new error' }), null);
+    for (const text of [
+        'Failed to execute bufferData on WebGL2RenderingContext',
+        'WebGL2RenderingContext failed to execute bufferData',
+        'gpuBuffer allocation failed',
+        'notifyGPU was not found',
+    ]) {
+        assert.equal(classifyHubVizSignature({ frameRole: 'viz', text }), null, text);
+    }
+    assert.equal(classifyHubVizSignature({ frameRole: 'viz', text: 'WebGL2 initialization failed' }), 'WebGL2 init');
     assert.deepEqual(classifyHubVizError({ frameRole: 'viz', text: 'Hub introduced a new error' }), { policy: 'fail', signatureClass: 'new Hub signature', reviewBy: null });
     assert.equal(classifyHubVizSignature({ frameRole: 'storybook-preview', text: 'WebGL Context Loss' }), null);
 });
@@ -66,4 +83,30 @@ test('only nightly viz-origin Hub aborts are report-only', () => {
     assert.equal(isReportOnlyHubVizAbort({ mode: 'pr', kind: 'viz', role: 'viz', error: 'net::ERR_ABORTED' }), false);
     assert.equal(isReportOnlyHubVizAbort({ mode: 'nightly', kind: 'docs', role: 'viz', error: 'net::ERR_ABORTED' }), false);
     assert.equal(isReportOnlyHubVizAbort({ mode: 'nightly', kind: 'viz', role: 'viz', error: 'net::ERR_FAILED' }), false);
+});
+
+
+test('only nightly viz-origin Hub /error POST failures are report-only telemetry', () => {
+    const request = { mode: 'nightly', kind: 'viz', role: 'viz', method: 'POST', url: 'https://hub.graphistry.com/error' };
+    assert.equal(isReportOnlyHubErrorTelemetry(request), true);
+    for (const changes of [
+        { mode: 'pr' },
+        { role: 'top' },
+        { role: 'storybook-preview' },
+        { kind: 'docs' },
+        { method: 'GET' },
+        { url: 'https://hub.graphistry.com/error/' },
+        { url: 'https://hub.graphistry.com/graph/graph.html/error' },
+        { url: 'not a URL' },
+    ]) {
+        assert.equal(isReportOnlyHubErrorTelemetry({ ...request, ...changes }), false, JSON.stringify(changes));
+    }
+    // Error codes are deliberately not part of this predicate: all failure codes at this boundary count.
+    for (const error of ['net::ERR_INSUFFICIENT_RESOURCES', 'net::ERR_FAILED', 'net::ERR_ABORTED']) {
+        assert.equal(isReportOnlyHubErrorTelemetry({ ...request, error }), true, error);
+    }
+    for (const status of [400, 429, 500, 503]) {
+        assert.equal(isReportOnlyHubErrorTelemetry({ ...request, status }), true, 'HTTP ' + status);
+    }
+    assert.equal(isReportOnlyHubErrorTelemetry({ ...request, status: 204 }), false, 'successful POST response is not failure telemetry');
 });

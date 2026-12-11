@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { createVizStub } from './support/viz-stub.mjs';
-import { classifyHubVizSignature, classifyKnownHubIssue, classifyHubVizError, isReportOnlyHubVizAbort } from './docs-usage-policy.mjs';
+import { classifyHubVizSignature, classifyKnownHubIssue, classifyHubVizError, isReportOnlyHubVizAbort, isReportOnlyHubErrorTelemetry } from './docs-usage-policy.mjs';
 
 const { values: cli } = parseArgs({ options: { mode: { type: 'string' }, host: { type: 'string' } } });
 const mode = cli.mode || process.env.DOCS_USAGE_MODE || 'pr';
@@ -152,8 +152,10 @@ const skipped = [];
 const routeChecks = [];
 const screenshots = [];
 const storyRetries = [];
+const retried = [];
 const vizHttp = []; // nightly: Hub-origin browser errors, classified separately
 const hubVizAborts = []; // nightly: viz-origin Hub transport abort telemetry
+const hubErrorTelemetry = []; // nightly: failed viz-origin Hub /error POSTs, still signature-classified
 
 const isVizUrl = (url) => typeof url === 'string' && url.startsWith(vizPagePrefix);
 function classify(url) {
@@ -190,6 +192,34 @@ const browser = await chromium.launch({
   args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist'],
 });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1, serviceWorkers: 'block' });
+const webSocketInitiators = new Map();
+const workerInitiators = new Map();
+await context.exposeBinding('__docsUsageRecordWebSocket', (source, url) => {
+  const frame = source.frame;
+  const frameChain = [];
+  for (let current = frame; current; current = current.parentFrame()) frameChain.push(current.url());
+  const record = { initiatorFrame: frame.url(), role: frameRole(frame), frameChain };
+  const queue = webSocketInitiators.get(String(url)) || [];
+  queue.push(record);
+  webSocketInitiators.set(String(url), queue);
+});
+await context.exposeBinding('__docsUsageRegisterWorker', (source, url) => {
+  const ownerFrame = source.frame;
+  workerInitiators.set(String(url), {
+    initiatorFrame: 'dedicated worker created by ' + ownerFrame.url(),
+    role: 'worker',
+    frameChain: [ownerFrame.url()],
+  });
+});
+await context.addInitScript(() => {
+  const NativeWebSocket = window.WebSocket;
+  window.WebSocket = new Proxy(NativeWebSocket, {
+    construct(target, args, newTarget) {
+      try { window.__docsUsageRecordWebSocket?.(String(args[0])); } catch {}
+      return Reflect.construct(target, args, newTarget);
+    }
+  });
+});
 // Record the iframe protocol in every frame: the viz frame sees the ack, Falcor ops and subscriptions.
 await context.addInitScript(() => {
   const s = window.__docsUsage = { acks: 0, inits: 0, ops: [], subs: [] };
@@ -227,14 +257,19 @@ function recordRequest(request) {
   const url = request.url();
   const kind = classify(url);
   const parent = request.redirectedFrom();
+  const workerSource = workerInitiators.get(url);
   const record = {
     step, kind, method: request.method(), resourceType: request.resourceType(), url,
     redirectedFrom: parent ? parent.url() : null,
-    ...initiator(request),
+    ...(workerSource || initiator(request)),
   };
+  if (workerSource) workerInitiators.delete(url);
   requests.push(record);
   requestRecords.set(request, record);
-  if (kind === 'third' || kind === 'invalid') thirdParty.push(record);
+  if (kind === 'third' || kind === 'invalid') {
+    record.policyViolation = 'third-origin request forbidden';
+    thirdParty.push(record);
+  }
   const ownerPage = pageForRequest(request);
   if (ownerPage) {
     if (pagesBeingIntentionallyNavigated.has(ownerPage)) markIntentionalAbort(request, 'request started during page navigation');
@@ -280,13 +315,19 @@ await context.route('**/*', async (route) => {
   }
 });
 // Route every socket so allowed sockets are visible and PR mode can never reach real Hub.
-await context.routeWebSocket(() => true, (ws) => {
+await context.routeWebSocket(() => true, async (ws) => {
   const url = ws.url();
   const kind = classify(url);
   const realHubInPr = mode === 'pr' && new URL(url).hostname === new URL(HUB).hostname;
+  let source;
+  for (let attempt = 0; attempt < 25 && !source; attempt++) {
+    source = webSocketInitiators.get(url)?.shift();
+    if (!source) await sleep(20);
+  }
+  source = source || { initiatorFrame: '(unattributed websocket)', role: 'unknown', frameChain: [] };
   const record = {
     step, kind, method: 'WEBSOCKET', resourceType: 'websocket', url,
-    initiatorFrame: '(websocket source)', role: kind === 'viz' ? 'viz' : 'unknown', frameChain: [],
+    ...source,
   };
   requests.push(record);
   if (kind === 'third' || kind === 'invalid' || realHubInPr) {
@@ -303,7 +344,10 @@ context.on('response', (response) => {
   if (status >= 300 && status < 400) redirectResponses.push(record);
   if (status < 400) return;
   const kind = classify(response.url());
-  if (mode === 'nightly' && kind === 'viz') vizHttp.push(record);
+  const source = initiator(response.request());
+  if (isReportOnlyHubErrorTelemetry({ mode, kind, role: source.role, method: response.request().method(), url: response.url(), status })) {
+    hubErrorTelemetry.push({ ...record, ...source, method: response.request().method(), path: new URL(response.url()).pathname, error: 'HTTP ' + status });
+  } else if (mode === 'nightly' && kind === 'viz') vizHttp.push(record);
   else httpFailures.push(record);
 });
 context.on('requestfailed', (request) => {
@@ -320,7 +364,9 @@ context.on('requestfailed', (request) => {
     return;
   }
   const failedRecord = { ...(requestRecords.get(request) || recordRequest(request)), error: text, ...initiator(request) };
-  if (isReportOnlyHubVizAbort({ mode, kind: classify(request.url()), role: failedRecord.role, error: text })) {
+  if (isReportOnlyHubErrorTelemetry({ mode, kind: classify(request.url()), role: failedRecord.role, method: request.method(), url: request.url() })) {
+    hubErrorTelemetry.push({ ...failedRecord, path: new URL(request.url()).pathname });
+  } else if (isReportOnlyHubVizAbort({ mode, kind: classify(request.url()), role: failedRecord.role, error: text })) {
     hubVizAborts.push({ ...failedRecord, path: new URL(request.url()).pathname });
   } else {
     requestFailures.push(failedRecord);
@@ -331,19 +377,18 @@ context.on('requestfailed', (request) => {
 function attachPage(page) {
   page.on('pageerror', (error) => {
     const record = { step, page: page.url(), error: String(error && error.stack || error) };
-    // Nightly: an exception thrown by the real viz page is Hub's, reported separately.
-    if (mode === 'nightly' && record.error.includes(vizPagePrefix)) vizHttp.push({ ...record, text: record.error.slice(0, 1000), frameRole: 'viz', pageError: true });
-    else pageErrors.push(record);
+    const isVizError = record.error.includes(vizPagePrefix);
+    if ((mode === 'nightly' || networkProbe === 'unknown-hub-error') && isVizError) {
+      vizHttp.push({ ...record, text: record.error.slice(0, 1000), frameRole: 'viz', pageError: true });
+    } else pageErrors.push(record);
   });
   page.on('console', (message) => {
     if (message.type() !== 'error') return;
     const location = message.location() || {};
     const where = location.url || '';
-    // ConsoleMessage exposes the source URL but not its Frame. In nightly Pages mode a Hub-origin
-    // script is the viz frame; record that role so the known Hub exception is scoped narrowly.
     const frameRole = classify(where) === 'viz' ? 'viz' : 'unknown';
     const record = { step, text: message.text().slice(0, 1000), location: where, frameRole };
-    if (mode === 'nightly' && frameRole === 'viz') vizHttp.push({ ...record, console: true });
+    if ((mode === 'nightly' || networkProbe === 'unknown-hub-error') && frameRole === 'viz') vizHttp.push({ ...record, console: true });
     else consoleErrors.push(record);
   });
   page.on('dialog', (dialog) => { usageFailures.push({ step, problem: 'unexpected dialog: ' + dialog.message() }); dialog.dismiss().catch(() => {}); });
@@ -515,12 +560,34 @@ function expectedButtonOperation(text, handler = '') {
   if (settings.length) return { method: 'set', tokens: settingPaths[settings[0]] || [settings[0]] };
   if (/addFilter\s*\(/.test(handler) || /filter:/.test(label)) return { method: 'call', tokens: ['filters', 'add'] };
   if (/addExclusion\s*\(/.test(handler) || /exclude:/.test(label)) return { method: 'call', tokens: ['exclusions', 'add'] };
-  if (/tickClustering\s*\(/.test(handler)) return { method: 'set', tokens: ['scene', 'simulating'] };
+  const tickCall = handler.match(/\btickClustering\s*\(\s*([^)]*)\)/);
+  if (tickCall) {
+    const argument = tickCall[1].trim();
+    // tickClustering only runs for a numeric duration; missing, boolean and callback args are no-ops.
+    if (/^[-+]?(?:\d+\.?\d*|\.\d+)$/.test(argument)) {
+      return { method: 'set', tokens: ['scene', 'simulating'] };
+    }
+    return null;
+  }
+  if (/^Run .+ ticks$/i.test(label) || /toggleClustering(?:CB)?\s*\(/.test(handler)) {
+    return { method: 'set', tokens: ['scene', 'simulating'] };
+  }
   if (/toggleToolbar\s*\(/.test(handler) || /hide toolbar|show toolbar/.test(label)) return { method: 'set', tokens: ['toolbar', 'visible'] };
   if (/togglePanel\s*\(/.test(handler) || /show (filters|exclusions|labels|scene|layout)|hide (filters|exclusions|labels|scene|layout)/.test(label)) {
     return { method: 'set', tokens: ['panels'] };
   }
-  if (/toggleInspector\s*\(|toggleHistograms\s*\(|encode|reset|overlay\s*\(/.test(handler)) return { method: 'set', tokens: [] };
+  if (/toggleInspector\s*\(/.test(handler)) return { method: 'set', tokens: ['inspector'] };
+  if (/toggleHistograms\s*\(/.test(handler)) return { method: 'set', tokens: ['histograms'] };
+  const encodingCall = handler.match(/\b(encode|reset)(Color|Size|Icons?)\s*\(\s*(?:['"]?(point|edge)['"]?)?/);
+  if (encodingCall) {
+    const graphType = encodingCall[3] || 'point';
+    const encoding = /color/i.test(encodingCall[2]) ? 'color' : /size/i.test(encodingCall[2]) ? 'size' : 'icon';
+    return { method: 'set', tokens: ['encodings', graphType, encoding] };
+  }
+  if (/resetFilters\s*\(/.test(handler)) return { method: 'call', tokens: ['filters', 'reset'] };
+  if (/resetExclusions\s*\(/.test(handler)) return { method: 'call', tokens: ['exclusions', 'reset'] };
+  if (/updateEncoding\s*\(/.test(handler)) return { method: 'set', tokens: ['encodings'] };
+  if (/overlay\s*\(/.test(handler)) return { method: 'set', tokens: ['labels'] };
   return null;
 }
 
@@ -629,7 +696,8 @@ async function useStory(entry) {
     const expectation = expectedButtonOperation(text, await button.getAttribute('onclick') || '');
     await button.click({ timeout: 5000 });
     const reached = await waitFor(async () => buttonOperationReached(await totals(frames), pre, expectation), 8000);
-    result.buttons.push({ text, expected: expectation, reachedViz: Boolean(reached) });
+    const afterControl = await totals(vizFrames(preview));
+    result.buttons.push({ text, expected: expectation, reachedViz: Boolean(reached), observed: afterControl.details.slice(pre.details.length).slice(-8) });
     if (!reached) fail('story button did not reach expected viz operation: ' + text, { expected: expectation });
   }
   const settled = await waitQuiet(frames);
@@ -677,21 +745,37 @@ async function useStory(entry) {
 }
 
 async function useStoryWithFreshTabRetry(entry) {
-  const tracked = [pageErrors, consoleErrors, vizHttp, usageFailures, usage];
+  const tracked = [pageErrors, consoleErrors, usageFailures, usage];
   const before = tracked.map((records) => records.length);
+  const vizBefore = vizHttp.length;
   try {
     await useStory(entry);
   } catch (firstError) {
-    const afterFirst = tracked.map((records) => records.length);
     await freshPage(true);
+    const afterFirst = tracked.map((records) => records.length);
+    const firstAttempt = {
+      id: entry.id,
+      reason: String(firstError && firstError.message || firstError).split('\n')[0],
+      page: pageErrors.slice(before[0], afterFirst[0]),
+      console: consoleErrors.slice(before[1], afterFirst[1]),
+      viz: vizHttp.slice(vizBefore),
+      usage: usageFailures.slice(before[2], afterFirst[2]),
+    };
+    retried.push(firstAttempt);
+    let retryError;
     try {
       await useStory(entry);
-    } catch (retryError) {
-      throw new Error(`story failed after one fresh-tab retry (first: ${String(firstError && firstError.message || firstError).split('\n')[0]}; retry: ${String(retryError && retryError.message || retryError).split('\n')[0]})`);
+    } catch (error) {
+      retryError = error;
+      const retryReason = String(error && error.message || error).split('\n')[0];
+      throw new Error('story failed after one fresh-tab retry (first: ' + firstAttempt.reason + '; retry: ' + retryReason + ')');
+    } finally {
+      // A successful retry replaces transient page/console/usage failures, while Hub policy events
+      // remain in vizHttp and third-origin requests remain in thirdParty for fatal classification.
+      tracked.forEach((records, index) => records.splice(before[index], afterFirst[index] - before[index]));
+      if (retryError) storyRetries.push({ id: entry.id, reason: firstAttempt.reason, retryFailed: true });
+      else storyRetries.push({ id: entry.id, reason: firstAttempt.reason });
     }
-    // The story passed in its replacement tab, so errors from the lost first tab do not count.
-    tracked.forEach((records, index) => records.splice(before[index], afterFirst[index] - before[index]));
-    storyRetries.push({ id: entry.id, reason: String(firstError && firstError.message || firstError).split('\n')[0] });
   }
 }
 
@@ -725,6 +809,7 @@ async function useExample(relativePath) {
   const buttonCount = await buttons.count();
   result.buttons = buttonCount;
   result.buttonsReachingViz = 0;
+  result.buttonOperations = [];
   for (let i = 0; i < buttonCount; i++) {
     await waitQuiet(frames);
     const pre = await totals(frames);
@@ -733,14 +818,11 @@ async function useExample(relativePath) {
     const expectation = expectedButtonOperation(text, await button.getAttribute('onclick') || '');
     await button.click({ timeout: 5000 });
     const reached = await waitFor(async () => buttonOperationReached(await totals(frames), pre, expectation), 4000, 100);
+    const after = await totals(frames);
+    const observed = after.details.slice(pre.details.length).slice(-8);
+    result.buttonOperations.push({ text, handler: (await button.getAttribute('onclick')) || '', expected: expectation, reachedViz: Boolean(reached), observed });
     if (reached) result.buttonsReachingViz += 1;
-    else {
-      const after = await totals(frames);
-      fail('example button did not reach expected viz operation: ' + text, {
-        expected: expectation,
-        observed: after.details.slice(pre.details.length).slice(-8),
-      });
-    }
+    else fail('example button did not reach expected viz operation: ' + text, { expected: expectation, observed });
   }
   await sleep(500);
   usage.push(result);
@@ -856,8 +938,19 @@ try {
     } else if (networkProbe === 'worker') {
       step = 'network-policy/worker';
       await page.evaluate(async (url) => {
-        const blob = new Blob([`fetch(${JSON.stringify(url)}).catch(() => {})`], { type: 'text/javascript' });
+        const workerSource = 'self.onmessage = ({ data }) => { if (data.type === "fetch") fetch(data.url).catch(() => {}); }; self.postMessage({ type: "ready" });';
+        const blob = new Blob([workerSource], { type: 'text/javascript' });
         const worker = new Worker(URL.createObjectURL(blob));
+        await new Promise((resolve, reject) => {
+          worker.addEventListener('message', async (event) => {
+            if (event.data?.type !== 'ready') return;
+            try {
+              await window.__docsUsageRegisterWorker(url);
+              worker.postMessage({ type: 'fetch', url });
+              resolve();
+            } catch (error) { reject(error); }
+          }, { once: true });
+        });
         await new Promise((resolve) => setTimeout(resolve, 500));
         worker.terminate();
       }, 'https://third-party.invalid/worker-probe');
@@ -866,10 +959,14 @@ try {
       if (!workerRequest) fail('dedicated worker request bypassed the third-origin recorder/blocker', { expectedStory: step });
     } else if (networkProbe === 'unknown-hub-error') {
       step = 'network-policy/unknown-hub-error';
-      vizHttp.push({
-        step, frameRole: 'viz', console: true,
-        text: 'P0117 planted unknown Hub-viz error',
-      });
+      await page.evaluate((src) => {
+        const frame = document.createElement('iframe');
+        frame.src = src;
+        document.body.appendChild(frame);
+      }, HUB + '/graph/graph.html?unknownHubError=1');
+      const planted = await waitFor(() => vizHttp.find((record) =>
+        record.step === step && record.frameRole === 'viz' && record.text.includes('P0120 planted unknown Hub-viz error')), 5000);
+      if (!planted) fail('unknown Hub probe did not capture the viz frame console error', { expectedStory: step, expectedFrameRole: 'viz' });
     } else {
       throw new Error('unknown DOCS_USAGE_NETWORK_PROBE: ' + networkProbe);
     }
@@ -957,6 +1054,7 @@ if (mode === 'nightly' || networkProbe === 'unknown-hub-error') {
 }
 const hubSignatureCounts = countBy([...knownHubSignatures, ...newHubSignatures], 'signatureClass');
 const hubAbortCountsByPath = countBy(knownHubAborts, 'path');
+const hubErrorTelemetryByStory = Object.entries(countBy(hubErrorTelemetry, 'step')).map(([story, count]) => ({ story, count, policy: 'report-only Hub /error telemetry', reviewBy: 'none (telemetry; payload signatures remain classified)' }));
 const hubPolicySummary = [
   ...Object.entries(countBy(knownHubIssues, 'issueClass')).map(([name, count]) => ({ name, count, policy: 'known Hub issue', reviewBy: '2027-03-01' })),
   ...Object.entries(countBy(knownHubSignatures, 'signatureClass')).map(([name, count]) => ({ name, count, policy: 'report-only documented class', reviewBy: 'none (documented Hub baseline)' })),
@@ -977,7 +1075,7 @@ const report = {
   entriesUsed: usage.length, skipped, uploads: stub.uploads,
   requestTotals: { total: requests.length, byKind: countBy(requests, 'kind'), byRole: countBy(requests, 'role') },
   thirdParty: { docsInitiated: docsInitiatedThirdParty, vizInitiated: vizInitiatedThirdParty }, blockedThirdRequests, redirectResponses,
-  httpFailures, requestFailures, testCausedAborts, pageErrors, consoleErrors, usageFailures, routeChecks, vizReported: vizHttp,
+  httpFailures, requestFailures, testCausedAborts, pageErrors, consoleErrors, usageFailures, routeChecks, vizReported: vizHttp, retried, hubErrorTelemetry, hubErrorTelemetryByStory,
   knownHubIssues, knownHubIssueConsequences, expiredHubIssues, knownHubSignatures, newHubSignatures, hubSignatureCounts, hubVizAborts: knownHubAborts, hubAbortCountsByPath, hubPolicySummary, storyRetries, screenshots, fatal,
   usage,
 };
@@ -1034,6 +1132,8 @@ const md = [
     ...expiredHubIssues.map((r) => '- FAIL: `' + r.step + '` from `' + r.frameRole + '` frame; review-by `' + r.reviewBy + '` has passed: ' + r.text.split('\n')[0]),
     '', '## Hub-viz policy by class',
     ...hubPolicySummary.map((r) => '- ' + r.name + ': ' + r.count + '; ' + r.policy + '; expiry/review-by: ' + r.reviewBy),
+    '', '## Viz-origin Hub /error failure telemetry by story',
+    ...hubErrorTelemetryByStory.map((r) => '- `' + r.story + '`: ' + r.count + '; report-only request telemetry; payload signature classification still applies; expiry: none'),
     '', '## Viz-origin Hub ERR_ABORTED counts by path',
     ...Object.entries(hubAbortCountsByPath).map(([path, count]) => '- ' + path + ': ' + count + '; report-only Hub transport telemetry; expiry: none'),
     '', '## New Hub signatures (fail nightly) (' + newHubSignatures.length + ')',

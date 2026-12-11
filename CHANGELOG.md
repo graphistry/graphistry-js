@@ -23,7 +23,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 * Corrected default size and color encoders, neighborhood setting names, reset behavior, and workbook save completion in `client-api`.
 * Fixed selection cache updates and restored selection, label, and play subscriptions after iframe reloads.
 * Fixed React prop updates, panel closing, in-flight update handling, and unmount cleanup across supported React versions.
-* Documented stable graph prop references for client-api-react uploads.
+* Canceled stale client-api-react uploads on prop changes, documented stable graph references, and safely formatted circular client-api retry errors.
 * Avoided default-only background writes, deduplicated initial settings per iframe Model, and kept prop updates bound to a reloaded Model.
 * Fixed CommonJS package version reporting and the minified full-bundle build output.
 * Fixed direct Node ESM imports with React 16/17 by removing the JSX runtime subpath import from the React package build.

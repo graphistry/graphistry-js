@@ -312,6 +312,10 @@ jobs:
       # how to update the snapshot deliberately when a rename is intended.
       - name: Check published Storybook IDs and Nexus-linked routes
         run: node tools/check-docs-url-guard.mjs
+      - name: Verify docs usage network-policy negative probes
+        env:
+          DOCS_USAGE_PROBE_EVIDENCE_DIR: ${{ runner.temp }}/docs-usage-probes
+        run: npm --prefix projects/client-api-e2e run test:docs-usage:probes
       - name: Run prefixed-path air-gap browser matrix
         env:
           DOCS_AIRGAP_EVIDENCE_DIR: ${{ runner.temp }}/docs-airgap-screenshots
@@ -333,5 +337,6 @@ jobs:
           path: |
             ${{ runner.temp }}/docs-airgap-screenshots/
             ${{ runner.temp }}/docs-usage/
+            ${{ runner.temp }}/docs-usage-probes/
           if-no-files-found: warn
           retention-days: 7

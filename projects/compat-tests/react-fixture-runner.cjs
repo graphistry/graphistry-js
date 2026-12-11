@@ -24,6 +24,7 @@ global.requestAnimationFrame = dom.window.requestAnimationFrame.bind(dom.window)
 global.cancelAnimationFrame = dom.window.cancelAnimationFrame.bind(dom.window);
 
 const uploadRequests = [];
+let holdUploadResponse = false;
 class MockUploadXMLHttpRequest {
   constructor() {
     this.listeners = new Map();
@@ -31,6 +32,7 @@ class MockUploadXMLHttpRequest {
     this.status = 0;
     this.readyState = 0;
     this.response = null;
+    this.aborted = false;
   }
   addEventListener(name, callback) {
     const listeners = this.listeners.get(name) || [];
@@ -54,18 +56,23 @@ class MockUploadXMLHttpRequest {
   send(body) {
     this.body = body;
     uploadRequests.push(this);
-    setTimeout(async () => {
-      await act(async () => {
-        this.status = 200;
-        this.statusText = 'OK';
-        this.readyState = 4;
-        this.response = { success: true, dataset: 'mock-upload-dataset' };
-        this.dispatch('load');
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      });
-    }, 0);
+    if (!holdUploadResponse) {
+      setTimeout(async () => {
+        await act(async () => {
+          this.respond({ success: true, dataset: 'mock-upload-dataset' });
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+      }, 0);
+    }
   }
-  abort() { this.dispatch('abort'); }
+  respond(response) {
+    this.status = 200;
+    this.statusText = 'OK';
+    this.readyState = 4;
+    this.response = response;
+    this.dispatch('load');
+  }
+  abort() { this.aborted = true; this.dispatch('abort'); }
 }
 global.XMLHttpRequest = MockUploadXMLHttpRequest;
 dom.window.XMLHttpRequest = MockUploadXMLHttpRequest;
@@ -311,6 +318,31 @@ async function waitForIdle() {
     (message.jsonGraphEnvelope?.paths || []).some((path) => path.slice(4).join('.') === 'toolbar.visible'));
   assert.equal(uploadToolbarSets.length, 1,
     'the uploaded dataset iframe sends exactly one initial toolbar.visible SET');
+
+  holdUploadResponse = true;
+  render(React.createElement(Graphistry, {
+    graphistryHost: vizOrigin,
+    apiKey: 'fixture-api-key',
+    nodes: [{ id: 'pending-1' }, { id: 'pending-2' }],
+    edges: [{ source: 'pending-1', target: 'pending-2' }],
+    bindings: { idField: 'id', sourceField: 'source', destinationField: 'target' },
+    showLoadingIndicator: false,
+    showSplashScreen: false
+  }));
+  await settle();
+  assert.equal(uploadRequests.length, 2, 'a second upload remains pending for the unmount case');
+  const pendingUpload = uploadRequests[1];
+  assert.equal(pendingUpload.aborted, false, 'the second upload is pending before render(null)');
+  const callsAtUploadUnmount = calls.length;
+  render(null);
+  assert.equal(pendingUpload.aborted, true, 'render(null) aborts the in-flight upload');
+  await act(async () => {
+    pendingUpload.respond({ success: true, dataset: 'late-after-render-null' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  assert.equal(calls.length, callsAtUploadUnmount, 'a late upload response after render(null) emits no iframe operations');
+  assert.equal(document.querySelector('iframe'), null, 'a late upload response after render(null) does not remount Graphistry');
+  holdUploadResponse = false;
 
   await assertDefaultsOnly({ React, jsx, Graphistry, render, strict: isStrict, settle, waitForIdle, rootNode, calls,
     isInitialSetPending: () => delayInitialSetReply });

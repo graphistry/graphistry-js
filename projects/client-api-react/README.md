@@ -39,10 +39,6 @@ The root `onSelectionUpdate` callback receives a `SelectionUpdate` as its second
 
 The `showPointsOfInterestLabels` prop is deprecated and currently has no runtime effect; the component does not read it.
 
-## Upload data
-
-When Graphistry uploads graph data, keep the edges, nodes, and bindings references stable across unrelated renders. Define them outside the component or memoize them with useMemo. A changed reference is treated as changed graph input: it cancels an in-flight upload and starts a replacement.
-
 The root component remains available for simpler embeds:
 
 ```jsx
@@ -52,6 +48,12 @@ export function App() {
   return <Graphistry dataset="Miserables" graphistryHost="https://hub.graphistry.com" />;
 }
 ```
+
+
+## Upload data
+
+Graph and node arrays are compared shallowly: a new array with the same row objects does not trigger a re-upload; new row objects do. Keep edges, nodes, and bindings references stable across unrelated renders (module constants or useMemo). Changing a graph reference or connection prop cancels the in-flight upload and starts a replacement.
+
 
 ## Settings and compatibility
 

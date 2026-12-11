@@ -272,6 +272,27 @@ try {
             'the late upload result does not replace the explicit dataset');
         await act(async () => renderer.unmount());
 
+        // Unmounting while an upload is pending cancels its transport and ignores even a late
+        // transport completion, without emitting another iframe operation.
+        xhrs.length = 0;
+        const unmountEdges = [{ s: 'unmount-source', d: 'unmount-target' }];
+        await act(async () => {
+            renderer = TestRenderer.create(uploadTree(unmountEdges), { createNodeMock });
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        assert.equal(xhrs.length, 1, 'unmount scenario starts one upload');
+        assert.equal(xhrs[0].aborted, false, 'upload is pending before unmount');
+        const operationsAtUnmount = settingOperations.length;
+        await act(async () => renderer.unmount());
+        assert.equal(xhrs[0].aborted, true, 'unmount aborts the in-flight upload');
+        await act(async () => {
+            xhrs[0].respond({ success: true, dataset: 'late-unmount-upload' });
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        assert.equal(settingOperations.length, operationsAtUnmount,
+            'a late response after unmount sends no follow-up iframe operations');
+        assert.equal(renderer.toJSON(), null, 'the renderer stays unmounted after a late upload response');
+
         // Credential and host changes replace the request. Late responses from cancelled XHRs
         // must not set a dataset over the current connection's result.
         xhrs.length = 0;

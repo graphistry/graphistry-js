@@ -93,7 +93,9 @@ export function createVizStub({ prefix = '', allowedCorsOrigins = [] } = {}) {
     const url = new URL(req.url || '/', 'http://stub.invalid');
     if (url.pathname === prefix + '/graph/graph.html') {
       if (url.searchParams.get('networkPolicyWss') === '1') {
-        send(res, 200, 'text/html; charset=utf-8', '<!doctype html><script>new WebSocket("wss://hub.graphistry.com/graph/network-policy-probe")</script>');
+        send(res, 200, 'text/html; charset=utf-8', '<!doctype html><script>(async()=>{const url="wss://hub.graphistry.com/graph/network-policy-probe";if(typeof window.__docsUsageRecordWebSocket!=="function")throw new Error("WebSocket initiator binding unavailable");await window.__docsUsageRecordWebSocket(url);new WebSocket(url)})()</script>');
+      } else if (url.searchParams.get('unknownHubError') === '1') {
+        send(res, 200, 'text/html; charset=utf-8', '<!doctype html><script>console.error("P0120 planted unknown Hub-viz error")</script>');
       } else {
         send(res, 200, 'text/html; charset=utf-8', graphPage);
       }
