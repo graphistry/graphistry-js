@@ -11,7 +11,8 @@ globalThis.window = fakeWindow;
 console.debug = () => {};
 console.info = () => {};
 
-const { graphistryJS, labelUpdates, selectionUpdates, subscribeLabels, subscribeSelections, playUpdates, updateSetting, encodeAxis } = await import('../src/index.js');
+const { Client, ClientPKey, graphistryJS, labelUpdates, selectionUpdates, subscribeLabels, subscribeSelections, playUpdates, updateSetting, encodeAxis } = await import('../src/index.js');
+fakeWindow.fetch = async () => { throw new Error('credential-client constructor test must not send requests'); };
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -35,6 +36,60 @@ const messageEvent = (data, source, origin) => {
 };
 
 const viewPath = (g) => g.view.getPath().join('.');
+
+test('browser credential clients warn once and constructors retain defaults', async () => {
+    const warnings = [];
+    const originalWarn = console.warn;
+    console.warn = (...args) => warnings.push(args.map(String).join(' '));
+    try {
+        const browserClient = new Client('', '');
+        const secondBrowserClient = new Client('', '');
+        const browserPKey = new ClientPKey('', '');
+        assert.strictEqual(browserClient.host, 'hub.graphistry.com');
+        assert.strictEqual(browserClient.protocol, 'https');
+        assert.strictEqual(browserClient.agent, '@graphistry/client-api');
+        assert.strictEqual(browserClient.isServerConfigured(), false);
+        assert.strictEqual(secondBrowserClient.checkStale('', '', 'https', 'hub.graphistry.com'), false);
+        assert.strictEqual(browserPKey.agent, '@graphistry/client-api');
+        assert.strictEqual(browserPKey.isServerConfigured(), false);
+        assert.strictEqual(browserPKey.checkStale('', '', 'https', 'hub.graphistry.com'), false);
+        assert.strictEqual(warnings.length, 1, 'both browser constructors warn only once per process');
+        assert.match(warnings[0], /@graphistry\/node-api/);
+        assert.match(warnings[0], /trusted server/);
+        assert.match(warnings[0], /server-issued tokens/);
+
+    } finally {
+        console.warn = originalWarn;
+    }
+});
+
+test('browser deprecation warnings are shared per window and safe for non-extensible windows', () => {
+    const warnings = [];
+    const originalWarn = console.warn;
+    const originalWindow = globalThis.window;
+    console.warn = (...args) => warnings.push(args.map(String).join(' '));
+    try {
+        const secondWindow = createFakeWindow().window;
+        secondWindow.fetch = fakeWindow.fetch;
+        globalThis.window = secondWindow;
+        new ClientPKey('', '');
+        new Client('', '');
+        assert.equal(warnings.length, 1, 'ClientPKey can be the first browser constructor');
+        const marker = Symbol.for('@graphistry/client-api/browser-credential-client-deprecation-warning');
+        const descriptor = Object.getOwnPropertyDescriptor(secondWindow, marker);
+        assert.equal(descriptor?.value, true);
+        assert.equal(descriptor.enumerable, false);
+
+        const thirdWindow = Object.freeze({ fetch: fakeWindow.fetch });
+        globalThis.window = thirdWindow;
+        new Client('', '');
+        new ClientPKey('', '');
+        assert.equal(warnings.length, 2, 'non-extensible windows use a safe per-window fallback');
+    } finally {
+        globalThis.window = originalWindow;
+        console.warn = originalWarn;
+    }
+});
 
 // Subscribe to graphistryJS(iframe), collecting every emitted state.
 function connect(iframe, options) {

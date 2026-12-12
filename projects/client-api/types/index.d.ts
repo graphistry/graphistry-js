@@ -108,11 +108,17 @@ export declare class Dataset { constructor(...args: any[]); [key: string]: any; 
 export declare class File { constructor(...args: any[]); [key: string]: any; }
 export declare class EdgeFile { constructor(...args: any[]); [key: string]: any; }
 export declare class NodeFile { constructor(...args: any[]); [key: string]: any; }
+/**
+ * @deprecated Browser credentialed uploads expose secrets in browser code. Use @graphistry/node-api on a trusted server.
+ */
 export declare class Client {
   constructor(username: string, password: string, org?: string, protocol?: string, host?: string, clientProtocolHostname?: string, version?: string);
   version: string;
   [key: string]: any;
 }
+/**
+ * @deprecated Browser credentialed uploads expose secrets in browser code. Use @graphistry/node-api on a trusted server.
+ */
 export declare class ClientPKey {
   constructor(personalKeyId: string, personalKeySecret: string, org?: string, protocol?: string, host?: string, clientProtocolHostname?: string, version?: string);
   version: string;
