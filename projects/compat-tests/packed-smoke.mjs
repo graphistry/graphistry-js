@@ -19,6 +19,32 @@ const packages = [
     ['js-upload-api', '@graphistry/js-upload-api'],
     ['node-api', '@graphistry/node-api']
 ];
+function hasDeprecatedClassTag(ts, text, fileName, className) {
+    const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const declaration = sourceFile.statements.find((statement) =>
+        ts.isClassDeclaration(statement) && statement.name && statement.name.text === className);
+    return declaration !== undefined
+        && ts.getJSDocTags(declaration).some((tag) => tag.tagName.text === 'deprecated');
+}
+
+function assertPackedDeprecationTags(ts, text, fileName) {
+    const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    for (const className of ['Client', 'ClientPKey']) {
+        const declaration = sourceFile.statements.find((statement) =>
+            ts.isClassDeclaration(statement) && statement.name && statement.name.text === className);
+        assert.ok(declaration, fileName + ' contains ' + className);
+        assert.ok(hasDeprecatedClassTag(ts, text, fileName, className), className + ' has class-attached @deprecated in ' + fileName);
+        const classLeadingTrivia = text.slice(declaration.getFullStart(), declaration.getStart(sourceFile));
+        assert.match(classLeadingTrivia, /@deprecated/, className + " has a class-attached JSDoc block in " + fileName);
+        const withoutClassBlock = text.slice(0, declaration.getFullStart()) + text.slice(declaration.getStart(sourceFile));
+        assert.equal(
+            hasDeprecatedClassTag(ts, withoutClassBlock, fileName, className),
+            false,
+            className + ' tag assertion fails if that class JSDoc block is deleted'
+        );
+    }
+}
+
 function run(command, args, cwd) {
     const result = spawnSync(command, args, { cwd, stdio: 'inherit', env: process.env });
     if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} failed (${result.status})`);
@@ -91,6 +117,16 @@ for (const kind of ['cjs', 'esm']) {
     run('node', [pathResolver], consumer);
     const clientManifest = JSON.parse(await readFile(join(consumer, 'node_modules/@graphistry/client-api/package.json'), 'utf8'));
     const reactManifest = JSON.parse(await readFile(join(consumer, 'node_modules/@graphistry/client-api-react/package.json'), 'utf8'));
+    if (kind === 'cjs') {
+        const consumerRequire = createRequire(join(consumer, 'package.json'));
+        const ts = consumerRequire('typescript');
+        for (const extension of ['d.ts', 'd.mts']) {
+            const declarationPath = join(consumer, 'node_modules/@graphistry/client-api/dist/index.' + extension);
+            const declaration = await readFile(declarationPath, 'utf8');
+            assertPackedDeprecationTags(ts, declaration, declarationPath);
+        }
+        console.log('Packed Client and ClientPKey class-attached @deprecated tags and deletion controls PASS (.d.ts/.d.mts)');
+    }
     assert.equal(reactManifest.peerDependencies.react, '>=16.8.6', 'React peer floor must remain backward compatible');
     assert.ok(reactManifest.exports['./assets/*'] && reactManifest.exports['./dist/*'] && reactManifest.exports['./docs/*'], 'documented package subpaths remain exported');
     assert.deepEqual(reactManifest.typesVersions['*'].hooks, ['dist/hooks.d.ts'], 'exports-unaware TypeScript resolves the hooks declaration');
@@ -172,6 +208,23 @@ for (const kind of ['cjs', 'esm']) {
     ], consumer);
     console.log(`client-api TypeScript 4.6 floor PASS (${kind})`);
 }
+const packedWarningConsumer = join(work, 'cjs');
+const packedWarningTest = join(here, 'packed/browser-client-deprecation.mjs');
+const mixedWarningCases = [
+    { entryOrder: 'cjs-first', firstConstructor: 'Client' },
+    { entryOrder: 'cjs-first', firstConstructor: 'ClientPKey' },
+    { entryOrder: 'esm-first', firstConstructor: 'Client' },
+    { entryOrder: 'esm-first', firstConstructor: 'ClientPKey' }
+];
+const warningScenarios = ['separate-windows', 'frozen-window', 'missing-console-warn', 'throwing-console-warn', 'imports-without-window', 'node-only'];
+await copyFile(packedWarningTest, join(packedWarningConsumer, 'browser-client-deprecation.mjs'));
+for (const { entryOrder, firstConstructor } of mixedWarningCases) {
+    run('node', ['browser-client-deprecation.mjs', 'mixed', entryOrder, firstConstructor], packedWarningConsumer);
+}
+for (const scenario of warningScenarios) {
+    run('node', ['browser-client-deprecation.mjs', scenario], packedWarningConsumer);
+}
+console.log('Packed browser Client/ClientPKey deprecation contract PASS');
 process.env.A5_PACK_DIR = packDir;
 await import('./export-parity.mjs');
 console.log('Packed CJS, ESM, exports, types, React hooks, README examples, module and jsnext:main smoke PASS');

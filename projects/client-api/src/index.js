@@ -8,12 +8,42 @@ import { advanceInitState, areSameInit, isAllowedFrameEvent } from './frame-poli
 
 
 const CLIENT_SUBSCRIPTION_API_VERSION = 1;
-let warnedBrowserCredentialClientDeprecation = false;
+const BROWSER_CLIENT_DEPRECATION_WARNING = Symbol.for('@graphistry/client-api/browser-credential-client-deprecation-warning');
+const warnedBrowserCredentialClientDeprecationFallback = new WeakSet();
 
 function warnBrowserCredentialClientDeprecation() {
-    if (warnedBrowserCredentialClientDeprecation) return;
-    warnedBrowserCredentialClientDeprecation = true;
-    console.warn('@graphistry/client-api Client and ClientPKey are deprecated for browser use. Use @graphistry/node-api on a trusted server for credentialed uploads; removal is planned once server-issued tokens are available.');
+    if (typeof window === 'undefined' || window === null) return;
+
+    let alreadyWarned = false;
+    try {
+        const descriptor = Object.getOwnPropertyDescriptor(window, BROWSER_CLIENT_DEPRECATION_WARNING);
+        alreadyWarned = descriptor !== undefined && descriptor.value === true;
+    } catch (error) {
+        // Fall back to module-local tracking when a host window hides its properties.
+    }
+    if (alreadyWarned) return;
+
+    try {
+        Object.defineProperty(window, BROWSER_CLIENT_DEPRECATION_WARNING, {
+            value: true,
+            configurable: false,
+            enumerable: false,
+            writable: false
+        });
+    } catch (error) {
+        // Some embedded hosts expose a non-extensible Window; keep constructor behavior safe.
+        if (warnedBrowserCredentialClientDeprecationFallback.has(window)) return;
+        warnedBrowserCredentialClientDeprecationFallback.add(window);
+    }
+
+    try {
+        if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+            console.warn('@graphistry/client-api Client and ClientPKey are deprecated for browser use. Use @graphistry/node-api on a trusted server for credentialed uploads; removal is planned once server-issued tokens are available.');
+        }
+    } catch (error) {
+        // A host logger must not prevent construction of a deprecated client.
+        void error;
+    }
 }
 
 // Warning: must export variable seperately from declaration as workaround for JSDoc parsing error
@@ -92,6 +122,7 @@ export { Client };
  * Class wrapping @graphistry/js-upload-api::ClientPKey for client->server File and Dataset uploads using personal key authentication.
  * @global
  * @extends ClientPKeyBase
+ * @deprecated Browser credentialed uploads expose secrets in browser code. Use @graphistry/node-api on a trusted server. Planned for removal once server-issued tokens are available.
  */
 class ClientPKey extends ClientPKeyBase {
     /**

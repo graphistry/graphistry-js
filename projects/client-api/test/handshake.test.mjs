@@ -12,7 +12,6 @@ console.debug = () => {};
 console.info = () => {};
 
 const { Client, ClientPKey, graphistryJS, labelUpdates, selectionUpdates, subscribeLabels, subscribeSelections, playUpdates, updateSetting, encodeAxis } = await import('../src/index.js');
-const { Client: NodeClient, ClientPKey: NodeClientPKey } = await import('../../node-api/dist/index.js');
 fakeWindow.fetch = async () => { throw new Error('credential-client constructor test must not send requests'); };
 
 const tests = [];
@@ -38,7 +37,7 @@ const messageEvent = (data, source, origin) => {
 
 const viewPath = (g) => g.view.getPath().join('.');
 
-test('browser credential clients warn once; node-api clients do not warn and constructors retain defaults', async () => {
+test('browser credential clients warn once and constructors retain defaults', async () => {
     const warnings = [];
     const originalWarn = console.warn;
     console.warn = (...args) => warnings.push(args.map(String).join(' '));
@@ -59,12 +58,35 @@ test('browser credential clients warn once; node-api clients do not warn and con
         assert.match(warnings[0], /trusted server/);
         assert.match(warnings[0], /server-issued tokens/);
 
-        const nodeClient = new NodeClient('', '');
-        const nodePKey = new NodeClientPKey('', '');
-        assert.strictEqual(nodeClient.agent, '@graphistry/node-api');
-        assert.strictEqual(nodePKey.agent, '@graphistry/node-api');
-        assert.strictEqual(warnings.length, 1, 'node-api constructors do not emit the browser deprecation warning');
     } finally {
+        console.warn = originalWarn;
+    }
+});
+
+test('browser deprecation warnings are shared per window and safe for non-extensible windows', () => {
+    const warnings = [];
+    const originalWarn = console.warn;
+    const originalWindow = globalThis.window;
+    console.warn = (...args) => warnings.push(args.map(String).join(' '));
+    try {
+        const secondWindow = createFakeWindow().window;
+        secondWindow.fetch = fakeWindow.fetch;
+        globalThis.window = secondWindow;
+        new ClientPKey('', '');
+        new Client('', '');
+        assert.equal(warnings.length, 1, 'ClientPKey can be the first browser constructor');
+        const marker = Symbol.for('@graphistry/client-api/browser-credential-client-deprecation-warning');
+        const descriptor = Object.getOwnPropertyDescriptor(secondWindow, marker);
+        assert.equal(descriptor?.value, true);
+        assert.equal(descriptor.enumerable, false);
+
+        const thirdWindow = Object.freeze({ fetch: fakeWindow.fetch });
+        globalThis.window = thirdWindow;
+        new Client('', '');
+        new ClientPKey('', '');
+        assert.equal(warnings.length, 2, 'non-extensible windows use a safe per-window fallback');
+    } finally {
+        globalThis.window = originalWindow;
         console.warn = originalWarn;
     }
 });

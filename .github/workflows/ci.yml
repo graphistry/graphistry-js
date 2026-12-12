@@ -164,7 +164,7 @@ jobs:
         run: |
           cd projects/client-api-e2e
           npm ci
-          npm install --no-save --package-lock=false --no-audit --no-fund "$RUNNER_TEMP"/a5-packages/*.tgz
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.65.1 playwright-core@1.65.1 "$RUNNER_TEMP"/a5-packages/*.tgz
       - name: Install Chromium
         run: npx --yes playwright@1.65.1 install --with-deps chromium
       - name: Run two-origin stub tests against the packed API
