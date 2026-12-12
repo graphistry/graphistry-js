@@ -11,6 +11,51 @@ global.MessageEvent = dom.window.MessageEvent;
 global.requestAnimationFrame = dom.window.requestAnimationFrame.bind(dom.window);
 global.cancelAnimationFrame = dom.window.cancelAnimationFrame.bind(dom.window);
 
+const uploadRequests = [];
+class MockUploadXMLHttpRequest {
+  constructor() {
+    this.listeners = new Map();
+    this.headers = {};
+    this.status = 0;
+    this.readyState = 0;
+    this.response = null;
+    this.aborted = false;
+  }
+  addEventListener(name, callback) {
+    const listeners = this.listeners.get(name) || [];
+    listeners.push(callback);
+    this.listeners.set(name, listeners);
+  }
+  removeEventListener(name, callback) {
+    this.listeners.set(name, (this.listeners.get(name) || []).filter((item) => item !== callback));
+  }
+  dispatch(name) {
+    for (const callback of this.listeners.get(name) || []) callback.call(this, { type: name, target: this });
+  }
+  open(method, url) {
+    this.method = method;
+    this.url = url;
+    this.readyState = 1;
+  }
+  setRequestHeader(name, value) { this.headers[name] = value; }
+  getAllResponseHeaders() { return 'content-type: application/json\r\n'; }
+  getResponseHeader(name) { return name.toLowerCase() === 'content-type' ? 'application/json' : null; }
+  send(body) {
+    this.body = body;
+    uploadRequests.push(this);
+  }
+  respond(dataset = 'mock-upload-dataset') {
+    this.status = 200;
+    this.statusText = 'OK';
+    this.readyState = 4;
+    this.response = { success: true, dataset };
+    this.dispatch('load');
+  }
+  abort() { this.aborted = true; this.dispatch('abort'); }
+}
+global.XMLHttpRequest = MockUploadXMLHttpRequest;
+dom.window.XMLHttpRequest = MockUploadXMLHttpRequest;
+
 const React = require('react');
 const { jsx } = require('react/jsx-runtime');
 const ReactDOM = require('react-dom');
@@ -175,6 +220,17 @@ function element(session, backgroundColor, callback = onConnected, dataset = 'da
     onUpdateObservableG: (error, value) => updateObservable.push([error, value])
   });
 }
+async function assertPublishedImportStyles() {
+  const rootCjs = require('@graphistry/client-api-react');
+  const rootEsm = await import('@graphistry/client-api-react');
+  const deepCjs = require('@graphistry/client-api-react/dist/index.cjs.js');
+  for (const [style, module] of [['root CJS require', rootCjs], ['dist/index.cjs.js', deepCjs]]) {
+    assert.ok(module.Graphistry, style + ' exposes the Graphistry component');
+  }
+  assert.ok(rootEsm.default && rootEsm.default.Graphistry,
+    'root ESM import exposes the CommonJS package namespace as its default');
+}
+
 function render(value) {
   act(() => {
     if (root) root.render(value);
@@ -194,10 +250,249 @@ async function waitForIdle() {
   assert.equal(pending.size, 0, 'mock iframe completed every request before navigation');
 }
 
+async function assertReact18SuspenseUploadRestart() {
+  const strictFixture = process.env.REACT_FIXTURE.endsWith('-strict');
+  const selectedCase = process.env.REACT_SUSPENSE_CASE;
+  assert.ok(!selectedCase || ['pending', 'settled', 'idle'].includes(selectedCase),
+    'REACT_SUSPENSE_CASE must be pending, settled, or idle');
+  const wrapStrict = (value) => strictFixture ? React.createElement(React.StrictMode, null, value) : value;
+  const makeGraph = (key, withGraph = true) => React.createElement(Graphistry, {
+    graphistryHost: vizOrigin,
+    apiKey: 'fixture-api-key',
+    ...(withGraph ? {
+      nodes: [{ id: key + '-node-1' }, { id: key + '-node-2' }],
+      edges: [{ source: key + '-node-1', target: key + '-node-2' }],
+      bindings: { idField: 'id', sourceField: 'source', destinationField: 'target' }
+    } : {}),
+    showLoadingIndicator: false,
+    showSplashScreen: false,
+    onClientAPIConnected: onConnected,
+    onUpdateObservableG: (error, value) => updateObservable.push([error, value])
+  });
+  const makeHarness = (initialGraph) => {
+    let graph = initialGraph;
+    let shouldSuspend = false;
+    let resolveSuspender;
+    const suspended = new Promise((resolve) => { resolveSuspender = resolve; });
+    function Suspender() {
+      if (shouldSuspend) throw suspended;
+      return null;
+    }
+    return {
+      tree() {
+        return React.createElement(React.Suspense, {
+          fallback: React.createElement('div', { 'data-suspense-fallback': 'true' }, 'Suspended')
+        }, graph, React.createElement(Suspender));
+      },
+      setGraph(value) { graph = value; },
+      suspend() { shouldSuspend = true; },
+      reveal() {
+        shouldSuspend = false;
+        resolveSuspender();
+      }
+    };
+  };
+  const displayDatasets = () => [...rootNode.querySelectorAll('iframe')]
+    .map((iframe) => new URL(iframe.src).searchParams.get('dataset'));
+  const hasLoadingPlaceholder = () => {
+    const container = rootNode.firstElementChild;
+    for (let child = container && container.firstElementChild; child; child = child.nextElementSibling) {
+      if (child.className === 'graphistry-loading-placeholder') return true;
+    }
+    return false;
+  };
+  const finishHarness = async () => {
+    render(null);
+    await settle();
+    await waitForIdle();
+    assert.equal(rootNode.firstElementChild, null, 'Suspense regression fixture fully unmounted');
+  };
+
+  if (!selectedCase || selectedCase === 'pending') {
+    const graph = makeGraph('suspense-pending');
+    const harness = makeHarness(graph);
+    const start = uploadRequests.length;
+    render(wrapStrict(harness.tree()));
+    await settle();
+    const initial = uploadRequests.slice(start);
+    assert.ok(initial.length >= 1, 'Graphistry started an upload before its sibling suspended');
+    assert.equal(initial.filter((request) => !request.aborted).length, 1,
+      'StrictMode replay settled to one live pending upload before the Suspense transition');
+    const strictReplayAborts = initial.filter((request) => request.aborted).length;
+    assert.equal(strictReplayAborts, 1, 'StrictMode mount replay abort was recorded before the Suspense hide/reveal transition');
+    const liveBeforeHide = initial.filter((request) => !request.aborted);
+    const beforeHide = uploadRequests.length;
+    harness.suspend();
+    render(wrapStrict(harness.tree()));
+    await settle();
+    assert.ok(rootNode.querySelector('[data-suspense-fallback="true"]'), 'the sibling suspender showed the Suspense fallback');
+    assert.equal(liveBeforeHide.filter((request) => request.aborted).length, 1,
+      'hiding the stable Graphistry child canceled its one live upload');
+    assert.equal(uploadRequests.length, beforeHide, 'suspending did not start another upload');
+
+    await act(async () => {
+      harness.reveal();
+      await Promise.resolve();
+    });
+    await settle();
+    assert.equal(rootNode.querySelector('[data-suspense-fallback="true"]'), null, 'resolving the sibling revealed Graphistry');
+    const replacement = uploadRequests.slice(beforeHide);
+    assert.equal(replacement.length, 1, 'Suspense reveal restarted exactly one replacement upload');
+    assert.equal(replacement[0].aborted, false, 'the replacement upload remains live after reveal');
+    const connectionsBeforeReplacement = connected.length;
+    await act(async () => {
+      replacement[0].respond('suspense-replacement-dataset');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    await waitForIdle();
+    assert.deepEqual(displayDatasets(), ['suspense-replacement-dataset'],
+      'only the replacement upload dataset was rendered after reveal');
+    assert.ok(connected.length > connectionsBeforeReplacement,
+      'the replacement upload iframe established its new Graphistry client connection');
+    process.stdout.write(JSON.stringify({ react: React.version, case: 'pending', strictReplayAborts,
+      canceledOnHide: 1, replacementUploads: replacement.length, renderedDatasets: displayDatasets() }) + '\n');
+    await finishHarness();
+  }
+
+  if (!selectedCase || selectedCase === 'settled') {
+    const graph = makeGraph('suspense-settled');
+    const harness = makeHarness(graph);
+    const start = uploadRequests.length;
+    render(wrapStrict(harness.tree()));
+    await settle();
+    const initial = uploadRequests.slice(start);
+    assert.equal(initial.filter((request) => !request.aborted).length, 1,
+      'StrictMode replay settled to one live upload before completion');
+    const strictReplayAborts = initial.filter((request) => request.aborted).length;
+    assert.equal(strictReplayAborts, 1, 'StrictMode replay is counted separately in the settled case');
+    const upload = initial.find((request) => !request.aborted);
+    const connectionsBeforeUpload = connected.length;
+    await act(async () => {
+      upload.respond('suspense-settled-dataset');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    await waitForIdle();
+    assert.deepEqual(displayDatasets(), ['suspense-settled-dataset'], 'the settled upload dataset rendered before hide');
+    assert.ok(connected.length > connectionsBeforeUpload, 'the settled iframe connected before hide');
+    const uploadsAfterCompletion = uploadRequests.length;
+    harness.suspend();
+    render(wrapStrict(harness.tree()));
+    await settle();
+    assert.ok(rootNode.querySelector('[data-suspense-fallback="true"]'), 'the settled child entered the Suspense fallback');
+    assert.equal(upload.aborted, false, 'hide did not abort an already completed upload');
+    await act(async () => {
+      harness.reveal();
+      await Promise.resolve();
+    });
+    await settle();
+    assert.equal(rootNode.querySelector('[data-suspense-fallback="true"]'), null, 'the settled Graphistry child was revealed');
+    assert.equal(uploadRequests.length, uploadsAfterCompletion,
+      'revealing a settled input did not issue a duplicate upload');
+    assert.deepEqual(displayDatasets(), ['suspense-settled-dataset'],
+      'the settled dataset was preserved across Suspense hide/reveal');
+    process.stdout.write(JSON.stringify({ react: React.version, case: 'settled', strictReplayAborts,
+      uploadsAfterCompletion, uploadsAfterReveal: uploadRequests.length, renderedDatasets: displayDatasets() }) + '\n');
+    await finishHarness();
+  }
+
+  if (!selectedCase || selectedCase === 'idle') {
+    const harness = makeHarness(makeGraph('suspense-pending-to-idle'));
+    const start = uploadRequests.length;
+    render(wrapStrict(harness.tree()));
+    await settle();
+    const initial = uploadRequests.slice(start);
+    assert.equal(initial.filter((request) => !request.aborted).length, 1,
+      'StrictMode replay left one live upload before the pending-to-idle transition');
+    const live = initial.find((request) => !request.aborted);
+    assert.equal(hasLoadingPlaceholder(), true, 'the pending graph shows loading before it is hidden');
+    const beforeHide = uploadRequests.length;
+    harness.suspend();
+    render(wrapStrict(harness.tree()));
+    await settle();
+    assert.ok(rootNode.querySelector('[data-suspense-fallback="true"]'), 'pending input showed the Suspense fallback');
+    assert.equal(live.aborted, true, 'hide canceled the pending upload before graph props were removed');
+    harness.setGraph(makeGraph('suspense-pending-to-idle', false));
+    render(wrapStrict(harness.tree()));
+    await settle();
+    await act(async () => {
+      harness.reveal();
+      await Promise.resolve();
+    });
+    await settle();
+    assert.equal(rootNode.querySelector('[data-suspense-fallback="true"]'), null, 'the idle Graphistry child was revealed');
+    assert.equal(uploadRequests.length, beforeHide, 'pending-to-idle reveal did not restart an unnecessary upload');
+    assert.equal(hasLoadingPlaceholder(), false,
+      'removing graph props while hidden cleared the loading placeholder on reveal');
+    const container = rootNode.firstElementChild;
+    const containerChildren = [];
+    for (let child = container && container.firstElementChild; child && containerChildren.length < 10; child = child.nextElementSibling) {
+      containerChildren.push(child);
+    }
+    const idleIframe = containerChildren.find((child) => child.tagName === 'IFRAME');
+    const idleDataset = idleIframe ? new URL(idleIframe.src).searchParams.get('dataset') : null;
+    assert.equal(Boolean(idleDataset), false, 'pending-to-idle reveal rendered no uploaded dataset');
+    process.stdout.write(JSON.stringify({ react: React.version, case: 'idle', beforeHide,
+      uploadsAfterReveal: uploadRequests.length, loadingPlaceholder: false, renderedDataset: idleDataset }) + '\n');
+    await finishHarness();
+  }
+}
+
 (async () => {
   const isStrict = process.env.REACT_FIXTURE.endsWith('-strict');
+  await assertPublishedImportStyles();
   await assertDefaultsOnly({ React, jsx, Graphistry, render, strict: isStrict, settle, waitForIdle, rootNode, calls,
     isInitialSetPending: () => delayInitialSetReply });
+  assert.equal(rootNode.firstElementChild, null, 'defaults-only fixture was fully unmounted before upload lifecycle checks');
+  calls.length = 0;
+  connected.length = 0;
+  updateObservable.length = 0;
+  uploadRequests.length = 0;
+  render(React.createElement(Graphistry, {
+    graphistryHost: vizOrigin,
+    apiKey: 'fixture-api-key',
+    nodes: [{ id: 'node-1' }, { id: 'node-2' }],
+    edges: [{ source: 'node-1', target: 'node-2' }],
+    bindings: { idField: 'id', sourceField: 'source', destinationField: 'target' },
+    showLoadingIndicator: false,
+    showSplashScreen: false,
+    onClientAPIConnected: onConnected,
+    onUpdateObservableG: (error, value) => updateObservable.push([error, value])
+  }));
+  await settle();
+  await waitForIdle();
+  assert.equal(uploadRequests.length, 1, 'Graphistry nodes/edges rendered ETLUploader exactly once');
+  const upload = uploadRequests[0];
+  assert.equal(upload.method, 'POST', 'ETLUploader used POST');
+  assert.equal(new URL(upload.url).origin, vizOrigin, 'ETLUploader targeted the mocked Hub origin');
+  assert.equal(new URL(upload.url).pathname, '/etl', 'ETLUploader targeted the upload endpoint');
+  const payload = JSON.parse(upload.body);
+  assert.equal(payload.type, 'edgelist', 'ETLUploader selected the edge-list API');
+  assert.equal(payload.graph.length, 1, 'ETLUploader sent graph edges');
+  assert.equal(payload.labels.length, 2, 'ETLUploader sent node labels');
+  assert.deepEqual(payload.bindings, { idField: 'id', sourceField: 'source', destinationField: 'target' },
+    'ETLUploader sent graph bindings');
+  await act(async () => {
+    upload.respond();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 80)); });
+  await waitForIdle();
+  assert.ok([...rootNode.querySelectorAll('iframe')].some((iframe) =>
+    new URL(iframe.src).searchParams.get('dataset') === 'mock-upload-dataset'),
+  'ETLUploader mounted the iframe for the returned synthetic dataset');
+  assert.ok(connected.length > 0,
+    'the returned upload dataset completed the Graphistry client connection handshake');
+
+  render(null);
+  await settle();
+  await waitForIdle();
+  assert.equal(rootNode.firstElementChild, null, 'upload lifecycle fixture was fully unmounted before compatibility checks');
+  if (fixtureVersion === 18) await assertReact18SuspenseUploadRestart();
+  calls.length = 0;
+  connected.length = 0;
+  updateObservable.length = 0;
   render(isStrict ? React.createElement(React.StrictMode, null, element('s1', 'red')) : element('s1', 'red'));
   await settle();
   assert.ok(document.querySelector('iframe'), 'Graphistry mounted an iframe');
@@ -358,7 +653,14 @@ async function waitForIdle() {
   const clearsAfterUnmount = updateObservable.filter(([error, value]) => error === undefined && value === undefined).length;
   assert.ok(clearsAfterUnmount > clearsBeforeUnmount, 'unmount cleared onUpdateObservableG handles');
   assert.ok(Graphistry.defaultProps && Graphistry.defaultProps.play === 5, 'the component retains its documented defaultProps metadata');
-  if (checksLegacyRef) assert.deepStrictEqual(errors, [], 'detach/unmount produced no React or Falcor transport errors');
+  const unexpectedWarnings = warnings.filter((message) =>
+    !message.includes('ETLUploader will be switching to JWT based methods') &&
+    !/neighbhorhoodHighlight(?:Hops)?" is deprecated/.test(message));
+  assert.deepStrictEqual(unexpectedWarnings, [], 'the full fixture emitted no unexpected console.warn messages');
+  assert.deepStrictEqual(errors, [], 'the full fixture emitted no unexpected console.error messages');
+  const unexpectedActWarnings = actWarnings.filter((message) =>
+    !/^(?:Warning: )?You seem to have overlapping act\(\) calls/.test(message));
+  assert.deepStrictEqual(unexpectedActWarnings, [], 'the full fixture emitted no unexpected React act warnings');
   process.stdout.write(JSON.stringify({ react: React.version, strict: isStrict, connected: connected.length, cleared: clearsAfterUnmount,
     defaultPropsMetadata: Graphistry.defaultProps.play, peerRange: require('@graphistry/client-api-react/package.json').peerDependencies,
     warnings, errors, actWarnings }) + '\n');

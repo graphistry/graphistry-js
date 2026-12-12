@@ -1,4 +1,6 @@
+import { graphistryHostForLocation } from './graphistryHost.mjs';
 import React, { useRef, useState, useEffect } from 'react';
+
 import '../../assets/index.css';
 import { combineLatest } from 'rxjs';
 
@@ -33,9 +35,10 @@ import { interval, takeWhile } from 'rxjs';
 
 
 
-const hostname = window.location.hostname;
-const useHub = hostname === "github.com" || hostname === "graphistry.github.io";
-const basePath = useHub ? 'https://hub.graphistry.com' : `${window.location.protocol}//${window.location.hostname}`;
+const basePath = graphistryHostForLocation(
+  window.location,
+  `${window.location.protocol}//${window.location.hostname}`
+);
 
 //const basePath = 'http://localhost';
 const lesMisPath = `${basePath}/graph/graph.html?dataset=Miserables`;
@@ -49,6 +52,7 @@ function GraphistryIFrame(args) {
 export default {
   title: 'Graphistry: Vanilla JS',
   component: GraphistryIFrame,
+  tags: ['autodocs'],
 };
 
 const defaultIframeProps = {
@@ -67,12 +71,13 @@ export const PredefinedDataset = {
 
 export const InstantiateGraphistryJS = {
   render: (args) => {
-    const iframe = useRef(null);
+    const [iframe, setIframe] = useState(null);
     const [messages, setMessages] = useState(['loading...']);
 
     useEffect(() => {
+      if (!iframe) return;
       //////// Instantiate GraphistryJS for an iframe
-      const sub = graphistryJS(iframe.current).subscribe(
+      const sub = graphistryJS(iframe).subscribe(
         (g) =>
           setMessages((arr) =>
             arr.concat([`graphistryJS instantiated: ${Object.keys(g).join(', ')}`])
@@ -94,7 +99,7 @@ export const InstantiateGraphistryJS = {
         </ol>
         <iframe
           {...defaultIframeProps}
-          ref={iframe}
+          ref={setIframe}
           src={`${lesMisPath}&play=0&splashAfter=false`}
           {...args}
         />
@@ -217,12 +222,13 @@ console.log('Not exporting', GraphistryJSSubscribeToSelection);
 
 export const SetSettings = {
   render: (args) => {
-    const iframe = useRef(null);
+    const [iframe, setIframe] = useState(null);
     const [messages, setMessages] = useState(['loading...']);
 
     useEffect(() => {
+      if (!iframe) return;
       //////// Instantiate GraphistryJS for an iframe
-      const sub = graphistryJS(iframe.current)
+      const sub = graphistryJS(iframe)
         .pipe(
           tap(() =>
             setMessages((arr) => arr.concat([`graphistryJS instantiated; changing settings`]))
@@ -255,7 +261,7 @@ export const SetSettings = {
             <li key={i}>{m}</li>
           ))}
         </ol>
-        <iframe {...defaultIframeProps} ref={iframe} src={lesMisNoPlayNoSplash} {...args} />
+        <iframe {...defaultIframeProps} ref={setIframe} src={lesMisNoPlayNoSplash} {...args} />
       </div>
     );
   },
@@ -263,13 +269,14 @@ export const SetSettings = {
 
 export const setFilters = {
   render: (args) => {
-    const iframe = useRef(null);
+    const [iframe, setIframe] = useState(null);
     const [messages, setMessages] = useState(['loading...']);
 
     useEffect(() => {
+      if (!iframe) return;
       //////// Instantiate GraphistryJS for an iframe
       const sub =
-        (graphistryJS(iframe.current)
+        (graphistryJS(iframe)
           .pipe(
             tap(() =>
               setMessages((arr) => arr.concat([`graphistryJS instantiated; pausing 3s...`]))
@@ -290,7 +297,7 @@ export const setFilters = {
     }, [iframe]);
 
     return <>
-      <iframe {...defaultIframeProps} ref={iframe} src={lesMisNoPlayNoSplash} {...args} />
+      <iframe {...defaultIframeProps} ref={setIframe} src={lesMisNoPlayNoSplash} {...args} />
       <pre>{messages.join('\n')}</pre>
       </>
   },
@@ -298,13 +305,14 @@ export const setFilters = {
 
 export const ResetFilters = {
   render: (args) => {
-    const iframe = useRef(null);
+    const [iframe, setIframe] = useState(null);
     const [messages, setMessages] = useState(['loading...']);
 
     useEffect(() => {
+      if (!iframe) return;
       //////// Instantiate GraphistryJS for an iframe
       const sub =
-        (graphistryJS(iframe.current)
+        (graphistryJS(iframe)
           .pipe(
             tap(() =>
               setMessages((arr) => arr.concat([`graphistryJS instantiated; pausing 3s...`]))
@@ -330,7 +338,7 @@ export const ResetFilters = {
     }, [iframe]);
 
     return <>
-      <iframe {...defaultIframeProps} ref={iframe} src={lesMisNoPlayNoSplash} {...args} />
+      <iframe {...defaultIframeProps} ref={setIframe} src={lesMisNoPlayNoSplash} {...args} />
       <pre>{messages.join('\n')}</pre>
       </>
   },
@@ -338,13 +346,14 @@ export const ResetFilters = {
 
 export const togglePanelFilters = {
   render: (args) => {
-    const iframe = useRef(null);
+    const [iframe, setIframe] = useState(null);
     const [messages, setMessages] = useState(['loading...']);
 
     useEffect(() => {
+      if (!iframe) return;
       //////// Instantiate GraphistryJS for an iframe
       const sub =
-        (graphistryJS(iframe.current)
+        (graphistryJS(iframe)
           .pipe(
             tap(() =>
               setMessages((arr) => arr.concat([`graphistryJS instantiated; pausing 3s...`]))
@@ -361,7 +370,7 @@ export const togglePanelFilters = {
     }, [iframe]);
 
     return <>
-      <iframe {...defaultIframeProps} ref={iframe} src={lesMisNoPlayNoSplash} {...args} />
+      <iframe {...defaultIframeProps} ref={setIframe} src={lesMisNoPlayNoSplash} {...args} />
       <pre>{messages.join('\n')}</pre>
       </>;
   },
@@ -369,13 +378,14 @@ export const togglePanelFilters = {
 
 export const HideChrome = {
   render: (args) => {
-    const iframe = useRef(null);
+    const [iframe, setIframe] = useState(null);
     const [messages, setMessages] = useState(['loading...']);
 
     useEffect(() => {
+      if (!iframe) return;
       //////// Instantiate GraphistryJS for an iframe
       const sub =
-        (graphistryJS(iframe.current)
+        (graphistryJS(iframe)
           .pipe(
             tap(() =>
               setMessages((arr) => arr.concat([`graphistryJS instantiated; pausing 3s...`]))
@@ -395,7 +405,7 @@ export const HideChrome = {
     }, [iframe]);
 
     return <>
-      <iframe {...defaultIframeProps} ref={iframe} src={lesMisNoPlayNoSplash} {...args} />
+      <iframe {...defaultIframeProps} ref={setIframe} src={lesMisNoPlayNoSplash} {...args} />
       <pre>{messages.join('\n')}</pre>
       </>;
   },
@@ -403,13 +413,14 @@ export const HideChrome = {
 
 export const radialLayoutAndAxis = {
   render: (args) => {
-    const iframe = useRef(null);
+    const [iframe, setIframe] = useState(null);
     const [messages, setMessages] = useState(['loading...']);
 
     useEffect(() => {
+      if (!iframe) return;
       //////// Instantiate GraphistryJS for an iframe
       const sub =
-        (graphistryJS(iframe.current)
+        (graphistryJS(iframe)
           .pipe(
             tap(() =>
               setMessages((arr) => arr.concat([`graphistryJS instantiated; pausing 3s...`]))
@@ -434,7 +445,7 @@ export const radialLayoutAndAxis = {
     }, [iframe]);
 
     return <>
-      <iframe {...defaultIframeProps} ref={iframe} src={lesMisNoPlayNoSplash} {...args} />
+      <iframe {...defaultIframeProps} ref={setIframe} src={lesMisNoPlayNoSplash} {...args} />
       <pre>{messages.join('\n')}</pre>
       </>;
   },
@@ -442,13 +453,14 @@ export const radialLayoutAndAxis = {
 
 export const verticalLayoutAndAxis = {
   render: (args) => {
-    const iframe = useRef(null);
+    const [iframe, setIframe] = useState(null);
     const [messages, setMessages] = useState(['loading...']);
 
     useEffect(() => {
+      if (!iframe) return;
       //////// Instantiate GraphistryJS for an iframe
       const sub =
-        (graphistryJS(iframe.current)
+        (graphistryJS(iframe)
           .pipe(
             tap(() =>
               setMessages((arr) => arr.concat([`graphistryJS instantiated; pausing 3s...`]))
@@ -492,7 +504,7 @@ export const verticalLayoutAndAxis = {
     }, [iframe]);
 
     return <>
-      <iframe {...defaultIframeProps} ref={iframe} src={lesMisNoPlayNoSplash} {...args} />
+      <iframe {...defaultIframeProps} ref={setIframe} src={lesMisNoPlayNoSplash} {...args} />
       <pre>{messages.join('\n')}</pre>
       </>;
   },
@@ -502,7 +514,7 @@ export const verticalLayoutAndAxis = {
 
 export const tick = {
   render: (args) => {
-    const iframe = useRef(null);
+    const [iframe, setIframe] = useState(null);
     const [messages, setMessages] = useState(['loading...']);
     const [g, setG] = useState(null);
     const [tickCount, setTickCount] = useState(0);
@@ -510,8 +522,9 @@ export const tick = {
     const milliseconds = 2000;
 
     useEffect(() => {
+      if (!iframe) return;
       //////// Instantiate GraphistryJS for an iframe
-      graphistryJS(iframe.current)
+      graphistryJS(iframe)
         .pipe(tap((g) => setG(g)))
         .subscribe(
           (g) => setMessages((arr) => arr.concat([`graphistryJS instantiated`, String(g)])),
@@ -541,7 +554,7 @@ export const tick = {
 
     return <>
       <button onClick={() => { setTickCount(tickCount + 1); }}>Run {milliseconds/1000}s of ticks</button>    
-      <iframe {...defaultIframeProps} ref={iframe} src={lesMisNoPlayNoSplash} {...args} />
+      <iframe {...defaultIframeProps} ref={setIframe} src={lesMisNoPlayNoSplash} {...args} />
       <pre>{messages.join('\n')}</pre>
     </>;
   },
