@@ -1,83 +1,171 @@
 name: Storybook
-on: 
+
+on:
   push:
-    paths: [
-      ".github/workflows/storybook.yml",
-      "projects/js-upload-api/**",
-      "projects/client-api/**",
-      "projects/client-api-react/.storybook/**",
-      "projects/client-api-react/assets/**",
-      "projects/client-api-react/examples/**",
-      "projects/client-api-react/src/stories/**",
-      "projects/client-api-react/package.json",
-      "package-lock.json",
-      "projects/client-api-react/eslintrc",
-      "projects/client-api-react/eslint.config.mjs",
-      "projects/client-api-react/rollup.config.js",
-      "projects/node-api/src/**",
-      "projects/node-api/package.json",
-      "projects/node-api/README.md"
-    ] # Trigger the action only when files change in the folders defined here
-    tags:
+    paths:
+      - ".github/workflows/storybook.yml"
+      - "projects/**"
+      - "tools/**"
+      - "package.json"
+      - "package-lock.json"
+      - "docker-compose.yml"
+      - "docker-compose.yaml"
+      - "compose.yml"
+      - "compose.yaml"
+      - "Dockerfile"
+      - "Dockerfile.*"
+  pull_request:
+    paths:
+      - ".github/workflows/storybook.yml"
+      - "projects/**"
+      - "tools/**"
+      - "package.json"
+      - "package-lock.json"
+      - "docker-compose.yml"
+      - "docker-compose.yaml"
+      - "compose.yml"
+      - "compose.yaml"
+      - "Dockerfile"
+      - "Dockerfile.*"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  test-build-and-deploy:
+  test-build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      source_commit: ${{ steps.marker.outputs.source_commit }}
+      source_tree: ${{ steps.marker.outputs.source_tree }}
+      event_sha: ${{ steps.marker.outputs.event_sha }}
+      pr_head_sha: ${{ steps.marker.outputs.pr_head_sha }}
+      artifact_sha256: ${{ steps.marker.outputs.artifact_sha256 }}
     env:
       COMPOSE_DOCKER_CLI_BUILD: 1
       DOCKER_BUILDKIT: 1
     steps:
-      - name: Checkout 🛎️
+      - name: Checkout exact event source
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Build
+      - name: Setup Node for browser gate
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install browser gate dependencies
         run: |
-          docker compose build
-
-      - name: Storybook 🔧
+          npm ci --prefix projects/client-api-e2e
+          ./projects/client-api-e2e/node_modules/.bin/playwright install --with-deps chromium
+      - name: Test artifact marker controls
+        run: npm --prefix projects/client-api-e2e run test:storybook-marker
+      - name: Build Docker images
+        run: docker compose build
+      - name: Build Storybook
         run: ./tools/storybook.sh
- 
-      - name: JSDocs 🔧
+      - name: Build JSDocs
         run: ./tools/jsdocs.sh
+      - name: Build Node TSDocs
+        run: ./tools/node-tsdocs.sh
+      - name: Include downstream examples payload
+        run: ./tools/examples.sh
+      - name: Record exact source and static artifact identity
+        id: marker
+        env:
+          GITHUB_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node projects/client-api-e2e/test/storybook-write-marker.mjs
+      - name: Verify exact static Storybook artifact in Playwright
+        env:
+          STORYBOOK_SMOKE_MODE: predeploy
+          EXPECTED_SOURCE_COMMIT: ${{ steps.marker.outputs.source_commit }}
+          EXPECTED_SOURCE_TREE: ${{ steps.marker.outputs.source_tree }}
+          EXPECTED_ARTIFACT_SHA256: ${{ steps.marker.outputs.artifact_sha256 }}
+        run: npm --prefix projects/client-api-e2e run test:storybook-gate
+      - name: Upload exact tested static artifact
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: storybook-tested-static
+          path: docs-build/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload Storybook gate diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: storybook-gate-diagnostics
+          path: storybook-gate-results/
+          if-no-files-found: warn
+          retention-days: 14
 
-      - name: Node TSDocs 🔧
-        run: ./tools/node-tsdocs.sh 
-
-  build-and-deploy:
-    if: github.ref == 'refs/heads/master'
-    needs: [ test-build-and-deploy ]
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: [ test-build ]
     runs-on: ubuntu-latest
-    env:
-      COMPOSE_DOCKER_CLI_BUILD: 1
-      DOCKER_BUILDKIT: 1
+    permissions:
+      contents: write
+    outputs:
+      source_commit: ${{ needs.test-build.outputs.source_commit }}
+      source_tree: ${{ needs.test-build.outputs.source_tree }}
+      artifact_sha256: ${{ needs.test-build.outputs.artifact_sha256 }}
     steps:
-      - name: Checkout 🛎️
+      - name: Checkout verifier only
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Build
-        run: |
-          docker compose build
-
-      - name: Storybook 🔧
-        run: ./tools/storybook.sh
- 
-      - name: JSDocs 🔧
-        run: ./tools/jsdocs.sh
-
-      - name: Node TSDocs 🔧
-        run: ./tools/node-tsdocs.sh 
-
-      - name: Examples 🔧
-        run: cp -r projects/client-api/examples docs-build/examples
- 
-      - name: Deploy 🚀
+      - name: Download the exact tested artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: storybook-tested-static
+          path: docs-build
+      - name: Verify trusted tested artifact identity and digest
+        env:
+          EXPECTED_SOURCE_COMMIT: ${{ needs.test-build.outputs.source_commit }}
+          EXPECTED_SOURCE_TREE: ${{ needs.test-build.outputs.source_tree }}
+          EXPECTED_ARTIFACT_SHA256: ${{ needs.test-build.outputs.artifact_sha256 }}
+        run: node projects/client-api-e2e/test/storybook-verify-artifact.mjs
+      - name: Deploy tested Storybook artifact
         uses: JamesIves/github-pages-deploy-action@4.1.5
         with:
           branch: docs
           folder: docs-build
-          target-folder: docs # The folder that we serve our files from
-          #token is implicit
-          #clean is implicit
+          target-folder: docs
+
+  post-deploy-smoke:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && github.repository == 'graphistry/graphistry-js'
+    needs: [ deploy ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout smoke runner
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install browser gate dependencies
+        run: |
+          npm ci --prefix projects/client-api-e2e
+          ./projects/client-api-e2e/node_modules/.bin/playwright install --with-deps chromium
+      - name: Verify deployed build marker and public routes
+        env:
+          STORYBOOK_SMOKE_MODE: postdeploy
+          EXPECTED_SOURCE_COMMIT: ${{ needs.deploy.outputs.source_commit }}
+          EXPECTED_SOURCE_TREE: ${{ needs.deploy.outputs.source_tree }}
+          EXPECTED_ARTIFACT_SHA256: ${{ needs.deploy.outputs.artifact_sha256 }}
+          STORYBOOK_BASE_URL: https://graphistry.github.io/graphistry-js/
+        run: npm --prefix projects/client-api-e2e run test:storybook-gate
+      - name: Upload post-deploy smoke diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: storybook-post-deploy-diagnostics
+          path: storybook-gate-results/
+          if-no-files-found: warn
+          retention-days: 14

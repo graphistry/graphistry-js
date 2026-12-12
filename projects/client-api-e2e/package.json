@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:e2e:browser": "node --test test/*.test.mjs"
+    "test:e2e:browser": "node --test test/*.test.mjs",
+    "test:storybook-marker": "node --test test/storybook-artifact.test.mjs test/storybook-smoke-assertions.test.mjs",
+    "test:storybook-gate": "node test/storybook-smoke.mjs"
   },
   "devDependencies": {
     "playwright": "^1.65.1",

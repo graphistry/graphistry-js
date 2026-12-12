@@ -1,5 +1,6 @@
 import { graphistryHostForLocation } from './graphistryHost.mjs';
 import React, { useEffect, useState } from 'react';
+
 import '../../assets/index.css';
 
 import { Graphistry } from '../index';
@@ -21,14 +22,16 @@ export default {
 
   // override the default behaviour of passing action-props for every prop that
   // starts with 'on' (see the Storybook config 'preview.js')
-  parameters: { actions: { argTypesRegex: null } },
+  parameters: {
+    actions: { argTypesRegex: null },
+  },
 };
 
-export const Empty = {};
 export const PredefinedDataset = {
   render: (args) => <Graphistry graphistryHost={hubDefaultGraphistryHost} {...args} dataset="Miserables" showSplashScreen={true} />,
 };
 
+export const Empty = {};
 const hubDefaultGraphistryHost = graphistryHostForLocation(window.location, 'https://hub.graphistry.com');
 const graphistryHost = graphistryHostForLocation(
   window.location,
