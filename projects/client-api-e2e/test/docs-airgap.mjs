@@ -86,33 +86,13 @@ const address = server.address();
 assert(address && typeof address === 'object');
 const origin = 'http://127.0.0.1:' + address.port;
 const base = origin + mount;
-const browser = await chromium.launch({ headless: true });
-const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
 const foreignRequests = [];
 const requestLog = [];
 const responseLog = [];
 const failedResponses = [];
 const pageErrors = [];
 const consoleErrors = [];
-page.on('response', response => {
-  responseLog.push({ url: response.url(), status: response.status() });
-  if (response.status() >= 400) failedResponses.push(response.status() + ' ' + response.url());
-});
-page.on('pageerror', error => pageErrors.push(String(error)));
-page.on('console', message => {
-  if (message.type() === 'error') consoleErrors.push(message.text());
-});
-await page.route('**/*', async route => {
-  const requested = new URL(route.request().url());
-  if (requested.origin !== origin) {
-    requestLog.push({ url: requested.href, origin: requested.origin, action: 'abort' });
-    foreignRequests.push(requested.href);
-    await route.abort();
-    return;
-  }
-  requestLog.push({ url: requested.href, origin: requested.origin, action: 'continue' });
-  await route.continue();
-});
+let browser;
 
 function assertBrowserClean(label) {
   assert.deepEqual(foreignRequests, [], label + ' foreign-origin requests:\n' + foreignRequests.join('\n'));
@@ -121,14 +101,35 @@ function assertBrowserClean(label) {
   assert.deepEqual(consoleErrors, [], label + ' console errors:\n' + consoleErrors.join('\n'));
 }
 
-async function openAndAssert(url, label) {
-  const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
-  assert(response, label + ': no navigation response');
-  assert(response.status() >= 200 && response.status() < 400, label + ': HTTP ' + response.status());
-  await page.waitForTimeout(150);
-}
-
 try {
+  browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
+  page.on('response', response => {
+    responseLog.push({ url: response.url(), status: response.status() });
+    if (response.status() >= 400) failedResponses.push(response.status() + ' ' + response.url());
+  });
+  page.on('pageerror', error => pageErrors.push(page.url() + ': ' + String(error)));
+  page.on('console', message => {
+    if (message.type() === 'error') consoleErrors.push(page.url() + ': ' + message.text());
+  });
+  await page.route('**/*', async route => {
+    const requested = new URL(route.request().url());
+    if (requested.origin !== origin) {
+      requestLog.push({ url: requested.href, origin: requested.origin, action: 'abort' });
+      foreignRequests.push(requested.href);
+      await route.abort();
+      return;
+    }
+    requestLog.push({ url: requested.href, origin: requested.origin, action: 'continue' });
+    await route.continue();
+  });
+
+  async function openAndAssert(url, label) {
+    const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    assert(response, label + ': no navigation response');
+    assert(response.status() >= 200 && response.status() < 400, label + ': HTTP ' + response.status());
+    await page.waitForTimeout(150);
+  }
   await openAndAssert(base, 'storybook root');
   const index = JSON.parse(await readFile(resolve(docsRoot, 'index.json'), 'utf8'));
   const entries = Object.values(index.entries);
@@ -150,7 +151,7 @@ try {
       if (anchor) { anchor.click(); return 'href:' + anchor.getAttribute('href'); }
       return 'missing; keyed=' + JSON.stringify(Array.from(document.querySelectorAll('[data-item-id]')).map(item => item.getAttribute('data-item-id')).slice(0, 30)) + '; links=' + JSON.stringify(Array.from(document.querySelectorAll('a')).map(item => item.getAttribute('href')).filter(Boolean).slice(0, 30));
     }, entry.id);
-    assert.notEqual(clicked, 'missing', 'Could not click Storybook sidebar entry ' + entry.id + ': ' + clicked);
+    assert(!clicked.startsWith('missing'), 'Could not click Storybook sidebar entry ' + entry.id + ': ' + clicked);
     await page.waitForTimeout(50);
   }
 
@@ -190,7 +191,13 @@ try {
   const exampleFiles = (await walk(resolve(docsRoot, 'examples'))).filter(path => path.endsWith('.html'));
   assert(exampleFiles.length > 0, 'No examples HTML files found');
   for (const file of exampleFiles) {
-    await openAndAssert(base + 'examples/' + file.slice(resolve(docsRoot, 'examples').length + 1).split(sep).join('/'), 'example ' + file);
+    const rel = file.slice(resolve(docsRoot, 'examples').length + 1).split(sep).join('/');
+    await openAndAssert(base + 'examples/' + rel, 'example ' + rel);
+    if (await page.locator('iframe#viz').count() > 0) {
+      const stub = page.frameLocator('#viz').locator('#graph-stub');
+      await stub.waitFor({ state: 'visible', timeout: 10000 });
+      assert.equal((await stub.textContent()).trim(), 'LOCAL_GRAPH_STUB', 'example ' + rel + ' lacks the local graph sentinel');
+    }
   }
   await openAndAssert(base + 'jsdocs/', 'JSDoc index');
   await openAndAssert(base + 'node-tsdocs/', 'Node TypeDoc index');
@@ -235,8 +242,23 @@ try {
     consoleErrors,
   }, null, 2));
 } finally {
-  await writeFile(resolve(evidenceDir, 'network-log.json'), JSON.stringify({ requests: requestLog, responses: responseLog, foreignRequests, failedResponses, pageErrors, consoleErrors }, null, 2));
-  await browser.close();
-  await new Promise(resolveClose => server.close(resolveClose));
+  try {
+    await writeFile(resolve(evidenceDir, 'network-log.json'), JSON.stringify({ requests: requestLog, responses: responseLog, foreignRequests, failedResponses, pageErrors, consoleErrors }, null, 2));
+  } catch (error) {
+    console.error('Failed to write network-log.json:', error);
+  }
+  if (browser) {
+    try {
+      await browser.close();
+    } catch (error) {
+      console.error('Failed to close browser:', error);
+    }
+  }
+  try {
+    server.closeAllConnections?.();
+    await new Promise(resolveClose => server.close(resolveClose));
+  } catch (error) {
+    console.error('Failed to close server:', error);
+  }
 }
 
