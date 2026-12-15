@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "sourceCommit": "1ac80e0fc2fb1f43b10a6436255300c17b099391",
+  "sourceTree": "9fa44056ae798d5151cde57df3e1c5c3ffeff5a6",
+  "eventSha": "1ac80e0fc2fb1f43b10a6436255300c17b099391",
+  "pullRequestHeadSha": null,
+  "artifactSha256": "4832f91ec3dab58044553efd564c76c35152774d147aef05e398872baad6cecc",
+  "artifactDigestExcludes": "storybook-build-marker.json",
+  "hiddenFiles": [
+    "node-tsdocs/.nojekyll"
+  ],
+  "vizStub": "Local Playwright viz-stub.mjs; no external visualization network or credentials"
+}
