@@ -158,7 +158,17 @@ try {
       return 'missing; keyed=' + JSON.stringify(Array.from(document.querySelectorAll('[data-item-id]')).map(item => item.getAttribute('data-item-id')).slice(0, 30)) + '; links=' + JSON.stringify(Array.from(document.querySelectorAll('a')).map(item => item.getAttribute('href')).filter(Boolean).slice(0, 30));
     }, entry.id);
     assert(!clicked.startsWith('missing'), 'Could not click Storybook sidebar entry ' + entry.id + ': ' + clicked);
-    await page.waitForTimeout(50);
+    const previewFrame = page.frameLocator('#storybook-preview-iframe');
+    await previewFrame.locator('#storybook-root > *, #storybook-docs > *').first().waitFor({ state: 'visible', timeout: 10000 });
+    const storyGraphIframes = previewFrame.locator('iframe[src*="/graph/graph.html"]');
+    const storyGraphCount = await storyGraphIframes.count();
+    for (let i = 0; i < storyGraphCount; i++) {
+      const iframeSrc = await storyGraphIframes.nth(i).getAttribute('src') || '';
+      assert(iframeSrc.startsWith(origin + graphStub), 'storybook ' + entry.id + ' iframe src did not target prefixed local stub: ' + iframeSrc);
+      const stub = previewFrame.frameLocator('iframe[src*="/graph/graph.html"]').nth(i).locator('#graph-stub');
+      await stub.waitFor({ state: 'visible', timeout: 10000 });
+      assert.equal((await stub.textContent()).trim(), 'LOCAL_GRAPH_STUB', 'storybook ' + entry.id + ' lacks the local graph sentinel');
+    }
   }
 
   const managerRoute = entries.find(entry => entry.type === 'story') || entries[0];
