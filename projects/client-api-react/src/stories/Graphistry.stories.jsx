@@ -1,4 +1,6 @@
+import { graphistryHostForLocation } from './graphistryHost.mjs';
 import React, { useEffect, useState } from 'react';
+
 import '../../assets/index.css';
 
 import { Graphistry } from '../index';
@@ -16,20 +18,25 @@ import {
 export default {
   title: 'Graphistry: React style',
   component: Graphistry,
+  tags: ['autodocs'],
 
   // override the default behaviour of passing action-props for every prop that
   // starts with 'on' (see the Storybook config 'preview.js')
-  parameters: { actions: { argTypesRegex: null } },
+  parameters: {
+    actions: { argTypesRegex: null },
+  },
+};
+
+export const PredefinedDataset = {
+  render: (args) => <Graphistry graphistryHost={hubDefaultGraphistryHost} {...args} dataset="Miserables" showSplashScreen={true} />,
 };
 
 export const Empty = {};
-export const PredefinedDataset = {
-  render: (args) => <Graphistry {...args} dataset="Miserables" showSplashScreen={true} />,
-};
-
-const hostname = window.location.hostname;
-const useHub = hostname === "github.com" || hostname === "graphistry.github.io";
-const graphistryHost = useHub ? 'https://hub.graphistry.com' : `${window.location.protocol}//${window.location.hostname}`;
+const hubDefaultGraphistryHost = graphistryHostForLocation(window.location, 'https://hub.graphistry.com');
+const graphistryHost = graphistryHostForLocation(
+  window.location,
+  `${window.location.protocol}//${window.location.hostname}`
+);
 
 const defaultSettings = {
   dataset: 'Miserables',
@@ -42,24 +49,22 @@ export const NoSplashScreen = {
   render: (args) => <Graphistry {...defaultSettings} {...args} showSplashScreen={false} />,
 };
 
-export const OnClientAPIConnected = {
-  render: (args) => {
-    const [loaded, setLoaded] = useState(false);
+const OnClientAPIConnectedRender = (args) => {
+  const [loaded, setLoaded] = useState(false);
 
-    return (
-      <div>
-        {loaded ? '...loaded!' : 'not loaded...'}
-        <Graphistry
-          {...defaultSettings}
-          {...args}
-          onClientAPIConnected={() => {
-            setLoaded(true);
-          }}
-        />
-      </div>
-    );
-  },
+  return (
+    <div>
+      {loaded ? '...loaded!' : 'not loaded...'}
+      <Graphistry
+        {...defaultSettings}
+        {...args}
+        onClientAPIConnected={() => setLoaded(true)}
+      />
+    </div>
+  );
 };
+
+export const OnClientAPIConnected = { render: OnClientAPIConnectedRender };
 
 export const OnSelectionUpdate = {
   render: (args) => {

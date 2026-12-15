@@ -10,6 +10,7 @@
     "test:licenses": "node license-metadata.mjs"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "semver": "7.8.6"
   }
 }
