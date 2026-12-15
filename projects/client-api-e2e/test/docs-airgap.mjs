@@ -125,22 +125,28 @@ try {
   });
 
   async function openAndAssert(url, label) {
-    const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    const response = await page.goto(url, { waitUntil: 'load', timeout: 30000 });
     assert(response, label + ': no navigation response');
     assert(response.status() >= 200 && response.status() < 400, label + ': HTTP ' + response.status());
-    await page.waitForTimeout(150);
   }
   await openAndAssert(base, 'storybook root');
   const index = JSON.parse(await readFile(resolve(docsRoot, 'index.json'), 'utf8'));
   const entries = Object.values(index.entries);
   assert(entries.length > 0, 'Storybook index has no entries');
 
-  const docsScreenshotEntry = entries.find(entry => entry.type === 'docs');
+  async function assertGraphStubLoaded(label) {
+    const stub = page.frameLocator('#viz').locator('#graph-stub');
+    await stub.waitFor({ state: 'visible', timeout: 10000 });
+    assert.equal((await stub.textContent()).trim(), 'LOCAL_GRAPH_STUB', label + ' lacks the local graph sentinel');
+  }
+
+  const docsScreenshotEntry = entries.find(entry => entry.id === 'introduction--docs') || entries.find(entry => entry.type === 'docs');
   assert(docsScreenshotEntry, 'index.json has no docs entry for screenshot');
   for (const entry of entries) {
     const routeName = entry.type === 'docs' ? 'docs' : 'story';
     const target = base + '?path=/' + routeName + '/' + encodeURIComponent(entry.id);
     await openAndAssert(target, 'storybook ' + routeName + ' ' + entry.id);
+    await page.locator('[data-item-id]').first().waitFor({ state: 'visible', timeout: 10000 });
     const clicked = await page.evaluate(id => {
       const keyed = Array.from(document.querySelectorAll('[data-item-id]')).find(item => item.getAttribute('data-item-id') === id);
       if (keyed) { (keyed.closest('a,button') || keyed).click(); return 'data-item-id'; }
@@ -194,13 +200,13 @@ try {
     const rel = file.slice(resolve(docsRoot, 'examples').length + 1).split(sep).join('/');
     await openAndAssert(base + 'examples/' + rel, 'example ' + rel);
     if (await page.locator('iframe#viz').count() > 0) {
-      const stub = page.frameLocator('#viz').locator('#graph-stub');
-      await stub.waitFor({ state: 'visible', timeout: 10000 });
-      assert.equal((await stub.textContent()).trim(), 'LOCAL_GRAPH_STUB', 'example ' + rel + ' lacks the local graph sentinel');
+      await assertGraphStubLoaded('example ' + rel);
     }
   }
   await openAndAssert(base + 'jsdocs/', 'JSDoc index');
+  assert((await page.locator('body').innerText()).trim().length > 0, 'JSDoc index rendered empty body');
   await openAndAssert(base + 'node-tsdocs/', 'Node TypeDoc index');
+  assert((await page.locator('body').innerText()).trim().length > 0, 'Node TypeDoc index rendered empty body');
 
   await openAndAssert(base + 'examples/toggles.html', 'toggles example');
   await page.locator('#settings button').first().waitFor({ state: 'visible', timeout: 10000 });
@@ -212,9 +218,7 @@ try {
       throw new Error('toggles button ' + i + ' failed: ' + error.message);
     });
   }
-  const graphStubFrame = page.frameLocator('#viz').locator('#graph-stub');
-  await graphStubFrame.waitFor({ state: 'visible', timeout: 10000 });
-  assert.equal((await graphStubFrame.textContent()).trim(), 'LOCAL_GRAPH_STUB', 'toggles screenshot lacks the local graph sentinel');
+  await assertGraphStubLoaded('toggles button sweep');
   assertBrowserClean('before screenshot capture');
   await openAndAssert(base + '?path=/docs/' + encodeURIComponent(docsScreenshotEntry.id), 'docs screenshot route');
   const docsHeading = page.frameLocator('#storybook-preview-iframe').locator('h1').filter({ hasText: /Welcome to Graphistry's JavaScript clients/ }).first();
@@ -223,9 +227,7 @@ try {
   assertBrowserClean('Storybook docs screenshot');
   await page.screenshot({ path: resolve(evidenceDir, 'storybook-docs.png'), fullPage: true });
   await openAndAssert(base + 'examples/toggles.html', 'toggles screenshot route');
-  const screenshotStub = page.frameLocator('#viz').locator('#graph-stub');
-  await screenshotStub.waitFor({ state: 'visible', timeout: 10000 });
-  assert.equal((await screenshotStub.textContent()).trim(), 'LOCAL_GRAPH_STUB', 'toggles screenshot lacks the local graph sentinel');
+  await assertGraphStubLoaded('toggles screenshot');
   assertBrowserClean('toggles screenshot');
   await page.screenshot({ path: resolve(evidenceDir, 'toggles.png'), fullPage: true });
   assertBrowserClean('after screenshot capture');

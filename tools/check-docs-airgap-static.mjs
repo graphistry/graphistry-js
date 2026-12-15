@@ -48,6 +48,7 @@ const urlReasons = new Map([
   ['remysharp.com', 'Outbound implementation reference in the JSDoc table-of-contents bundle.'],
   ['tartarus.org', 'Outbound search-library reference embedded in TypeDoc assets.'],
   ['lunrjs.com', 'Outbound Lunr.js documentation link embedded in TypeDoc assets.'],
+  ['vite.dev', 'Outbound Vite documentation link embedded in Storybook Vite iframe inline script.'],
 ]);
 
 async function walk(dir) {
@@ -64,7 +65,8 @@ const allFiles = await walk(docsRoot);
 for (const required of ['index.html', 'index.json', 'jsdocs/index.html', 'node-tsdocs/index.html', 'dist/index.full.iife.js']) {
   await readFile(resolve(docsRoot, required));
 }
-await readdir(resolve(docsRoot, 'examples'));
+const exampleEntries = await readdir(resolve(docsRoot, 'examples'));
+assert(exampleEntries.some(name => name.endsWith('.html')), 'docs-build/examples contains no HTML files');
 
 const resourceHits = [];
 const resourceTag = /<(?:script|link|img|iframe|source|video|audio|object)\b[^>]*>/gi;
@@ -73,8 +75,8 @@ const cssUrl = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s"')]+))\s*\)/gi;
 const cssImport = /@import\s+(?:url\(\s*)?(?:"([^"]*)"|'([^']*)'|([^\s"');]+))/gi;
 const inlineStyleBlock = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
 const inlineStyleAttr = /\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
-const inlineScriptBlock = /<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi;
-const absoluteUrl = /https?:\/\/[^\s'"\x60<>\\)\]]+/g;
+const inlineScriptBlock = /<script\b(?![^>]*[\s/]src\s*=)[^>]*>([\s\S]*?)<\/script>/gi;
+const absoluteUrl = /https?:\/\/[^\s'"\x60<>\\)\]]+/gi;
 const unknownUrls = [];
 
 function scanCssText(cssText, relPath) {
