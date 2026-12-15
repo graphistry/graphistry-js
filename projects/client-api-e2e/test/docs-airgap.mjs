@@ -166,6 +166,7 @@ try {
   const groupId = managerRoute.id.split('--')[0];
   const docsEntry = entries.find(entry => entry.type === 'docs' && entry.id.startsWith(groupId + '--'));
   assert(docsEntry, 'No Docs entry paired with story ' + managerRoute.id);
+  await page.locator('[data-item-id]').first().waitFor({ state: 'visible', timeout: 10000 });
   const docsClicked = await page.locator('a').evaluateAll((anchors, id) => {
     const target = anchors.find(anchor => (anchor.getAttribute('href') || '').includes('/docs/' + id));
     if (!target) return false;
