@@ -227,6 +227,23 @@ try {
   assert.match(await docsHeading.innerText(), /Welcome to Graphistry's JavaScript clients/, 'Storybook docs screenshot is missing its expected content sentinel');
   assertBrowserClean('Storybook docs screenshot');
   await page.screenshot({ path: resolve(evidenceDir, 'storybook-docs.png'), fullPage: true });
+  async function captureStoryScreenshot(storyId, filename, label) {
+    assert(entries.some(entry => entry.id === storyId && entry.type === 'story'), 'index.json missing story ' + storyId);
+    await openAndAssert(base + '?path=/story/' + encodeURIComponent(storyId), label + ' route');
+    const previewFrame = page.frameLocator('#storybook-preview-iframe');
+    const graphIframe = previewFrame.locator('iframe[src*="/graph/graph.html"]').first();
+    await graphIframe.waitFor({ state: 'visible', timeout: 10000 });
+    const iframeSrc = await graphIframe.getAttribute('src') || '';
+    assert(iframeSrc.startsWith(origin + graphStub), label + ' iframe src did not target prefixed local stub: ' + iframeSrc);
+    const nestedStub = previewFrame.frameLocator('iframe[src*="/graph/graph.html"]').first().locator('#graph-stub');
+    await nestedStub.waitFor({ state: 'visible', timeout: 10000 });
+    assert.equal((await nestedStub.textContent()).trim(), 'LOCAL_GRAPH_STUB', label + ' lacks the local graph sentinel');
+    assertBrowserClean(label);
+    await page.screenshot({ path: resolve(evidenceDir, filename), fullPage: true });
+  }
+
+  await captureStoryScreenshot('graphistry-react-style--no-splash-screen', 'storybook-react-story.png', 'Storybook React story screenshot');
+  await captureStoryScreenshot('graphistry-vanilla-js--instantiate-graphistry-js', 'storybook-vanilla-js-story.png', 'Storybook Vanilla JS story screenshot');
   await openAndAssert(base + 'examples/toggles.html', 'toggles screenshot route');
   await assertGraphStubLoaded('toggles screenshot');
   assertBrowserClean('toggles screenshot');
