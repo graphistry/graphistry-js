@@ -15,7 +15,7 @@ docker run --rm \
     -v `pwd`/projects/client-api/src:/opt/graphistry-js/projects/client-api/src:ro \
     -v "$(pwd)/tools/strip-legacy-html5shiv.mjs:/tmp/strip-legacy-html5shiv.mjs:ro" \
     -v `pwd`/docs-build/jsdocs:/opt/graphistry-js/projects/client-api/jsdocs/@graphistry/client-api/${VERSION} \
-    graphistry/graphistry-js:latest -c "../../node_modules/.bin/jsdoc -c jsdoc-conf.json -p package.json --pedantic -R README.md -d ./jsdocs && node /tmp/strip-legacy-html5shiv.mjs ./jsdocs"
+    graphistry/graphistry-js:${APP_BUILD_TAG:-latest} -c "../../node_modules/.bin/jsdoc -c jsdoc-conf.json -p package.json --pedantic -R README.md -d ./jsdocs && node /tmp/strip-legacy-html5shiv.mjs ./jsdocs"
 
 ls -alh docs-build/jsdocs/index.html
 find docs-build/jsdocs
