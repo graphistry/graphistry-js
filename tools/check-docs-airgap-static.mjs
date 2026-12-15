@@ -68,31 +68,57 @@ await readdir(resolve(docsRoot, 'examples'));
 
 const resourceHits = [];
 const resourceTag = /<(?:script|link|img|iframe|source|video|audio|object)\b[^>]*>/gi;
-const resourceAttr = /\b(?:src|href|poster|data)\s*=\s*['"]([^'"]+)['"]/i;
-const resourceUrl = /(?:url\(\s*|@import\s*['"]?)(['"]?)([^\s'"\)]+)\1/gi;
+const resourceAttr = /\b(?:src|href|poster|data|srcset)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+const cssUrl = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s"')]+))\s*\)/gi;
+const cssImport = /@import\s+(?:url\(\s*)?(?:"([^"]*)"|'([^']*)'|([^\s"');]+))/gi;
+const inlineStyleBlock = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
+const inlineStyleAttr = /\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+const inlineScriptBlock = /<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi;
 const absoluteUrl = /https?:\/\/[^\s'"\x60<>\\)\]]+/g;
 const unknownUrls = [];
+
+function scanCssText(cssText, relPath) {
+  for (const match of cssText.matchAll(cssUrl)) {
+    const target = match[1] ?? match[2] ?? match[3] ?? '';
+    if (/^(?:https?:)?\/\//i.test(target)) resourceHits.push(relPath + ': ' + target);
+  }
+  for (const match of cssText.matchAll(cssImport)) {
+    const target = match[1] ?? match[2] ?? match[3] ?? '';
+    if (/^(?:https?:)?\/\//i.test(target)) resourceHits.push(relPath + ': ' + target);
+  }
+}
+
+function scanJsUrls(jsText, relPath) {
+  for (const match of jsText.matchAll(absoluteUrl)) {
+    let host;
+    try { host = new URL(match[0]).hostname.toLowerCase(); } catch { host = match[0].slice(match[0].indexOf('//') + 2).split(/[/?#:]/, 1)[0].toLowerCase(); }
+    if (!urlReasons.has(host)) unknownUrls.push(relPath + ': ' + match[0] + ' (host ' + host + ')');
+  }
+}
 
 for (const path of allFiles) {
   const kind = extname(path).toLowerCase();
   if (kind !== '.html' && kind !== '.css' && kind !== '.js' && kind !== '.mjs') continue;
   const text = await readFile(path, 'utf8');
+  const relPath = relative(docsRoot, path);
   if (kind === '.html') {
     for (const tag of text.matchAll(resourceTag)) {
-      const attr = tag[0].match(resourceAttr);
-      if (attr && /^(?:https?:)?\/\//i.test(attr[1])) resourceHits.push(relative(docsRoot, path) + ': ' + attr[1]);
+      for (const attr of tag[0].matchAll(resourceAttr)) {
+        const raw = attr[1] ?? attr[2] ?? attr[3] ?? '';
+        for (const candidate of raw.split(',')) {
+          const urlToken = candidate.trim().split(/\s+/)[0] || '';
+          if (/^(?:https?:)?\/\//i.test(urlToken)) resourceHits.push(relPath + ': ' + urlToken);
+        }
+      }
     }
+    for (const block of text.matchAll(inlineStyleBlock)) scanCssText(block[1], relPath);
+    for (const attr of text.matchAll(inlineStyleAttr)) scanCssText(attr[1] ?? attr[2] ?? '', relPath);
+    for (const block of text.matchAll(inlineScriptBlock)) scanJsUrls(block[1], relPath);
   } else if (kind === '.css') {
-    for (const match of text.matchAll(resourceUrl)) {
-      if (/^(?:https?:)?\/\//i.test(match[2])) resourceHits.push(relative(docsRoot, path) + ': ' + match[2]);
-    }
+    scanCssText(text, relPath);
   }
   if (kind === '.js' || kind === '.mjs') {
-    for (const match of text.matchAll(absoluteUrl)) {
-      let host;
-      try { host = new URL(match[0]).hostname.toLowerCase(); } catch { host = match[0].slice(match[0].indexOf('//') + 2).split(/[/?#:]/, 1)[0].toLowerCase(); }
-      if (!urlReasons.has(host)) unknownUrls.push(relative(docsRoot, path) + ': ' + match[0] + ' (host ' + host + ')');
-    }
+    scanJsUrls(text, relPath);
   }
 }
 assert.deepEqual(resourceHits, [], 'built HTML/CSS contains external resource URLs:\n' + resourceHits.join('\n'));
