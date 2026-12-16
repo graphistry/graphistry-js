@@ -5,6 +5,13 @@ const upload = require('@graphistry/js-upload-api');
 const node = require('@graphistry/node-api');
 assert.equal(typeof client.graphistryJS, 'function');
 assert.equal(typeof client.encodeAxis, 'function');
+const legacyClient = require('@graphistry/client-api/dist/index.full.cjs.min.js');
+assert.equal(typeof legacyClient.graphistryJS, 'function');
+const extensionlessClient = require('@graphistry/client-api/dist/index.full.cjs.min');
+assert.equal(typeof extensionlessClient.graphistryJS, 'function');
+for (const subpath of ['@graphistry/client-api/README.md', '@graphistry/client-api/docs/index.html']) {
+    assert.ok(require.resolve(subpath), 'unresolvable published subpath: ' + subpath);
+}
 assert.equal(typeof react.Graphistry, 'object');
 assert.ok(Object.isFrozen(react.REACT_SETTING_NAMES));
 assert.ok(react.REACT_SETTING_NAMES.includes('encodePointIcon'));
