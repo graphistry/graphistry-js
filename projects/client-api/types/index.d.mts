@@ -91,7 +91,7 @@ type ChainMethodName = keyof ChainMethodParams;
 /** Observable-chain methods added by graphistryJS to each stream and emitted state. */
 export type GraphistryStateChain =
   { [K in ChainMethodName]: (...args: ChainMethodParams[K]) => Subscription }
-  & { [K in ChainMethodName as `${K}CB`]: (...args: [...ChainMethodParams[K], cb?: GraphistryCallback<GraphistryStateData>]) => Subscription }
+  & { [K in ChainMethodName as `${K}CB`]: (...args: [...ChainMethodParams[K], GraphistryCallback<GraphistryStateData>?]) => Subscription }
   & {
     labelUpdates(g?: GraphistryStateData): RxObservable<RxObservable<LabelEvent>>;
     subscribeLabels(options: { g: GraphistryStateData; onChange?: (event: LabelEvent) => void; onExit?: (event: LabelEvent) => void; onError?: (error: unknown) => void }): Subscription;
