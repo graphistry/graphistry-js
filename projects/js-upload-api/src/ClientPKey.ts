@@ -196,7 +196,10 @@ export class ClientPKey extends AbstractClient {
             throw this.asAuthError(error);
         }
 
-        const tok : string | undefined = response && response.token;
+        if (!response || !response.token) {
+                throw new GraphistryAuthError('Auth token failure', { url: AUTH_API_ENDPOINT, status: 200, response });
+            }
+            const tok : string = response.token;
         this._token = tok;
 
         if (!this.authTokenValid()) {
