@@ -74,6 +74,6 @@ const dataset = new Dataset();
 const edgeFile = new EdgeFile();
 const file = new File();
 void [lookedUp, alias, chained, cloned, updated, panelArray, center, workbook, save, legacyDo, streamResult, categoricalColor, nestedIcons, pointSize, defaultPointSize, defaultEdgeSize, selected, client, dataset, edgeFile, file];
-encodePointIcons({ attribute: 'type' });
+encodePointIcons(['type', { categorical: { fixed: { a: 'circle' } } }]);
 const _cbSub: Subscription = stream.addFilterCB('degree > 1', (_err, _state) => {});
 void _cbSub;
