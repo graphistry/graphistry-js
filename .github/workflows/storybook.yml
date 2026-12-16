@@ -71,6 +71,14 @@ jobs:
         run: ./tools/node-tsdocs.sh
       - name: Include downstream examples payload
         run: ./tools/examples.sh
+      - name: Test example and Storybook host resolution
+        run: node --test projects/client-api-e2e/test/example-host-resolution.test.mjs
+      - name: Scan generated static resources and absolute URLs
+        run: node tools/check-docs-airgap-static.mjs
+      - name: Verify prefixed-path air-gap browser matrix
+        env:
+          DOCS_AIRGAP_EVIDENCE_DIR: ${{ runner.temp }}/docs-airgap-screenshots
+        run: npm --prefix projects/client-api-e2e run test:docs-airgap
       - name: Record exact source and static artifact identity
         id: marker
         env:

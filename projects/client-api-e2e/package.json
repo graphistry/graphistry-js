@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test:e2e:browser": "node --test test/*.test.mjs",
+    "test:docs-airgap": "node test/docs-airgap.mjs",
     "test:storybook-marker": "node --test test/storybook-artifact.test.mjs test/storybook-smoke-assertions.test.mjs",
     "test:storybook-gate": "node test/storybook-smoke.mjs"
   },
