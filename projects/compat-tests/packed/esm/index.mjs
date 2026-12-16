@@ -23,8 +23,8 @@ assert.deepEqual(URL_PARAM_NAMES, ['play', 'info', 'menu', 'splashAfter', 'datas
 assert.equal(typeof Client, 'function');
 assert.equal(typeof NodeClient, 'function');
 assert.equal(new NodeClient('user', 'password').version, require('@graphistry/node-api/package.json').version);
-console.log('packed ESM imports PASS');
 const client = await import('@graphistry/client-api/dist/index.full.esm.min.js');
 assert.equal(typeof client.encodeAxis, 'function');
 const deepClient = await import('@graphistry/client-api/dist/index.full.esm');
 assert.equal(typeof deepClient.encodeAxis, 'function');
+console.log('packed ESM imports PASS');
