@@ -80,12 +80,15 @@ export abstract class AbstractClient {
         // Requests, headers and payloads are never logged: they carry passwords, personal key
         // secrets, JWTs and user data, and console output is stdout in Node.
         const options = this.mergeRequestOptions(requestOptions);
+        const fullUrl = this.getBaseUrl() + uri;
+        this.validateRequestOptions(fullUrl, options);
         const headers = await this.getSecureHeaders(baseHeaders);
         const sentAuthorization = headers.Authorization;
         let response = await this.postToApi(uri, payload, headers, undefined, options);
         // An expired or revoked token: log in again once with the stored credentials and retry. Only
         // a request that sent the current token starts the login; concurrent ones reuse it.
         if (response.status === 401 && this.isServerConfigured()) {
+            this.validateRequestOptions(fullUrl, options);
             if (sentAuthorization === `Bearer ${this._token}`) {
                 this._token = undefined;
                 this._getAuthTokenPromise = undefined;
@@ -169,11 +172,18 @@ export abstract class AbstractClient {
         return { ...this.requestOptions, ...requestOptions };
     }
 
-    private async executeFetch(url: string, init: any, requestOptions?: RequestOptions): Promise<any> { // eslint-disable-line @typescript-eslint/no-explicit-any -- fetch injection preserves the public compatibility seam
-        const options = this.mergeRequestOptions(requestOptions);
+    private validateRequestOptions(url: string, options: RequestOptions): void {
         if (options.timeoutMs !== undefined && (!Number.isFinite(options.timeoutMs) || options.timeoutMs <= 0)) {
             throw new RangeError('timeoutMs must be a positive finite number');
         }
+        if (options.signal && options.signal.aborted) {
+            throw new GraphistryAbortError(url, (options.signal as AbortSignal & { reason?: unknown }).reason);
+        }
+    }
+
+    private async executeFetch(url: string, init: any, requestOptions?: RequestOptions): Promise<any> { // eslint-disable-line @typescript-eslint/no-explicit-any -- fetch injection preserves the public compatibility seam
+        const options = this.mergeRequestOptions(requestOptions);
+        this.validateRequestOptions(url, options);
 
         const controller = new AbortController();
         let rejectAbort: (error: Error) => void;
@@ -183,14 +193,13 @@ export abstract class AbstractClient {
         const onAbort = () => {
             const error = timedOut
                 ? new GraphistryTimeoutError(url, options.timeoutMs as number)
-                : new GraphistryAbortError(url);
+                : new GraphistryAbortError(url, (options.signal as (AbortSignal & { reason?: unknown }) | undefined)?.reason);
             controller.abort();
             rejectAbort(error);
         };
 
         if (options.signal) {
-            if (options.signal.aborted) onAbort();
-            else options.signal.addEventListener('abort', onAbort, { once: true });
+            options.signal.addEventListener('abort', onAbort, { once: true });
         }
         if (options.timeoutMs !== undefined) {
             timeoutHandle = setTimeout(() => { timedOut = true; onAbort(); }, options.timeoutMs);

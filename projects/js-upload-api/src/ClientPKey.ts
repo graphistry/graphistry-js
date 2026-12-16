@@ -250,7 +250,7 @@ export class ClientPKey extends AbstractClient {
         } catch (error) {
             throw this.asAuthError(error);
         }
-        if (!response.token) {
+        if (!response || !response.token) {
             throw new GraphistryAuthError('Auth token failure', { url: AUTH_API_ENDPOINT, status: 200, response });
         }
         return response.token;

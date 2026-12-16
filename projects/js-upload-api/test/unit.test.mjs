@@ -2,7 +2,8 @@
 //   npm run build && npm run test:unit
 // Plain Node and assert (no test framework), so it runs on the Node version of the CI image.
 import assert from 'assert';
-import { Client, ClientPKey, Dataset, EdgeFile, NodeFile, GraphistryAbortError, GraphistryAuthError, GraphistryHttpError, GraphistryNetworkError, GraphistryTimeoutError, Privacy } from '../dist/index.js';
+import { Client, ClientPKey, Dataset, EdgeFile, NodeFile, GraphistryAbortError, GraphistryAuthError, GraphistryHttpError, GraphistryNetworkError, GraphistryResponseError,
+    GraphistryTimeoutError, Privacy } from '../dist/index.js';
 
 const PASSWORD = 'password-SECRET-1';
 const PKEY_SECRET = 'pkey-SECRET-2';
@@ -487,3 +488,86 @@ for (const { name, fn } of tests) {
 }
 console.log(`# pass ${tests.length - failed}\n# fail ${failed}`);
 process.exitCode = failed ? 1 : 0;
+
+test('pre-aborted AbortSignal short-circuits post() without calling fetchImpl or startLogin', async () => {
+    let calls = 0;
+    const client = new Client('user', 'secret-password', '', 'https', 'hub.example', 'https://hub.example', '1.0.0', async () => {
+        calls += 1;
+        return { ok: true, status: 200, json: async () => ({ token: 'tok' }) };
+    });
+    const controller = new AbortController();
+    controller.abort(new Error('caller-cancelled'));
+    await assert.rejects(
+        () => client.post('api/v2/upload/files/', { a: 1 }, undefined, { signal: controller.signal, timeoutMs: 50 }),
+        (err) => err instanceof GraphistryAbortError && err.kind === 'abort' && err.cause instanceof Error && err.cause.message === 'caller-cancelled'
+    );
+    assert.equal(calls, 0);
+});
+
+test('invalid timeoutMs throws RangeError before calling fetchImpl or startLogin', async () => {
+    let calls = 0;
+    const client = new Client('user', 'secret-password', '', 'https', 'hub.example', 'https://hub.example', '1.0.0', async () => {
+        calls += 1;
+        return { ok: true, status: 200, json: async () => ({ token: 'tok' }) };
+    });
+    for (const bad of [0, -10, Number.NaN, Number.POSITIVE_INFINITY]) {
+        await assert.rejects(
+            () => client.post('api/v2/upload/files/', { a: 1 }, undefined, { timeoutMs: bad }),
+            RangeError
+        );
+    }
+    assert.equal(calls, 0);
+});
+
+test('GraphistryResponseError preserves kind, status, and cause on non-JSON response', async () => {
+    const client = new Client('', '', '', 'https', 'hub.example', 'https://hub.example', '1.0.0', async () => ({
+        ok: false,
+        status: 502,
+        json: async () => { throw new SyntaxError('Unexpected token <'); },
+    }));
+    await assert.rejects(
+        () => client.post('api/v2/upload/files/', {}),
+        (err) => err instanceof GraphistryResponseError && err.kind === 'response' && err.status === 502 && err.cause instanceof SyntaxError
+    );
+});
+
+test('Client and ClientPKey throw GraphistryAuthError on 200 OK without token or null body without leaking secrets', async () => {
+    const secretPw = 'SUPER_SECRET_PW_999';
+    const secretKey = 'SUPER_SECRET_PKEY_999';
+    for (const body of [{}, null]) {
+        const c1 = new Client('user', secretPw, '', 'https', 'hub.example', 'https://hub.example', '1.0.0', async () => ({
+            ok: true, status: 200, json: async () => body,
+        }));
+        await assert.rejects(
+            () => c1.fetchToken(),
+            (err) => {
+                assert.ok(err instanceof GraphistryAuthError && err.kind === 'auth');
+                const serialized = JSON.stringify({ message: err.message, url: err.url, response: err.response });
+                assert.ok(!serialized.includes(secretPw));
+                return true;
+            }
+        );
+        const c2 = new ClientPKey('pkey-id', secretKey, '', 'https', 'hub.example', 'https://hub.example', '1.0.0', async () => ({
+            ok: true, status: 200, json: async () => body,
+        }));
+        await assert.rejects(
+            () => c2.fetchToken(),
+            (err) => {
+                assert.ok(err instanceof GraphistryAuthError && err.kind === 'auth');
+                const serialized = JSON.stringify({ message: err.message, url: err.url, response: err.response });
+                assert.ok(!serialized.includes(secretKey));
+                return true;
+            }
+        );
+    }
+});
+
+test('per-call requestOptions override constructor requestOptions timeoutMs', async () => {
+    const client = new Client('', '', '', 'https', 'hub.example', 'https://hub.example', '1.0.0', (_url, init) => new Promise((_resolve, reject) => {
+        init.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+    }), { timeoutMs: 5000 });
+    await assert.rejects(
+        () => client.post('api/v2/upload/files/', {}, undefined, { timeoutMs: 20 }),
+        (err) => err instanceof GraphistryTimeoutError && err.timeoutMs === 20
+    );
+});

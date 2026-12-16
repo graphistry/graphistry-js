@@ -64,7 +64,7 @@ export class GraphistryAbortError extends GraphistryApiError {
     }
 }
 
-/** A success-status response could not be decoded as JSON. */
+/** A response body could not be decoded as JSON. */
 export class GraphistryResponseError extends GraphistryApiError {
     constructor(url: string, status: number | undefined, cause: unknown) {
         super(`Unexpected non-JSON response from ${url} (HTTP ${status})`, { kind: 'response', url, status, cause });
