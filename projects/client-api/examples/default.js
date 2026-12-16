@@ -4,7 +4,12 @@ import { GraphistryJS } from '@graphistry/client-api';
 
 function graphistryExampleUrl() {
     const docsPath = window.location.pathname.match(/^(.*)\/static\/js-docs(?:\/|$)/);
-    const graphistryHost = docsPath
+    const selfHostedDocs = Boolean(docsPath)
+        && window.location.protocol !== 'file:'
+        && window.location.origin !== 'null'
+        && window.location.hostname !== 'github.com'
+        && window.location.hostname !== 'graphistry.github.io';
+    const graphistryHost = selfHostedDocs
         ? window.location.origin + docsPath[1]
         : 'https://hub.graphistry.com';
     return graphistryHost + '/graph/graph.html?dataset=Miserables&splashAfter=true';

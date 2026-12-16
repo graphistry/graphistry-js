@@ -11,7 +11,7 @@ mkdir -p docs-build/dist
 docker run --rm \
     --entrypoint=/bin/sh \
     -v "$(pwd)/docs-build/dist:/out" \
-    graphistry/graphistry-js:latest \
+    graphistry/graphistry-js:${APP_BUILD_TAG:-latest} \
     -c "cp /opt/graphistry-js/projects/client-api/dist/index.full.iife.js /out/index.full.iife.js"
 
 ls -alh docs-build/examples/toggles.html docs-build/dist/index.full.iife.js

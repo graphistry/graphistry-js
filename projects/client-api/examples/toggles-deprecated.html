@@ -95,13 +95,19 @@
         }
 
 
+        var docsPath = window.location.pathname.match(/^(.*)\/static\/js-docs(?:\/|$)/);
+        var selfHostedDocs = Boolean(docsPath)
+            && window.location.protocol !== 'file:'
+            && window.location.origin !== 'null'
+            && window.location.hostname !== 'github.com'
+            && window.location.hostname !== 'graphistry.github.io';
+        var graphistryHost = selfHostedDocs
+            ? window.location.origin + docsPath[1]
+            : 'https://hub.graphistry.com';
+
         document.addEventListener("DOMContentLoaded", function () {
 
             var viz = document.getElementById('viz');
-            var docsPath = window.location.pathname.match(/^(.*)\/static\/js-docs(?:\/|$)/);
-            var graphistryHost = docsPath
-                ? window.location.origin + docsPath[1]
-                : 'https://hub.graphistry.com';
             viz.src = graphistryHost + '/graph/graph.html?dataset=Miserables&play=1000';
             console.log('DOMContentLoaded', viz);
 
@@ -197,8 +203,9 @@
         function openInNewWindow() {
             window.g.getCurrentWorkbook().subscribe(function (workbook) {
                 window.open(
-                    '/graph/graph.html?dataset=Miserables&workbook=' + workbook.id,
-                    '_blank');
+                    graphistryHost + '/graph/graph.html?dataset=Miserables&workbook=' + encodeURIComponent(workbook.id),
+                    '_blank',
+                    'noopener,noreferrer');
             });
         }
         </script>
@@ -215,8 +222,8 @@
             <h2>Further reading</h2>
  
             <ul>
-                <li><a href="/static/docs/graphistry-js/client-api/examples/index.html">Embedding example</a></li>
-                <li><a href="/static/docs/graphistry-js/client-api/docs/Graphistry.html">Vanilla JS API documentation</a></li>
+                <li><a href="toggles.html">Embedding example</a></li>
+                <li><a href="../jsdocs/index.html">Vanilla JS API documentation</a></li>
                 <li><a href="https://www.npmjs.com/package/@graphistry/client-api">npm</a></li>
                 <li><a href="https://github.com/graphistry/graphistry-js">GitHub</a></li>
             </ul>
