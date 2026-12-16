@@ -476,22 +476,9 @@ test('privacy upload preserves its established message on an HTTP error', async 
     assert.deepStrictEqual(calls, ['Privacy.upload error: permission denied']);
 });
 
-let failed = 0;
-for (const { name, fn } of tests) {
-    try {
-        await fn();
-        console.log(`ok - ${name}`);
-    } catch (e) {
-        failed++;
-        console.log(`not ok - ${name}\n  ${(e && e.stack) || e}`);
-    }
-}
-console.log(`# pass ${tests.length - failed}\n# fail ${failed}`);
-process.exitCode = failed ? 1 : 0;
-
 test('pre-aborted AbortSignal short-circuits post() without calling fetchImpl or startLogin', async () => {
     let calls = 0;
-    const client = new Client('user', 'secret-password', '', 'https', 'hub.example', 'https://hub.example', '1.0.0', async () => {
+    const client = new Client('', '', '', 'https', 'hub.example', 'https://hub.example', async () => {
         calls += 1;
         return { ok: true, status: 200, json: async () => ({ token: 'tok' }) };
     });
@@ -506,7 +493,7 @@ test('pre-aborted AbortSignal short-circuits post() without calling fetchImpl or
 
 test('invalid timeoutMs throws RangeError before calling fetchImpl or startLogin', async () => {
     let calls = 0;
-    const client = new Client('user', 'secret-password', '', 'https', 'hub.example', 'https://hub.example', '1.0.0', async () => {
+    const client = new Client('', '', '', 'https', 'hub.example', 'https://hub.example', async () => {
         calls += 1;
         return { ok: true, status: 200, json: async () => ({ token: 'tok' }) };
     });
@@ -520,11 +507,12 @@ test('invalid timeoutMs throws RangeError before calling fetchImpl or startLogin
 });
 
 test('GraphistryResponseError preserves kind, status, and cause on non-JSON response', async () => {
-    const client = new Client('', '', '', 'https', 'hub.example', 'https://hub.example', '1.0.0', async () => ({
+    const client = new Client('', '', '', 'https', 'hub.example', 'https://hub.example', async () => ({
         ok: false,
         status: 502,
         json: async () => { throw new SyntaxError('Unexpected token <'); },
     }));
+    client.setToken('tok');
     await assert.rejects(
         () => client.post('api/v2/upload/files/', {}),
         (err) => err instanceof GraphistryResponseError && err.kind === 'response' && err.status === 502 && err.cause instanceof SyntaxError
@@ -535,11 +523,11 @@ test('Client and ClientPKey throw GraphistryAuthError on 200 OK without token or
     const secretPw = 'SUPER_SECRET_PW_999';
     const secretKey = 'SUPER_SECRET_PKEY_999';
     for (const body of [{}, null]) {
-        const c1 = new Client('user', secretPw, '', 'https', 'hub.example', 'https://hub.example', '1.0.0', async () => ({
+        const c1 = new Client('', '', '', 'https', 'hub.example', 'https://hub.example', async () => ({
             ok: true, status: 200, json: async () => body,
         }));
         await assert.rejects(
-            () => c1.fetchToken(),
+            () => c1.fetchToken('user', secretPw, '', 'https', 'hub.example'),
             (err) => {
                 assert.ok(err instanceof GraphistryAuthError && err.kind === 'auth');
                 const serialized = JSON.stringify({ message: err.message, url: err.url, response: err.response });
@@ -547,11 +535,11 @@ test('Client and ClientPKey throw GraphistryAuthError on 200 OK without token or
                 return true;
             }
         );
-        const c2 = new ClientPKey('pkey-id', secretKey, '', 'https', 'hub.example', 'https://hub.example', '1.0.0', async () => ({
+        const c2 = new ClientPKey('', '', '', 'https', 'hub.example', 'https://hub.example', async () => ({
             ok: true, status: 200, json: async () => body,
         }));
         await assert.rejects(
-            () => c2.fetchToken(),
+            () => c2.fetchToken('pkey-id', secretKey, '', 'https', 'hub.example'),
             (err) => {
                 assert.ok(err instanceof GraphistryAuthError && err.kind === 'auth');
                 const serialized = JSON.stringify({ message: err.message, url: err.url, response: err.response });
@@ -563,11 +551,26 @@ test('Client and ClientPKey throw GraphistryAuthError on 200 OK without token or
 });
 
 test('per-call requestOptions override constructor requestOptions timeoutMs', async () => {
-    const client = new Client('', '', '', 'https', 'hub.example', 'https://hub.example', '1.0.0', (_url, init) => new Promise((_resolve, reject) => {
+    const client = new Client('', '', '', 'https', 'hub.example', 'https://hub.example', (_url, init) => new Promise((_resolve, reject) => {
         init.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
-    }), { timeoutMs: 5000 });
+    }), '1.0.0', '@graphistry/js-upload-api', { timeoutMs: 5000 });
+    client.setToken('tok');
     await assert.rejects(
         () => client.post('api/v2/upload/files/', {}, undefined, { timeoutMs: 20 }),
         (err) => err instanceof GraphistryTimeoutError && err.timeoutMs === 20
     );
 });
+
+let failed = 0;
+for (const { name, fn } of tests) {
+    try {
+        await fn();
+        console.log(`ok - ${name}`);
+    } catch (e) {
+        failed++;
+        console.log(`not ok - ${name}\n  ${(e && e.stack) || e}`);
+    }
+}
+console.log(`# pass ${tests.length - failed}\n# fail ${failed}`);
+process.exitCode = failed ? 1 : 0;
+

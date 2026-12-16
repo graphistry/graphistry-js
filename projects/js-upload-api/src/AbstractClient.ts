@@ -194,8 +194,8 @@ export abstract class AbstractClient {
             const error = timedOut
                 ? new GraphistryTimeoutError(url, options.timeoutMs as number)
                 : new GraphistryAbortError(url, (options.signal as (AbortSignal & { reason?: unknown }) | undefined)?.reason);
-            controller.abort();
             rejectAbort(error);
+            controller.abort();
         };
 
         if (options.signal) {
@@ -212,7 +212,10 @@ export abstract class AbstractClient {
         } catch (error) {
             if (error instanceof GraphistryApiError) throw error;
             if (timedOut && options.timeoutMs !== undefined) throw new GraphistryTimeoutError(url, options.timeoutMs);
-            if (options.signal && options.signal.aborted) throw new GraphistryAbortError(url, error);
+            if (options.signal && options.signal.aborted) {
+                const reason = (options.signal as AbortSignal & { reason?: unknown }).reason;
+                throw new GraphistryAbortError(url, reason !== undefined ? reason : error);
+            }
             throw new GraphistryNetworkError(url, error);
         } finally {
             if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);

@@ -179,7 +179,7 @@ export class Client extends AbstractClient {
             throw this.asAuthError(error);
         }
 
-        const tok : string = response.token;
+        const tok : string | undefined = response && response.token;
         this._token = tok;
 
         if (!this.authTokenValid()) {
