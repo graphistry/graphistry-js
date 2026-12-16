@@ -54,9 +54,13 @@
     "build:docs": "rimraf docs && jsdoc -c jsdoc-conf.json -R ./README.md -d docs",
     "prebuild:docs": "rimraf docs",
     "lint": "eslint src",
-    "test:unit": "esbuild test/embed.test.mjs --bundle --platform=node --format=esm --outfile=build/embed.test.mjs && node build/embed.test.mjs",
+    "test:unit": "esbuild test/embed.test.mjs --bundle --platform=node --format=esm --outfile=build/embed.test.mjs && node build/embed.test.mjs && npm run test:upload-lifecycle && npm run test:upload-commit-handoff && npm run test:upload-request-ownership && npm run test:client-subscription-ownership",
     "storybook": "NODE_PATH=./node_modules storybook dev -p 6006",
-    "build-storybook": "NODE_PATH=./node_modules storybook build --disable-telemetry -o docs-build"
+    "build-storybook": "NODE_PATH=./node_modules storybook build --disable-telemetry -o docs-build",
+    "test:upload-lifecycle": "esbuild test/upload-lifecycle.test.mjs --bundle --loader:.js=jsx --platform=node --format=esm --external:react --external:react-dom --external:react-test-renderer --outfile=build/upload-lifecycle.test.mjs && node build/upload-lifecycle.test.mjs",
+    "test:upload-commit-handoff": "esbuild test/upload-commit-handoff.test.mjs --bundle --loader:.js=jsx --platform=node --format=esm --external:react --external:react-test-renderer --outfile=build/upload-commit-handoff.test.mjs && node build/upload-commit-handoff.test.mjs",
+    "test:upload-request-ownership": "esbuild test/upload-request-ownership.test.mjs --bundle --loader:.js=jsx --platform=node --format=esm --external:react --external:react-dom --external:react-test-renderer --outfile=build/upload-request-ownership.test.mjs && node build/upload-request-ownership.test.mjs",
+    "test:client-subscription-ownership": "esbuild test/client-subscription-ownership.test.mjs --bundle --loader:.js=jsx --platform=node --format=esm --external:react --external:react-dom --external:react-test-renderer --outfile=build/client-subscription-ownership.test.mjs && node build/client-subscription-ownership.test.mjs"
   },
   "filesESBuild": [
     "dist",
@@ -113,7 +117,8 @@
     "rollup-plugin-delete": "^3.0.2",
     "rxjs": "7.8.2",
     "storybook": "^9.1.21",
-    "vite": "^7.3.8"
+    "vite": "^7.3.8",
+    "react-test-renderer": "17.0.2"
   },
   "gitHead": "949ca04aa87b399e0185c64d7a6810780a841deb"
 }

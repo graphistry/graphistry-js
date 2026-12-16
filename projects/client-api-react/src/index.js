@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef, useImperativeHandle, forwardRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useRef, useImperativeHandle, forwardRef } from 'react';
 import PropTypes from 'prop-types';
 import shallowEqual from 'shallowequal';
 
@@ -23,6 +23,8 @@ function usePrevious(value) {
     });
     return ref.current;
 }
+
+const useCommittedEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 const loadingNavLogoStyle = {
     top: `5px`,
@@ -132,6 +134,15 @@ const defaultProps = {
 // dataset, edges, nodes, bindings, prevEdges, prevNodes, prevBindings
 // setLoading, setDataset, setLoadingMessage
 // apiKey, graphistryHost, vizStyle, vizClassName, allowFullScreen, backgroundColor,
+function sameUploadInput(left, right) {
+    return !!left && !!right &&
+        shallowEqual(left.edges, right.edges) &&
+        shallowEqual(left.nodes, right.nodes) &&
+        shallowEqual(left.bindings, right.bindings) &&
+        left.apiKey === right.apiKey &&
+        left.graphistryHost === right.graphistryHost;
+}
+
 const ETLUploader = (props) => {
 
     console.warn('ETLUploader will be switching to JWT based methods');
@@ -141,58 +152,118 @@ const ETLUploader = (props) => {
         setLoading, setDataset, setLoadingMessage,
         apiKey, graphistryHost
     } = props;
+    const setters = useRef({ setLoading, setDataset, setLoadingMessage });
+    const [requestGeneration, setRequestGeneration] = useState(0);
 
-    const prevEdges = usePrevious(edges);
-    const prevNodes = usePrevious(nodes);
-    const prevBindings = usePrevious(bindings);
+    const classifyInput = () => {
+        if (typeof dataset === 'string') return { kind: 'explicit', dataset };
+        const graphIntent = edges !== undefined || nodes !== undefined || bindings !== undefined;
+        if (!graphIntent) return { kind: 'idle' };
+        const valid = Array.isArray(edges) && edges.length > 0 &&
+            !!apiKey &&
+            !!bindings &&
+            !!bindings.sourceField &&
+            !!bindings.destinationField &&
+            !(nodes && nodes.length && !bindings.idField);
+        return {
+            kind: valid ? 'active' : 'invalid',
+            edges, nodes, bindings, apiKey, graphistryHost
+        };
+    };
+    const sameInput = (left, right) => {
+        if (left.kind !== right.kind) return false;
+        if (left.kind === 'idle') return true;
+        if (left.kind === 'explicit') return left.dataset === right.dataset;
+        return sameUploadInput(left, right);
+    };
+    const initialInput = { kind: 'idle' };
+    const upload = useRef({ input: initialInput, sub: null });
 
-    const hasDatasetOrUnchangedGraph = typeof dataset === 'string' || (
-        shallowEqual(prevEdges, edges) &&
-        shallowEqual(prevNodes, nodes) &&
-        shallowEqual(prevBindings, bindings));
+    const retireCurrent = () => {
+        const current = upload.current;
+        // Swap ownership before unsubscribe; teardown must not revive stale callbacks.
+        upload.current = { input: current.input, sub: null, retired: true };
+        if (current.sub) current.sub.unsubscribe();
+    };
 
-    const lacksGraphConfig = !edges ||
-        !edges.length ||
-        !apiKey ||
-        !bindings ||
-        !bindings.sourceField ||
-        !bindings.destinationField || (
-            !bindings.idField && nodes && nodes.length);
+    const input = classifyInput();
+    useCommittedEffect(() => {
+        const current = upload.current;
+        const inputChanged = !sameInput(current.input, input);
+        const restartInterruptedInput = current.retired && input.kind === 'active' &&
+            sameInput(current.input, input);
+        if (inputChanged) retireCurrent();
+        if (inputChanged || restartInterruptedInput) {
+            // A retired pending request needs a passive-effect replay after Suspense reveal.
+            setRequestGeneration((generation) => generation + 1);
+        }
+        // A same-input setter replacement keeps the request token and updates its writers.
+        setters.current = { setLoading, setDataset, setLoadingMessage };
+    }, [dataset, edges, nodes, bindings, apiKey, graphistryHost,
+        setLoading, setDataset, setLoadingMessage]);
+
+    useCommittedEffect(() => () => {
+        const current = upload.current;
+        // A completed result belongs to the still-mounted Graphistry input across Suspense reveal.
+        if (current.settled) return;
+        if (current.sub || current.input.kind === 'active' || current.retired) {
+            // Retire before cancellation and keep the input so reveal can restart pending work
+            // or clear loading if the hidden props have since become idle.
+            upload.current = { input: current.input, sub: null, retired: true };
+            if (current.sub) current.sub.unsubscribe();
+            return;
+        }
+        // StrictMode's initial effect replay starts from idle before passive upload setup.
+        upload.current = { input: initialInput, sub: null };
+    }, []);
+
+    const writeOwned = (request, setterName, value) => {
+        if (upload.current !== request) return false;
+        setters.current[setterName](value);
+        return upload.current === request;
+    };
 
     useEffect(() => {
-        if (hasDatasetOrUnchangedGraph) {
-            return;
-        }
-        if (lacksGraphConfig) {
-            setLoading(false);
-            setDataset(null);
+        const previous = upload.current;
+        if (sameInput(previous.input, input) && !previous.retired) return;
+
+        const request = { input, sub: null };
+        upload.current = request;
+
+        if (input.kind === 'explicit') return;
+
+        if (input.kind === 'idle' || input.kind === 'invalid') {
+            if (input.kind === 'invalid' || previous.input.kind !== 'idle') {
+                if (!writeOwned(request, 'setLoading', false)) return;
+                writeOwned(request, 'setDataset', null);
+            }
             return;
         }
 
-        setLoading(true);
-        setDataset(null);
-        setLoadingMessage('Uploading graph');
+        if (!writeOwned(request, 'setLoading', true)) return;
+        if (!writeOwned(request, 'setDataset', null)) return;
+        if (!writeOwned(request, 'setLoadingMessage', 'Uploading graph')) return;
 
-        const type = 'edgelist';
-        const name = createGraphName();
-        const payload = { type, name, graph: edges, labels: nodes, bindings };
+        const payload = {
+            type: 'edgelist',
+            name: createGraphName(),
+            graph: input.edges,
+            labels: input.nodes,
+            bindings: input.bindings
+        };
         // The URL carries the API key and the payload carries the user's graph: neither is logged.
-        const url = `${graphistryHost || ''}/etl${''
-            }?key=${encodeURIComponent(apiKey)
-            }&apiversion=1${''
-            }&agent=${encodeURIComponent(`'client-api-react'`)}`
-        const sub = ajax({
+        const url = (input.graphistryHost || '') + '/etl?key=' + encodeURIComponent(input.apiKey) +
+            '&apiversion=1&agent=' + encodeURIComponent("'client-api-react'");
+        const subscription = ajax({
             url,
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: payload
         })
             .pipe(
-                tap(({ response }) => {
-                    if (response && response.success) {
-                        setLoading(!props.showSplashScreen)
-                        return response;
-                    } else {
+                map(({ response }) => response),
+                tap((response) => {
+                    if (!response || !response.success) {
                         console.error('upload failed', response);
                         throw new Error('Error uploading graph');
                     }
@@ -201,31 +272,24 @@ const ETLUploader = (props) => {
             )
             .subscribe({
                 next(response) {
-                    setLoading(false);
-                    setDataset(response.dataset);
+                    if (!writeOwned(request, 'setLoading', false)) return;
+                    if (!writeOwned(request, 'setDataset', response.dataset)) return;
+                    request.settled = true;
                 },
                 error(error) {
-                    setLoading(false);
-                    setDataset(null);
-                    setLoadingMessage('Error uploading graph');
+                    if (!writeOwned(request, 'setLoading', false)) return;
+                    if (!writeOwned(request, 'setDataset', null)) return;
+                    if (!writeOwned(request, 'setLoadingMessage', 'Error uploading graph')) return;
+                    request.settled = true;
                     console.error('error uploading graph', error);
                 }
             });
-
-        return () => {
-            sub.unsubscribe();
-        }
-
-    }, [
-        dataset, edges, nodes, bindings,
-        prevEdges, prevNodes, prevBindings,
-        apiKey, graphistryHost,
-        setLoading, setDataset, setLoadingMessage,
-    ]);
+        if (upload.current === request) request.sub = subscription;
+        else subscription.unsubscribe();
+    }, [dataset, edges, nodes, bindings, apiKey, graphistryHost, requestGeneration]);
 
     return null;
 };
-
 
 function propsToCommands({ g, props, prevState, axesMap, tolerateLoadErrors, initial = false, hasExplicitBackgroundColor = true }) {
 
@@ -587,7 +651,16 @@ const Graphistry = forwardRef((rawProps, ref) => {
     } = props;
 
     const [loading, setLoading] = useState(!!props.loading);
-    const [dataset, setDataset] = useState(props.dataset);
+    const currentUploadInput = {
+        edges: props.edges, nodes: props.nodes, bindings: props.bindings,
+        apiKey: props.apiKey, graphistryHost: props.graphistryHost
+    };
+    const [datasetState, setDatasetState] = useState({ value: props.dataset, owner: null });
+    const dataset = datasetState.value;
+    const setDataset = (value) => setDatasetState({
+        value,
+        owner: typeof value === 'string' ? currentUploadInput : null
+    });
     const [loadingMessage, setLoadingMessage] = useState(props.loadingMessage || '');
 
     const [g, setG] = useState(null);
@@ -608,7 +681,7 @@ const Graphistry = forwardRef((rawProps, ref) => {
     const prevDataset = usePrevious(props.dataset);
     useEffect(() => {
         if ((prevDataset !== props.dataset) && (props.dataset !== dataset)) {
-            setDataset(props.dataset);
+            setDatasetState({ value: props.dataset, owner: null });
         }
     }, [props.dataset, prevDataset, dataset]);
 
@@ -620,11 +693,11 @@ const Graphistry = forwardRef((rawProps, ref) => {
     }, [prevSub, gSub]);
 
     useEffect(() => {
-        if (gObs && gSub && onUpdateObservableG) {
+        if (gObs && gSub && !gSub.closed && onUpdateObservableG) {
             onUpdateObservableG(gErr, {observable: gObs, subscription: gSub});
             return () => onUpdateObservableG(undefined, undefined);
         }
-    }, [gObs, onUpdateObservableG]);
+    }, [gObs, gSub, onUpdateObservableG]);
 
     // Expose g to the parent with a ref
     useImperativeHandle(ref, () => {
@@ -650,50 +723,58 @@ const Graphistry = forwardRef((rawProps, ref) => {
     }, [g]);
 
     useEffect(() => {
-        if (g && onSelectionUpdate) {
-            const sub = selectionUpdates(g, selectionUpdateOptions)
-                .subscribe(
-                    (v) => onSelectionUpdate(undefined, v),
-                    (error) => onSelectionUpdate(error)
-                );
-
-            return () => {
-                sub && sub.unsubscribe();
-            };
+        const isCurrentClient = () => !!g && gRef.current === g;
+        if (!isCurrentClient() || !onSelectionUpdate) return;
+        const sub = selectionUpdates(g, selectionUpdateOptions)
+            .subscribe(
+                (v) => { if (isCurrentClient()) onSelectionUpdate(undefined, v); },
+                (error) => { if (isCurrentClient()) onSelectionUpdate(error); }
+            );
+        if (!isCurrentClient() || sub.closed) {
+            sub.unsubscribe();
+            return;
         }
+        return () => sub.unsubscribe();
     }, [g, onSelectionUpdate, selectionUpdateOptions])
 
     useEffect(() => {
-        if (g && onLabelsUpdate) {
-            const sub = subscribeLabels({
-                g,
-                onChange: (v) => onLabelsUpdate(undefined, {change: v}),
-                onExit: (v) => onLabelsUpdate(undefined, {exit: v}),
-                onError: (e) => onLabelsUpdate(e)
-            })
-
-            return () => {
-                sub && sub.unsubscribe();
-            };
+        const isCurrentClient = () => !!g && gRef.current === g;
+        if (!isCurrentClient() || !onLabelsUpdate) return;
+        const sub = subscribeLabels({
+            g,
+            onChange: (v) => { if (isCurrentClient()) onLabelsUpdate(undefined, {change: v}); },
+            onExit: (v) => { if (isCurrentClient()) onLabelsUpdate(undefined, {exit: v}); },
+            onError: (e) => { if (isCurrentClient()) onLabelsUpdate(e); }
+        });
+        if (!isCurrentClient() || sub.closed) {
+            sub.unsubscribe();
+            return;
         }
+        return () => sub.unsubscribe();
     }, [g, onLabelsUpdate])
 
     useEffect(() => {
-        if (g && onPlayComplete) {
-            const sub = playUpdates(g)
-                .subscribe(
-                    (v) => onPlayComplete(undefined, v),
-                    (error) => onPlayComplete(error)
-                );
-
-            return () => {
-                sub && sub.unsubscribe();
-            };
+        const isCurrentClient = () => !!g && gRef.current === g;
+        if (!isCurrentClient() || !onPlayComplete) return;
+        const sub = playUpdates(g)
+            .subscribe(
+                (v) => { if (isCurrentClient()) onPlayComplete(undefined, v); },
+                (error) => { if (isCurrentClient()) onPlayComplete(error); }
+            );
+        if (!isCurrentClient() || sub.closed) {
+            sub.unsubscribe();
+            return;
         }
+        return () => sub.unsubscribe();
     }, [g, onPlayComplete])
 
+    const datasetForFrame = typeof props.dataset === 'string'
+        ? props.dataset
+        : datasetState.owner && sameUploadInput(datasetState.owner, currentUploadInput)
+            ? datasetState.value
+            : undefined;
     const url = graphURL({
-        graphistryHost, play, showInfo, showMenu, showSplashScreen, dataset,
+        graphistryHost, play, showInfo, showMenu, showSplashScreen, dataset: datasetForFrame,
         type, controls, session, workbook, queryParamExtra: props.queryParamExtra
     });
 
@@ -734,7 +815,7 @@ const Graphistry = forwardRef((rawProps, ref) => {
         );
     }
     children.push(<div key={`graphistry-div-${props.key}`}></div>)
-    if (dataset) {
+    if (datasetForFrame) {
         children.push(
             <iframe
                 key={`g_iframe_${url}_${props.key}`}
