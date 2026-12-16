@@ -39,37 +39,59 @@ export interface GraphistryModels {
   workbook: unknown;
 }
 
-type ChainMethodName =
-  | 'encodeColor' | 'resetColor' | 'encodePointColor' | 'resetPointColor' | 'encodeEdgeColor' | 'resetEdgeColor'
-  | 'encodeAxis' | 'encodeIcons' | 'resetIcons' | 'encodePointIcons' | 'encodeEdgeIcons' | 'resetEdgeIcons'
-  | 'encodeSize' | 'resetSize' | 'encodePointSize' | 'resetPointSize' | 'togglePanel' | 'toggleClustering'
-  | 'encodeDefaultIcons' | 'encodeDefaultPointIcons' | 'encodeDefaultEdgeIcons' | 'encodeDefaultSize'
-  | 'encodeDefaultPointSize' | 'encodeDefaultEdgeSize' | 'encodeDefaultColor' | 'encodeDefaultPointColor'
-  | 'encodeDefaultEdgeColor' | 'toggleInspector' | 'toggleTimebars' | 'toggleHistograms' | 'tickClustering'
-  | 'autocenter' | 'getCurrentWorkbook' | 'saveWorkbook' | 'toggleToolbar' | 'addFilter' | 'addFilters'
-  | 'resetFilters' | 'addExclusion' | 'addExclusions' | 'resetExclusions' | 'setSelectionExternal'
-  | 'setHighlightExternal' | 'updateSetting' | 'updateZoom';
-type GraphistrySelectionIds = readonly (string | number)[];
-type ChainMethodArgs = {
-  addFilter: [expression: string];
-  addFilters: [expressions: string | readonly string[]];
-  addExclusion: [expression: string];
-  addExclusions: [expressions: string | readonly string[]];
-  encodePointColor: [options?: EncodingOption];
-  encodePointSize: [options?: SizeEncodingOption];
-  encodePointIcons: [options?: IconOption];
-  encodeDefaultPointSize: [options?: SizeEncodingOption];
-  encodeDefaultEdgeSize: [options?: SizeEncodingOption];
-  updateSetting: [name: GraphistryApiSetting, value: unknown];
-  updateZoom: [level: number];
-  setSelectionExternal: [selection?: { point?: GraphistrySelectionIds; edge?: GraphistrySelectionIds }];
-  setHighlightExternal: [selection?: { point?: GraphistrySelectionIds; edge?: GraphistrySelectionIds; /** Currently ignored by the runtime. */ darken?: never }];
+type ChainMethodParams = {
+  encodeColor: Parameters<typeof encodeColor>;
+  resetColor: Parameters<typeof resetColor>;
+  encodePointColor: Parameters<typeof encodePointColor>;
+  resetPointColor: Parameters<typeof resetPointColor>;
+  encodeEdgeColor: Parameters<typeof encodeEdgeColor>;
+  resetEdgeColor: Parameters<typeof resetEdgeColor>;
+  encodeAxis: Parameters<typeof encodeAxis>;
+  encodeIcons: Parameters<typeof encodeIcons>;
+  resetIcons: Parameters<typeof resetIcons>;
+  encodePointIcons: Parameters<typeof encodePointIcons>;
+  encodeEdgeIcons: Parameters<typeof encodeEdgeIcons>;
+  resetEdgeIcons: Parameters<typeof resetEdgeIcons>;
+  encodeSize: Parameters<typeof encodeSize>;
+  resetSize: Parameters<typeof resetSize>;
+  encodePointSize: Parameters<typeof encodePointSize>;
+  resetPointSize: Parameters<typeof resetPointSize>;
+  togglePanel: Parameters<typeof togglePanel>;
+  toggleClustering: Parameters<typeof toggleClustering>;
+  encodeDefaultIcons: Parameters<typeof encodeDefaultIcons>;
+  encodeDefaultPointIcons: Parameters<typeof encodeDefaultPointIcons>;
+  encodeDefaultEdgeIcons: Parameters<typeof encodeDefaultEdgeIcons>;
+  encodeDefaultSize: Parameters<typeof encodeDefaultSize>;
+  encodeDefaultPointSize: Parameters<typeof encodeDefaultPointSize>;
+  encodeDefaultEdgeSize: Parameters<typeof encodeDefaultEdgeSize>;
+  encodeDefaultColor: Parameters<typeof encodeDefaultColor>;
+  encodeDefaultPointColor: Parameters<typeof encodeDefaultPointColor>;
+  encodeDefaultEdgeColor: Parameters<typeof encodeDefaultEdgeColor>;
+  toggleInspector: Parameters<typeof toggleInspector>;
+  toggleTimebars: Parameters<typeof toggleTimebars>;
+  toggleHistograms: Parameters<typeof toggleHistograms>;
+  tickClustering: Parameters<typeof tickClustering>;
+  autocenter: Parameters<typeof autocenter>;
+  getCurrentWorkbook: Parameters<typeof getCurrentWorkbook>;
+  saveWorkbook: Parameters<typeof saveWorkbook>;
+  toggleToolbar: Parameters<typeof toggleToolbar>;
+  addFilter: Parameters<typeof addFilter>;
+  addFilters: Parameters<typeof addFilters>;
+  resetFilters: Parameters<typeof resetFilters>;
+  addExclusion: Parameters<typeof addExclusion>;
+  addExclusions: Parameters<typeof addExclusions>;
+  resetExclusions: Parameters<typeof resetExclusions>;
+  setSelectionExternal: Parameters<typeof setSelectionExternal>;
+  setHighlightExternal: Parameters<typeof setHighlightExternal>;
+  updateSetting: Parameters<typeof updateSetting>;
+  updateZoom: Parameters<typeof updateZoom>;
 };
+type ChainMethodName = keyof ChainMethodParams;
 
 /** Observable-chain methods added by graphistryJS to each stream and emitted state. */
 export type GraphistryStateChain =
-  { [K in ChainMethodName]: K extends keyof ChainMethodArgs ? (...args: ChainMethodArgs[K]) => Subscription : (...args: any[]) => Subscription }
-  & { [K in `${ChainMethodName}CB`]: (...args: any[]) => Subscription }
+  { [K in ChainMethodName]: (...args: ChainMethodParams[K]) => Subscription }
+  & { [K in ChainMethodName as `${K}CB`]: (...args: [...ChainMethodParams[K], cb?: GraphistryCallback<GraphistryStateData>]) => Subscription }
   & {
     labelUpdates(g?: GraphistryStateData): RxObservable<RxObservable<LabelEvent>>;
     subscribeLabels(options: { g: GraphistryStateData; onChange?: (event: LabelEvent) => void; onExit?: (event: LabelEvent) => void; onError?: (error: unknown) => void }): Subscription;
