@@ -83,7 +83,7 @@ export abstract class AbstractClient {
         return await new Promise<T>((resolve, reject) => {
             const onAbort = () => reject(new GraphistryAbortError(
                 url,
-                (signal as AbortSignal & { reason?: unknown }).reason
+                this.abortReason(signal)
             ));
             const cleanup = () => signal.removeEventListener('abort', onAbort);
             signal.addEventListener('abort', onAbort, { once: true });

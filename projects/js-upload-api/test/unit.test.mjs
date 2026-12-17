@@ -365,6 +365,75 @@ test('File.upload on a file given by id resolves without uploading', async () =>
     assert.ok(!requests.some(({ path }) => path.startsWith('api/v2/files/') || path.startsWith('api/v2/upload/files/')));
 });
 
+test('invalid file IDs reject before upload and preserve retry', async () => {
+    const invalidIDs = [1, {}, '', undefined, null];
+    for (const fileID of invalidIDs) {
+        let returnValidID = false;
+        let createCalls = 0;
+        let uploadCalls = 0;
+        const fetch = async (url, init = {}) => {
+            const path = url.replace(/^https?:\/\/[^/]+\//, '');
+            if (path.startsWith('api/v2/auth/')) {
+                return { ok: true, status: 200, json: async () => ({ token: TOKEN }) };
+            }
+            if (path.startsWith('api/v2/files/')) {
+                createCalls++;
+                return { ok: true, status: 200, json: async () => ({ file_id: returnValidID ? 'file-recovered' : fileID }) };
+            }
+            assert.strictEqual(path, 'api/v2/upload/files/file-recovered');
+            assert.strictEqual(init.headers.Authorization, `Bearer ${TOKEN}`);
+            uploadCalls++;
+            return { ok: true, status: 200, json: async () => ({ is_uploaded: true, is_valid: true }) };
+        };
+        const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, fetch);
+        client.setToken(TOKEN);
+        const file = new EdgeFile({ s: ['a'], d: ['b'] });
+        await assert.rejects(file.upload(client), (error) => {
+            assert.ok(error instanceof Error);
+            assert.match(error.message, /Invalid file_id response/);
+            return true;
+        });
+        assert.deepStrictEqual(file.fileCreateResponse, { file_id: fileID });
+        assert.strictEqual(file.fileID, undefined);
+        assert.strictEqual(file.fileCreated, false);
+        assert.strictEqual(createCalls, 1);
+        assert.strictEqual(uploadCalls, 0);
+        returnValidID = true;
+        await file.upload(client);
+        assert.strictEqual(file.fileID, 'file-recovered');
+        assert.strictEqual(createCalls, 2);
+        assert.strictEqual(uploadCalls, 1);
+    }
+});
+
+test('invalid dataset IDs reject and preserve retry', async () => {
+    const invalidIDs = [1, {}, '', undefined, null];
+    for (const datasetID of invalidIDs) {
+        let returnValidID = false;
+        let createCalls = 0;
+        const fetch = async (url) => {
+            const path = url.replace(/^https?:\/\/[^/]+\//, '');
+            if (path.startsWith('api/v2/auth/')) {
+                return { ok: true, status: 200, json: async () => ({ token: TOKEN }) };
+            }
+            assert.strictEqual(path, 'api/v2/upload/datasets/');
+            createCalls++;
+            return { ok: true, status: 200, json: async () => ({ data: { dataset_id: returnValidID ? 'dataset-recovered' : datasetID } }) };
+        };
+        const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, fetch);
+        client.setToken(TOKEN);
+        const dataset = new Dataset({}, new EdgeFile('existing-file-id'));
+        await assert.rejects(dataset.upload(client), /Invalid dataset_id response/);
+        assert.deepStrictEqual(dataset.getCreateDatasetResponse(), { data: { dataset_id: datasetID } });
+        assert.strictEqual(dataset.datasetID, undefined);
+        assert.strictEqual(createCalls, 1);
+        returnValidID = true;
+        await dataset.upload(client);
+        assert.strictEqual(dataset.datasetID, 'dataset-recovered');
+        assert.strictEqual(createCalls, 2);
+    }
+});
+
 test('datasetURL encodes the URL options', async () => {
     const { fetch } = mockFetch();
     const client = new Client('user', PASSWORD, '', 'https', 'graphistry.test', undefined, fetch);

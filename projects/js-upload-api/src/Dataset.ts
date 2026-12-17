@@ -3,6 +3,7 @@ import { ClientType } from './types.js';
 import { GraphistryApiError } from './errors.js';
 import { File, FileType, EdgeFile, NodeFile } from './File.js';
 import { Mode, ModeAction, Privacy } from './Privacy.js';
+import { validateResponseID } from './validation.js';
 
 interface DatasetCreateResponse {
     data?: {
@@ -358,13 +359,10 @@ export class Dataset {
             throw error;
         }
         this._createDatasetResponse = dataJsonResults;
-        const datasetID = dataJsonResults?.data?.dataset_id;
-        this._datasetID = typeof datasetID === 'string' ? datasetID : undefined;
+        const datasetID = validateResponseID(dataJsonResults?.data?.dataset_id, 'dataset_id');
+        this._datasetID = datasetID;
         this._usedClientProtocolHostname = client.clientProtocolHostname;
-        if (!datasetID) {
-            throw new Error('Unexpected dataset response, check dataset._createDatasetResponse');
-        }
-        return typeof datasetID === 'string' ? datasetID : '';
+        return datasetID;
     }
 
     /**

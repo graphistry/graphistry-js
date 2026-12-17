@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { ClientType } from './types.js';
 import { GraphistryApiError } from './errors.js';
+import { validateResponseID } from './validation.js';
 
 function responseFromError(error: unknown): unknown {
     return error instanceof GraphistryApiError && error.response !== undefined ? error.response : error;
@@ -279,8 +280,8 @@ export class File {
             throw error;
         }
         this._fileCreateResponse = fileJsonResults;
-        this._fileID = typeof fileJsonResults.file_id === 'string' ? fileJsonResults.file_id : undefined;
-        this._fileCreated = Boolean(fileJsonResults.file_id);
+        this._fileID = validateResponseID(fileJsonResults.file_id, 'file_id');
+        this._fileCreated = true;
         return fileJsonResults;
     }
 
