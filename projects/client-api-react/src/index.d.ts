@@ -1,5 +1,5 @@
 import type * as React from 'react';
-import type { AxisRow, GraphistryState, LabelEvent, SelectionUpdate } from '@graphistry/client-api';
+import type { AxisConfiguration, AxisRow, EncodingOption, GraphistryState, IconOption, LabelEvent, SelectionUpdate, SizeEncodingOption } from '@graphistry/client-api';
 
 export { Client, ClientPKey } from '@graphistry/client-api';
 
@@ -73,8 +73,24 @@ export interface GraphistryBaseProps {
 }
 type GraphistrySingularFilterSettings = Partial<Record<'filter' | 'exclusion', string>>;
 type GraphistryPluralFilterSettings = Partial<Record<'filters' | 'exclusions', GraphistryFilterValue>>;
-type GraphistryGeneralSettings = Partial<Record<Exclude<GraphistrySettingName, 'filters' | 'filter' | 'exclusions' | 'exclusion'>, GraphistrySettingValue>>;
-export type GraphistryProps = GraphistryBaseProps & GraphistrySingularFilterSettings & GraphistryPluralFilterSettings & GraphistryGeneralSettings;
+type GraphistryEncodingSettings = Partial<{
+    encodePointSize: SizeEncodingOption;
+    encodePointColor: EncodingOption;
+    encodeEdgeColor: EncodingOption;
+    encodeAxis: AxisConfiguration | null;
+    encodePointIcon: IconOption;
+    encodePointIcons: IconOption;
+    encodeEdgeIcon: IconOption;
+    encodeEdgeIcons: IconOption;
+}>;
+type GraphistryGeneralSettings = Partial<Record<
+    Exclude<GraphistrySettingName,
+        'filters' | 'filter' | 'exclusions' | 'exclusion'
+        | 'encodePointSize' | 'encodePointColor' | 'encodeEdgeColor' | 'encodeAxis'
+        | 'encodePointIcon' | 'encodePointIcons' | 'encodeEdgeIcon' | 'encodeEdgeIcons'>,
+    GraphistrySettingValue
+>>;
+export type GraphistryProps = GraphistryBaseProps & GraphistrySingularFilterSettings & GraphistryPluralFilterSettings & GraphistryEncodingSettings & GraphistryGeneralSettings;
 export type GraphistryPropsWithSettings = GraphistryProps;
 
 export interface GraphistryHandle {

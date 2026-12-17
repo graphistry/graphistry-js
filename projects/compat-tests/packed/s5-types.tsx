@@ -74,4 +74,43 @@ const invalidFilterArray: GraphistryProps['filter'] = ['point:degree > 1'];
 const invalidExclusionArray: GraphistryProps['exclusion'] = ['point:degree < 0'];
 // @ts-expect-error plural exclusions reject numeric tokens
 const invalidExclusionNumbers: GraphistryProps['exclusions'] = [1];
-void [axes, filters, exclusions, filter, exclusion, defaultGraphistry, defaultClient, defaultParity, invalidFilters, invalidFilterNumbers, invalidFilterArray, invalidExclusionArray, invalidExclusionNumbers];
+const encodeAxisRows: GraphistryProps['encodeAxis'] = [
+    { x: 'degree', y: 'betweenness' }
+];
+const encodeAxisRowsObject: GraphistryProps['encodeAxis'] = {
+    rows: [{ x: 'degree', y: 'betweenness' }]
+};
+const encodeAxisLegacy: GraphistryProps['encodeAxis'] = { x: 'degree', y: 'betweenness' };
+const encodeAxisReset: GraphistryProps['encodeAxis'] = null;
+const encodePointSize: GraphistryProps['encodePointSize'] = ['betweenness', { min: 0, max: 10 }];
+const encodePointColor: GraphistryProps['encodePointColor'] = [
+    'kind', 'categorical', { categorical: { fixed: { a: 'red' }, other: 'blue' } }
+];
+const encodeEdgeColor: GraphistryProps['encodeEdgeColor'] = 'weight';
+const encodePointIcon: GraphistryProps['encodePointIcon'] = [
+    'kind', { categorical: { fixed: { a: 'circle' } } }
+];
+const encodePointIcons: GraphistryProps['encodePointIcons'] = 'kind';
+const encodeEdgeIcon: GraphistryProps['encodeEdgeIcon'] = [
+    'kind', { categorical: { fixed: { a: 'square' } } }
+];
+const encodeEdgeIcons: GraphistryProps['encodeEdgeIcons'] = 'kind';
+// @ts-expect-error encodeAxis rejects booleans
+const invalidEncodeAxisBoolean: GraphistryProps['encodeAxis'] = true;
+// @ts-expect-error encodeAxis rejects bare numbers
+const invalidEncodeAxisNumber: GraphistryProps['encodeAxis'] = 1;
+// @ts-expect-error point-size encoding rejects bare booleans
+const invalidEncodePointSize: GraphistryProps['encodePointSize'] = true;
+// @ts-expect-error point-color encoding rejects bare booleans
+const invalidEncodePointColor: GraphistryProps['encodePointColor'] = true;
+// @ts-expect-error point icons reject bare booleans
+const invalidEncodePointIcons: GraphistryProps['encodePointIcons'] = true;
+void [
+    axes, filters, exclusions, filter, exclusion, defaultGraphistry, defaultClient, defaultParity,
+    invalidFilters, invalidFilterNumbers, invalidFilterArray, invalidExclusionArray, invalidExclusionNumbers,
+    encodeAxisRows, encodeAxisRowsObject, encodeAxisLegacy, encodeAxisReset,
+    encodePointSize, encodePointColor, encodeEdgeColor,
+    encodePointIcon, encodePointIcons, encodeEdgeIcon, encodeEdgeIcons,
+    invalidEncodeAxisBoolean, invalidEncodeAxisNumber,
+    invalidEncodePointSize, invalidEncodePointColor, invalidEncodePointIcons
+];
