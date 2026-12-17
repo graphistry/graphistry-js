@@ -1,5 +1,5 @@
 import type * as React from 'react';
-import type { GraphistryState, LabelEvent, SelectionUpdate } from '@graphistry/client-api';
+import type { AxisRow, GraphistryState, LabelEvent, SelectionUpdate } from '@graphistry/client-api';
 
 export { Client, ClientPKey } from '@graphistry/client-api';
 
@@ -22,7 +22,8 @@ export interface SelectionUpdateOptions {
     pageSize?: number | null;
 }
 export type GraphistryLabelUpdate = { change: LabelEvent } | { exit: LabelEvent };
-export type GraphistryAxis = string | readonly unknown[] | { rows: readonly unknown[] } | { x?: string; y?: string; z?: string };
+export type GraphistryAxis = string | AxisRow | { rows: readonly AxisRow[] } | { x?: string; y?: string; z?: string };
+export type GraphistryFilterValue = string | readonly string[];
 export interface GraphistryBindings {
     idField: string;
     sourceField: string;
@@ -70,7 +71,9 @@ export interface GraphistryBaseProps {
     selectionUpdateOptions?: SelectionUpdateOptions;
     queryParamExtra?: Record<string, string | number | boolean | undefined>;
 }
-export type GraphistryProps = GraphistryBaseProps & Partial<Record<GraphistrySettingName, GraphistrySettingValue>>;
+type GraphistryFilterSettings = Partial<Record<'filters' | 'filter' | 'exclusions' | 'exclusion', GraphistryFilterValue>>;
+type GraphistryGeneralSettings = Partial<Record<Exclude<GraphistrySettingName, 'filters' | 'filter' | 'exclusions' | 'exclusion'>, GraphistrySettingValue>>;
+export type GraphistryProps = GraphistryBaseProps & GraphistryFilterSettings & GraphistryGeneralSettings;
 export type GraphistryPropsWithSettings = GraphistryProps;
 
 export interface GraphistryHandle {
@@ -112,3 +115,20 @@ export declare const Graphistry: React.ForwardRefExoticComponent<GraphistryProps
 export declare const ETLUploader: React.FC<ETLUploaderProps>;
 export declare const REACT_SETTING_NAMES: readonly GraphistrySettingName[];
 export declare const URL_PARAM_NAMES: readonly ['play', 'info', 'menu', 'splashAfter', 'dataset', 'type', 'controls', 'session', 'workbook'];
+
+export declare const selectionUpdates: typeof import('@graphistry/client-api').selectionUpdates;
+export declare const subscribeLabels: typeof import('@graphistry/client-api').subscribeLabels;
+export declare const playUpdates: typeof import('@graphistry/client-api').playUpdates;
+
+declare const GraphistryReact: {
+    readonly Client: typeof import('@graphistry/client-api').Client;
+    readonly ClientPKey: typeof import('@graphistry/client-api').ClientPKey;
+    readonly Graphistry: typeof Graphistry;
+    readonly ETLUploader: typeof ETLUploader;
+    readonly REACT_SETTING_NAMES: typeof REACT_SETTING_NAMES;
+    readonly URL_PARAM_NAMES: typeof URL_PARAM_NAMES;
+    readonly selectionUpdates: typeof selectionUpdates;
+    readonly subscribeLabels: typeof subscribeLabels;
+    readonly playUpdates: typeof playUpdates;
+};
+export default GraphistryReact;

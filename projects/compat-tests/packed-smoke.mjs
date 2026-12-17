@@ -85,6 +85,7 @@ for (const kind of ['cjs', 'esm']) {
     const reactManifest = JSON.parse(await readFile(join(consumer, 'node_modules/@graphistry/client-api-react/package.json'), 'utf8'));
     assert.equal(reactManifest.peerDependencies.react, '>=16.8.6', 'React peer floor must remain backward compatible');
     assert.ok(reactManifest.exports['./assets/*'] && reactManifest.exports['./dist/*'] && reactManifest.exports['./docs/*'], 'documented package subpaths remain exported');
+    assert.ok(reactManifest.exports['./dist/*.cjs.min'] && reactManifest.exports['./README.md'] && reactManifest.exports['./LICENSE'], 'shipped React compatibility paths remain exported');
     assert.equal(reactManifest.exports['.'].default, './dist/index.cjs.min.js', 'unaware resolvers retain the CommonJS default');
     const reactEsmEntry = reactManifest.exports['.'].import.default;
     assert.ok(existsSync(join(consumer, 'node_modules/@graphistry/client-api-react', reactEsmEntry)));
@@ -95,6 +96,7 @@ for (const kind of ['cjs', 'esm']) {
     assert.ok(existsSync(join(consumer, 'node_modules/@graphistry/client-api-react', reactManifest.module)));
     run('node', [join(consumer, kind === 'cjs' ? 'index.cjs' : 'index.mjs')], tmpdir());
     run('node', [join(consumer, 'node-api-fetch.mjs'), kind], tmpdir());
+    run(join(consumer, 'node_modules/.bin/tsc'), ['--version'], consumer);
     run(join(consumer, 'node_modules/.bin/tsc'), [
         '--noEmit', '--moduleResolution', 'node', '--module', 'commonjs',
         '--target', 'es2020', '--skipLibCheck', 'false', 'types.ts'

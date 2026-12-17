@@ -8,7 +8,15 @@ assert.equal(typeof client.encodeAxis, 'function');
 assert.equal(typeof upload.GraphistryApiError, 'function');
 assert.equal(typeof node.GraphistryTimeoutError, 'function');
 const legacyClient = require('@graphistry/client-api/dist/index.full.cjs.min.js');
+const reactDeep = require('@graphistry/client-api-react/dist/index.cjs.min.js');
+const reactExtensionless = require('@graphistry/client-api-react/dist/index.cjs.min');
 assert.equal(typeof legacyClient.graphistryJS, 'function');
+assert.equal(typeof reactDeep.Graphistry, 'object');
+assert.equal(typeof reactExtensionless.Graphistry, 'object');
+assert.ok(react.default?.Graphistry, 'React CJS exposes namespace default');
+for (const subpath of ['@graphistry/client-api-react/README.md', '@graphistry/client-api-react/LICENSE', '@graphistry/client-api-react/package.json']) {
+    assert.ok(require.resolve(subpath), 'unresolvable published React subpath: ' + subpath);
+}
 const extensionlessClient = require('@graphistry/client-api/dist/index.full.cjs.min');
 assert.equal(typeof extensionlessClient.graphistryJS, 'function');
 for (const subpath of ['@graphistry/client-api/README.md', '@graphistry/client-api/docs/index.html']) {

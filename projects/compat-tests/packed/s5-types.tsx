@@ -1,5 +1,15 @@
 import React from 'react';
-import { Client, ClientPKey, ETLUploader, Graphistry, REACT_SETTING_NAMES, URL_PARAM_NAMES } from '@graphistry/client-api-react';
+import DefaultGraphistryReact, {
+    Client,
+    ClientPKey,
+    ETLUploader,
+    Graphistry,
+    REACT_SETTING_NAMES,
+    URL_PARAM_NAMES,
+    selectionUpdates,
+    subscribeLabels,
+    playUpdates
+} from '@graphistry/client-api-react';
 import type { GraphistryHandle, GraphistryLabelUpdate, GraphistryProps, SelectionUpdateOptions } from '@graphistry/client-api-react';
 const props: GraphistryProps = {
     dataset: 'Miserables',
@@ -25,6 +35,16 @@ const props: GraphistryProps = {
     showPointsOfInterestLabels: true,
 };
 const selectionOptions: SelectionUpdateOptions = { withColumns: false, pageSize: null };
+const axes: GraphistryProps['axes'] = [
+    { r: 40 },
+    { internal: true, label: 'my inner label', r: 80 },
+    { label: 'bottom category', bounds: { min: 'bot min bound', max: 'bot max bound' }, y: 0, width: 100 }
+];
+const filters: GraphistryProps['filters'] = ['point:degree > 1', 'point:community_infomap in (4, 5, 6)'];
+const exclusions: GraphistryProps['exclusions'] = ['point:degree < 0'];
+const defaultGraphistry: typeof Graphistry = DefaultGraphistryReact.Graphistry;
+const defaultClient: typeof Client = DefaultGraphistryReact.Client;
+const defaultSelectionUpdates: typeof selectionUpdates = DefaultGraphistryReact.selectionUpdates;
 // @ts-expect-error pageSize is numeric or null
 const invalidSelectionOptions: SelectionUpdateOptions = { pageSize: 'all' };
 const ref = React.createRef<GraphistryHandle>();
@@ -38,3 +58,8 @@ const uploader = <ETLUploader setLoading={() => {}} setDataset={() => {}} setLoa
 const setting: string | undefined = REACT_SETTING_NAMES[0];
 const param: string | undefined = URL_PARAM_NAMES[0];
 void [view, client, uploader, setting, param, unusedChildren, selectionOptions, invalidSelectionOptions];
+// @ts-expect-error filter settings accept strings or readonly string arrays
+const invalidFilters: GraphistryProps['filters'] = true;
+// @ts-expect-error filter settings reject numeric tokens
+const invalidFilterNumbers: GraphistryProps['filters'] = [1];
+void [axes, filters, exclusions, defaultGraphistry, defaultClient, defaultSelectionUpdates, invalidFilters, invalidFilterNumbers];

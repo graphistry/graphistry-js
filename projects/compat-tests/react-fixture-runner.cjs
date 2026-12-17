@@ -228,7 +228,8 @@ async function assertPublishedImportStyles() {
     assert.ok(module.Graphistry, style + ' exposes the Graphistry component');
   }
   assert.ok(rootEsm.Graphistry, 'root ESM import exposes the named Graphistry export');
-  assert.equal(rootEsm.default, undefined, 'root ESM import does not fall back to a CommonJS default');
+  assert.ok(rootEsm.default?.Graphistry, 'root ESM import exposes the namespace default');
+  assert.equal(rootEsm.default.Graphistry, rootEsm.Graphistry, 'namespace default and named Graphistry are identical');
 }
 
 function render(value) {

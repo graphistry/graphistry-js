@@ -137,7 +137,10 @@
     "./dist/*": "./dist/*",
     "./assets/*": "./assets/*",
     "./package.json": "./package.json",
-    "./docs/*": "./docs/*"
+    "./docs/*": "./docs/*",
+    "./dist/*.cjs.min": "./dist/*.cjs.min.js",
+    "./README.md": "./README.md",
+    "./LICENSE": "./LICENSE"
   },
   "types": "./dist/index.d.ts"
 }
