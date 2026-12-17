@@ -12,7 +12,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 * `client-api` and `client-api-react` keep commands, callbacks, and subscriptions attached to the current visualization across iframe reloads, and release resources when components or subscribers are removed.
 * `client-api-react` resolves documented defaults with React 19 while retaining support for React 16.8/16.14, 17, 18, and 19. Iframe query values are encoded before navigation.
 * Upload clients refresh expired authentication, share concurrent refreshes, handle binary data without modifying the input, and report failed uploads.
-* Non-2xx upload responses retain their parsed diagnostic body. fetchToken() now rejects with GraphistryAuthError for HTTP failures and successful responses without a token, instead of resolving undefined; privacy failures keep their public message and retain the HTTP error as cause.
+* Non-2xx JSON responses retain their parsed diagnostic body and reject fetchToken() with GraphistryAuthError; non-JSON responses become GraphistryResponseError with the actual HTTP status. Successful responses without a valid token also reject with GraphistryAuthError. Privacy failures keep their public message and retain the HTTP error as cause.
 * @graphistry/node-api now requires Node.js 18 or newer with native global fetch; its node-fetch-commonjs dependency was removed.
 * js-upload-api and node-api export typed request errors and RequestOptions, including timeoutMs and signal.
 

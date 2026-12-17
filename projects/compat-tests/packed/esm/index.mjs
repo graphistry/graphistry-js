@@ -26,7 +26,7 @@ assert.equal(typeof NodeClient, 'function');
 assert.equal(typeof GraphistryApiError, 'function');
 assert.equal(typeof GraphistryHttpError, 'function');
 assert.equal(typeof GraphistryTimeoutError, 'function');
-assert.equal(new NodeClient('user', 'password').version, require('@graphistry/node-api/package.json').version);
+assert.equal(new NodeClient('', '').version, require('@graphistry/node-api/package.json').version);
 const client = await import('@graphistry/client-api/dist/index.full.esm.min.js');
 assert.equal(typeof client.encodeAxis, 'function');
 const deepClient = await import('@graphistry/client-api/dist/index.full.esm');

@@ -190,6 +190,7 @@ export class ClientPKey extends AbstractClient {
                 }
             );
         }
+        const authStatus = response.status;
         try {
             response = await this.readJson(response, AUTH_API_ENDPOINT);
         } catch (error) {
@@ -197,9 +198,11 @@ export class ClientPKey extends AbstractClient {
         }
 
         if (!response || !response.token) {
-            throw new GraphistryAuthError('Auth token failure', { url: AUTH_API_ENDPOINT, status: 200, response });
+            throw new GraphistryAuthError('Auth token failure', {
+                url: AUTH_API_ENDPOINT, status: authStatus || 200, response
+            });
         }
-        const tok = this.validateToken(response.token, AUTH_API_ENDPOINT);
+        const tok = this.validateToken(response.token, AUTH_API_ENDPOINT, authStatus);
         this._token = tok;
 
         return tok;
@@ -244,14 +247,17 @@ export class ClientPKey extends AbstractClient {
                 `${protocol}://${host}/`
             );
         }
+        const authStatus = response.status;
         try {
             response = await this.readJson(response, AUTH_API_ENDPOINT);
         } catch (error) {
             throw this.asAuthError(error);
         }
         if (!response || !response.token) {
-            throw new GraphistryAuthError('Auth token failure', { url: AUTH_API_ENDPOINT, status: 200, response });
+            throw new GraphistryAuthError('Auth token failure', {
+                url: AUTH_API_ENDPOINT, status: authStatus || 200, response
+            });
         }
-        return this.validateToken(response.token, AUTH_API_ENDPOINT);
+        return this.validateToken(response.token, AUTH_API_ENDPOINT, authStatus);
     }
 }

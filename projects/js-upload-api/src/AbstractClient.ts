@@ -68,11 +68,29 @@ export abstract class AbstractClient {
         return Boolean(this._token);
     }
 
-    protected validateToken(token: unknown, uri: string): string {
+    protected validateToken(token: unknown, uri: string, status = 200): string {
         if (typeof token !== 'string' || token.length === 0) {
-            throw new GraphistryAuthError('Auth token failure', { url: uri, status: 200 });
+            throw new GraphistryAuthError('Auth token failure', { url: uri, status });
         }
         return token;
+    }
+
+    private async awaitWithCallerSignal<T>(promise: Promise<T>, url: string, options: RequestOptions): Promise<T> {
+        const signal = options.signal;
+        if (!signal) return promise;
+        this.validateRequestOptions(url, options);
+        return await new Promise<T>((resolve, reject) => {
+            const onAbort = () => reject(new GraphistryAbortError(
+                url,
+                (signal as AbortSignal & { reason?: unknown }).reason
+            ));
+            const cleanup = () => signal.removeEventListener('abort', onAbort);
+            signal.addEventListener('abort', onAbort, { once: true });
+            promise.then(
+                (value) => { cleanup(); resolve(value); },
+                (error) => { cleanup(); reject(error); }
+            );
+        });
     }
 
     /**
@@ -89,7 +107,9 @@ export abstract class AbstractClient {
         const options = this.mergeRequestOptions(requestOptions);
         const fullUrl = this.getBaseUrl() + uri;
         this.validateRequestOptions(fullUrl, options);
-        const headers = await this.getSecureHeaders(baseHeaders);
+        const headers = await this.awaitWithCallerSignal(
+            this.getSecureHeaders(baseHeaders), fullUrl, options
+        );
         const sentAuthorization = headers.Authorization;
         let response = await this.postToApi(uri, payload, headers, undefined, options);
         // An expired or revoked token: log in again once with the stored credentials and retry. Only
@@ -101,7 +121,10 @@ export abstract class AbstractClient {
                 this._getAuthTokenPromise = undefined;
                 this.startLogin();
             }
-            response = await this.postToApi(uri, payload, await this.getSecureHeaders(baseHeaders), undefined, options);
+            const refreshedHeaders = await this.awaitWithCallerSignal(
+                this.getSecureHeaders(baseHeaders), fullUrl, options
+            );
+            response = await this.postToApi(uri, payload, refreshedHeaders, undefined, options);
         }
         return await this.readJson(response, uri);
     }

@@ -27,5 +27,5 @@ assert.equal(typeof upload.Client, 'function');
 assert.equal(typeof node.Client, 'function');
 const version = require('@graphistry/node-api/package.json').version;
 assert.match(version, /^\d+\.\d+\.\d+$/);
-assert.equal(new node.Client('user', 'password').version, version);
+assert.equal(new node.Client('', '').version, version);
 console.log('packed CJS imports PASS');
