@@ -1312,7 +1312,7 @@ var GraphistryModule = (() => {
   var require_UnsubscriptionError = __commonJS({
     "../../node_modules/@graphistry/falcor-model-rxjs/node_modules/rxjs/util/UnsubscriptionError.js"(exports) {
       "use strict";
-      var __extends5 = exports && exports.__extends || function(d, b) {
+      var __extends6 = exports && exports.__extends || function(d, b) {
         for (var p in b)
           if (b.hasOwnProperty(p))
             d[p] = b[p];
@@ -1322,7 +1322,7 @@ var GraphistryModule = (() => {
         d.prototype = b === null ? Object.create(b) : (__.prototype = b.prototype, new __());
       };
       var UnsubscriptionError2 = function(_super) {
-        __extends5(UnsubscriptionError3, _super);
+        __extends6(UnsubscriptionError3, _super);
         function UnsubscriptionError3(errors) {
           _super.call(this);
           this.errors = errors;
@@ -1504,7 +1504,7 @@ var GraphistryModule = (() => {
   var require_Subscriber = __commonJS({
     "../../node_modules/@graphistry/falcor-model-rxjs/node_modules/rxjs/Subscriber.js"(exports) {
       "use strict";
-      var __extends5 = exports && exports.__extends || function(d, b) {
+      var __extends6 = exports && exports.__extends || function(d, b) {
         for (var p in b)
           if (b.hasOwnProperty(p))
             d[p] = b[p];
@@ -1518,7 +1518,7 @@ var GraphistryModule = (() => {
       var Observer_1 = require_Observer();
       var rxSubscriber_1 = require_rxSubscriber();
       var Subscriber2 = function(_super) {
-        __extends5(Subscriber3, _super);
+        __extends6(Subscriber3, _super);
         function Subscriber3(destinationOrNext, error, complete) {
           _super.call(this);
           this.syncErrorValue = null;
@@ -1608,7 +1608,7 @@ var GraphistryModule = (() => {
       }(Subscription_1.Subscription);
       exports.Subscriber = Subscriber2;
       var SafeSubscriber2 = function(_super) {
-        __extends5(SafeSubscriber3, _super);
+        __extends6(SafeSubscriber3, _super);
         function SafeSubscriber3(_parentSubscriber, observerOrNext, error, complete) {
           _super.call(this);
           this._parentSubscriber = _parentSubscriber;
@@ -1856,7 +1856,7 @@ var GraphistryModule = (() => {
   var require_PromiseObservable = __commonJS({
     "../../node_modules/@graphistry/falcor-model-rxjs/node_modules/rxjs/observable/PromiseObservable.js"(exports) {
       "use strict";
-      var __extends5 = exports && exports.__extends || function(d, b) {
+      var __extends6 = exports && exports.__extends || function(d, b) {
         for (var p in b)
           if (b.hasOwnProperty(p))
             d[p] = b[p];
@@ -1868,7 +1868,7 @@ var GraphistryModule = (() => {
       var root_1 = require_root();
       var Observable_1 = require_Observable();
       var PromiseObservable = function(_super) {
-        __extends5(PromiseObservable2, _super);
+        __extends6(PromiseObservable2, _super);
         function PromiseObservable2(promise, scheduler) {
           _super.call(this);
           this.promise = promise;
@@ -7463,7 +7463,125 @@ var GraphistryModule = (() => {
   var import_falcor_socket_datasource = __toESM(require_dist());
   var import_falcor_json_graph = __toESM(require_src2());
 
+  // ../js-upload-api/dist/errors.js
+  var __extends = function() {
+    var extendStatics2 = function(d, b) {
+      extendStatics2 = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(d2, b2) {
+        d2.__proto__ = b2;
+      } || function(d2, b2) {
+        for (var p in b2)
+          if (Object.prototype.hasOwnProperty.call(b2, p))
+            d2[p] = b2[p];
+      };
+      return extendStatics2(d, b);
+    };
+    return function(d, b) {
+      if (typeof b !== "function" && b !== null)
+        throw new TypeError("Class extends value " + String(b) + " is not a constructor or null");
+      extendStatics2(d, b);
+      function __() {
+        this.constructor = d;
+      }
+      d.prototype = b === null ? Object.create(b) : (__.prototype = b.prototype, new __());
+    };
+  }();
+  var __assign = function() {
+    __assign = Object.assign || function(t) {
+      for (var s, i = 1, n = arguments.length; i < n; i++) {
+        s = arguments[i];
+        for (var p in s)
+          if (Object.prototype.hasOwnProperty.call(s, p))
+            t[p] = s[p];
+      }
+      return t;
+    };
+    return __assign.apply(this, arguments);
+  };
+  var GraphistryApiError = function(_super) {
+    __extends(GraphistryApiError2, _super);
+    function GraphistryApiError2(message, options) {
+      var _newTarget = this.constructor;
+      var _this = _super.call(this, message) || this;
+      Object.setPrototypeOf(_this, _newTarget.prototype);
+      _this.name = "GraphistryApiError";
+      _this.kind = options.kind;
+      _this.url = options.url;
+      _this.status = options.status;
+      _this.response = options.response;
+      _this.cause = options.cause;
+      _this.timeoutMs = options.timeoutMs;
+      return _this;
+    }
+    return GraphistryApiError2;
+  }(Error);
+  var GraphistryHttpError = function(_super) {
+    __extends(GraphistryHttpError2, _super);
+    function GraphistryHttpError2(message, options) {
+      var _this = _super.call(this, message, __assign(__assign({}, options), { kind: "http" })) || this;
+      _this.name = "GraphistryHttpError";
+      return _this;
+    }
+    return GraphistryHttpError2;
+  }(GraphistryApiError);
+  var GraphistryNetworkError = function(_super) {
+    __extends(GraphistryNetworkError2, _super);
+    function GraphistryNetworkError2(url, cause) {
+      var _this = _super.call(this, "Graphistry request failed before receiving a response (".concat(url, ")"), { kind: "network", url, cause }) || this;
+      _this.name = "GraphistryNetworkError";
+      return _this;
+    }
+    return GraphistryNetworkError2;
+  }(GraphistryApiError);
+  var GraphistryTimeoutError = function(_super) {
+    __extends(GraphistryTimeoutError2, _super);
+    function GraphistryTimeoutError2(url, timeoutMs) {
+      var _this = _super.call(this, "Graphistry request timed out after ".concat(timeoutMs, " ms (").concat(url, ")"), { kind: "timeout", url, timeoutMs }) || this;
+      _this.name = "GraphistryTimeoutError";
+      return _this;
+    }
+    return GraphistryTimeoutError2;
+  }(GraphistryApiError);
+  var GraphistryAbortError = function(_super) {
+    __extends(GraphistryAbortError2, _super);
+    function GraphistryAbortError2(url, cause) {
+      var _this = _super.call(this, "Graphistry request was aborted (".concat(url, ")"), { kind: "abort", url, cause }) || this;
+      _this.name = "GraphistryAbortError";
+      return _this;
+    }
+    return GraphistryAbortError2;
+  }(GraphistryApiError);
+  var GraphistryResponseError = function(_super) {
+    __extends(GraphistryResponseError2, _super);
+    function GraphistryResponseError2(url, status, cause) {
+      var _this = _super.call(this, "Unexpected non-JSON response from ".concat(url, " (HTTP ").concat(status, ")"), { kind: "response", url, status, cause }) || this;
+      _this.name = "GraphistryResponseError";
+      return _this;
+    }
+    return GraphistryResponseError2;
+  }(GraphistryApiError);
+  var GraphistryAuthError = function(_super) {
+    __extends(GraphistryAuthError2, _super);
+    function GraphistryAuthError2(message, options) {
+      var _this = _super.call(this, message, __assign(__assign({}, options), { kind: "auth" })) || this;
+      _this.name = "GraphistryAuthError";
+      return _this;
+    }
+    return GraphistryAuthError2;
+  }(GraphistryApiError);
+
   // ../js-upload-api/dist/AbstractClient.js
+  var __assign2 = function() {
+    __assign2 = Object.assign || function(t) {
+      for (var s, i = 1, n = arguments.length; i < n; i++) {
+        s = arguments[i];
+        for (var p in s)
+          if (Object.prototype.hasOwnProperty.call(s, p))
+            t[p] = s[p];
+      }
+      return t;
+    };
+    return __assign2.apply(this, arguments);
+  };
   var __awaiter = function(thisArg, _arguments, P, generator) {
     function adopt(value) {
       return value instanceof P ? value : new P(function(resolve) {
@@ -7568,7 +7686,7 @@ var GraphistryModule = (() => {
     }
   };
   var AbstractClient = function() {
-    function AbstractClient2(org, protocol, host, clientProtocolHostname, fetchFn, version, agent) {
+    function AbstractClient2(org, protocol, host, clientProtocolHostname, fetchFn, version, agent, requestOptions) {
       if (protocol === void 0) {
         protocol = "https";
       }
@@ -7581,12 +7699,16 @@ var GraphistryModule = (() => {
       if (agent === void 0) {
         agent = "@graphistry/js-upload-api";
       }
+      if (requestOptions === void 0) {
+        requestOptions = {};
+      }
       this.org = org;
       this.protocol = protocol;
       this.host = host;
       this.fetch = fetchFn;
       this.version = version;
       this.agent = agent;
+      this.requestOptions = requestOptions;
       this.clientProtocolHostname = clientProtocolHostname || "".concat(protocol, "://").concat(host);
     }
     AbstractClient2.prototype.setToken = function(token) {
@@ -7596,44 +7718,100 @@ var GraphistryModule = (() => {
     AbstractClient2.prototype.authTokenValid = function() {
       return Boolean(this._token);
     };
-    AbstractClient2.prototype.post = function(uri, payload, baseHeaders) {
+    AbstractClient2.prototype.validateToken = function(token, uri, status) {
+      if (status === void 0) {
+        status = 200;
+      }
+      if (typeof token !== "string" || token.length === 0) {
+        throw new GraphistryAuthError("Auth token failure", { url: uri, status });
+      }
+      return token;
+    };
+    AbstractClient2.prototype.awaitWithCallerSignal = function(promise, url, options) {
+      return __awaiter(this, void 0, void 0, function() {
+        var signal;
+        var _this = this;
+        return __generator(this, function(_a) {
+          switch (_a.label) {
+            case 0:
+              signal = options.signal;
+              if (!signal)
+                return [2, promise];
+              this.validateRequestOptions(url, options);
+              return [4, new Promise(function(resolve, reject) {
+                var onAbort = function() {
+                  return reject(new GraphistryAbortError(url, _this.abortReason(signal)));
+                };
+                var cleanup = function() {
+                  return signal.removeEventListener("abort", onAbort);
+                };
+                signal.addEventListener("abort", onAbort, { once: true });
+                promise.then(function(value) {
+                  cleanup();
+                  resolve(value);
+                }, function(error) {
+                  cleanup();
+                  reject(error);
+                });
+              })];
+            case 1:
+              return [2, _a.sent()];
+          }
+        });
+      });
+    };
+    AbstractClient2.prototype.post = function(uri, payload, baseHeaders, requestOptions) {
       if (baseHeaders === void 0) {
         baseHeaders = void 0;
       }
       return __awaiter(this, void 0, void 0, function() {
-        var headers, sentAuthorization, response, _a, _b;
-        return __generator(this, function(_c) {
-          switch (_c.label) {
+        var options, fullUrl, headers, sentAuthorization, response, refreshedHeaders;
+        return __generator(this, function(_a) {
+          switch (_a.label) {
             case 0:
-              return [4, this.getSecureHeaders(baseHeaders)];
+              options = this.mergeRequestOptions(requestOptions);
+              fullUrl = this.getBaseUrl() + uri;
+              this.validateRequestOptions(fullUrl, options);
+              return [4, this.awaitWithCallerSignal(this.getSecureHeaders(baseHeaders), fullUrl, options)];
             case 1:
-              headers = _c.sent();
+              headers = _a.sent();
               sentAuthorization = headers.Authorization;
-              return [4, this.postToApi(uri, payload, headers)];
+              return [4, this.postToApi(uri, payload, headers, void 0, options)];
             case 2:
-              response = _c.sent();
+              response = _a.sent();
               if (!(response.status === 401 && this.isServerConfigured()))
                 return [3, 5];
+              this.validateRequestOptions(fullUrl, options);
               if (sentAuthorization === "Bearer ".concat(this._token)) {
                 this._token = void 0;
                 this._getAuthTokenPromise = void 0;
                 this.startLogin();
               }
-              _a = this.postToApi;
-              _b = [uri, payload];
-              return [4, this.getSecureHeaders(baseHeaders)];
+              return [4, this.awaitWithCallerSignal(this.getSecureHeaders(baseHeaders), fullUrl, options)];
             case 3:
-              return [4, _a.apply(this, _b.concat([_c.sent()]))];
+              refreshedHeaders = _a.sent();
+              return [4, this.postToApi(uri, payload, refreshedHeaders, void 0, options)];
             case 4:
-              response = _c.sent();
-              _c.label = 5;
+              response = _a.sent();
+              _a.label = 5;
             case 5:
               return [4, this.readJson(response, uri)];
             case 6:
-              return [2, _c.sent()];
+              return [2, _a.sent()];
           }
         });
       });
+    };
+    AbstractClient2.prototype.asAuthError = function(error) {
+      if (error instanceof GraphistryHttpError) {
+        return new GraphistryAuthError("Auth token failure", {
+          url: error.url,
+          status: error.status,
+          response: error.response,
+          cause: error
+        });
+      }
+      return error;
     };
     AbstractClient2.prototype.startLogin = function() {
       var _this = this;
@@ -7648,19 +7826,27 @@ var GraphistryModule = (() => {
     };
     AbstractClient2.prototype.readJson = function(response, uri) {
       return __awaiter(this, void 0, void 0, function() {
-        var e_1;
+        var body, error_1;
         return __generator(this, function(_a) {
           switch (_a.label) {
             case 0:
               _a.trys.push([0, 2, , 3]);
               return [4, response.json()];
             case 1:
-              return [2, _a.sent()];
+              body = _a.sent();
+              return [3, 3];
             case 2:
-              e_1 = _a.sent();
-              throw new Error("Unexpected non-JSON response from ".concat(uri, " (HTTP ").concat(response && response.status, ")"));
+              error_1 = _a.sent();
+              throw new GraphistryResponseError(uri, response && response.status, error_1);
             case 3:
-              return [2];
+              if (response && response.ok === false) {
+                throw new GraphistryHttpError("Graphistry request failed with HTTP ".concat(response.status, " (").concat(uri, ")"), {
+                  url: response.url || uri,
+                  status: response.status,
+                  response: body
+                });
+              }
+              return [2, body];
           }
         });
       });
@@ -7668,17 +7854,16 @@ var GraphistryModule = (() => {
     AbstractClient2.isConfigurationValid = function(userId, secret, host) {
       return (userId || "") !== "" && (secret || "") !== "" && (host || "") !== "";
     };
-    AbstractClient2.prototype.getToApi = function(url, headers, baseUrl) {
+    AbstractClient2.prototype.getToApi = function(url, headers, baseUrl, requestOptions) {
       return __awaiter(this, void 0, void 0, function() {
-        var resolvedFetch, response;
+        var response;
         return __generator(this, function(_a) {
           switch (_a.label) {
             case 0:
-              resolvedFetch = this.fetch;
-              return [4, resolvedFetch((baseUrl !== null && baseUrl !== void 0 ? baseUrl : this.getBaseUrl()) + url, {
+              return [4, this.executeFetch((baseUrl !== null && baseUrl !== void 0 ? baseUrl : this.getBaseUrl()) + url, {
                 method: "GET",
                 headers
-              })];
+              }, requestOptions)];
             case 1:
               response = _a.sent();
               return [2, response];
@@ -7686,21 +7871,95 @@ var GraphistryModule = (() => {
         });
       });
     };
-    AbstractClient2.prototype.postToApi = function(url, data, headers, baseUrl) {
+    AbstractClient2.prototype.postToApi = function(url, data, headers, baseUrl, requestOptions) {
       return __awaiter(this, void 0, void 0, function() {
-        var resolvedFetch, response;
+        var response;
         return __generator(this, function(_a) {
           switch (_a.label) {
             case 0:
-              resolvedFetch = this.fetch;
-              return [4, resolvedFetch((baseUrl !== null && baseUrl !== void 0 ? baseUrl : this.getBaseUrl()) + url, {
+              return [4, this.executeFetch((baseUrl !== null && baseUrl !== void 0 ? baseUrl : this.getBaseUrl()) + url, {
                 method: "POST",
                 headers,
                 body: data instanceof ArrayBuffer || ArrayBuffer.isView(data) ? data : JSON.stringify(data)
-              })];
+              }, requestOptions)];
             case 1:
               response = _a.sent();
               return [2, response];
+          }
+        });
+      });
+    };
+    AbstractClient2.prototype.mergeRequestOptions = function(requestOptions) {
+      return __assign2(__assign2({}, this.requestOptions), requestOptions);
+    };
+    AbstractClient2.prototype.abortReason = function(signal) {
+      return signal === null || signal === void 0 ? void 0 : signal.reason;
+    };
+    AbstractClient2.prototype.validateRequestOptions = function(url, options) {
+      if (options.timeoutMs !== void 0 && (!Number.isFinite(options.timeoutMs) || options.timeoutMs <= 0)) {
+        throw new RangeError("timeoutMs must be a positive finite number");
+      }
+      if (options.signal && options.signal.aborted) {
+        throw new GraphistryAbortError(url, this.abortReason(options.signal));
+      }
+    };
+    AbstractClient2.prototype.executeFetch = function(url, init, requestOptions) {
+      return __awaiter(this, void 0, void 0, function() {
+        var options, controller, rejectAbort, timedOut, timeoutHandle, abortPromise, onAbort, fetchImpl_1, request, error_2, reason;
+        var _this = this;
+        return __generator(this, function(_a) {
+          switch (_a.label) {
+            case 0:
+              options = this.mergeRequestOptions(requestOptions);
+              this.validateRequestOptions(url, options);
+              controller = new AbortController();
+              timedOut = false;
+              abortPromise = new Promise(function(_resolve, reject) {
+                rejectAbort = reject;
+              });
+              onAbort = function() {
+                var error = timedOut ? new GraphistryTimeoutError(url, typeof options.timeoutMs === "number" ? options.timeoutMs : 0) : new GraphistryAbortError(url, _this.abortReason(options.signal));
+                rejectAbort(error);
+                controller.abort();
+              };
+              if (options.signal) {
+                options.signal.addEventListener("abort", onAbort, { once: true });
+              }
+              if (options.timeoutMs !== void 0) {
+                timeoutHandle = setTimeout(function() {
+                  timedOut = true;
+                  onAbort();
+                }, options.timeoutMs);
+              }
+              _a.label = 1;
+            case 1:
+              _a.trys.push([1, 3, 4, 5]);
+              fetchImpl_1 = this.fetch;
+              request = Promise.resolve().then(function() {
+                return fetchImpl_1(url, __assign2(__assign2({}, init), { signal: controller.signal }));
+              });
+              return [4, Promise.race([request, abortPromise])];
+            case 2:
+              return [2, _a.sent()];
+            case 3:
+              error_2 = _a.sent();
+              if (error_2 instanceof GraphistryApiError)
+                throw error_2;
+              if (timedOut && options.timeoutMs !== void 0)
+                throw new GraphistryTimeoutError(url, options.timeoutMs);
+              if (options.signal && options.signal.aborted) {
+                reason = this.abortReason(options.signal);
+                throw new GraphistryAbortError(url, reason !== void 0 ? reason : error_2);
+              }
+              throw new GraphistryNetworkError(url, error_2);
+            case 4:
+              if (timeoutHandle !== void 0)
+                clearTimeout(timeoutHandle);
+              if (options.signal)
+                options.signal.removeEventListener("abort", onAbort);
+              return [7];
+            case 5:
+              return [2];
           }
         });
       });
@@ -7720,7 +7979,7 @@ var GraphistryModule = (() => {
         return __generator(this, function(_a) {
           switch (_a.label) {
             case 0:
-              headers = baseHeaders || this.getBaseHeaders();
+              headers = __assign2({}, baseHeaders || this.getBaseHeaders());
               return [4, this.authTokenValid() || !this.isServerConfigured() ? this.getAuthToken() : this._getAuthTokenPromise || this.startLogin()];
             case 1:
               tok = _a.sent();
@@ -7734,7 +7993,7 @@ var GraphistryModule = (() => {
   }();
 
   // ../js-upload-api/dist/Client.js
-  var __extends = function() {
+  var __extends2 = function() {
     var extendStatics2 = function(d, b) {
       extendStatics2 = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(d2, b2) {
         d2.__proto__ = b2;
@@ -7755,8 +8014,8 @@ var GraphistryModule = (() => {
       d.prototype = b === null ? Object.create(b) : (__.prototype = b.prototype, new __());
     };
   }();
-  var __assign = function() {
-    __assign = Object.assign || function(t) {
+  var __assign3 = function() {
+    __assign3 = Object.assign || function(t) {
       for (var s, i = 1, n = arguments.length; i < n; i++) {
         s = arguments[i];
         for (var p in s)
@@ -7765,7 +8024,7 @@ var GraphistryModule = (() => {
       }
       return t;
     };
-    return __assign.apply(this, arguments);
+    return __assign3.apply(this, arguments);
   };
   var __awaiter2 = function(thisArg, _arguments, P, generator) {
     function adopt(value) {
@@ -7872,8 +8131,8 @@ var GraphistryModule = (() => {
   };
   var AUTH_API_ENDPOINT = "api/v2/auth/token/generate";
   var Client = function(_super) {
-    __extends(Client3, _super);
-    function Client3(username, password, org, protocol, host, clientProtocolHostname, fetch2, version, agent) {
+    __extends2(Client3, _super);
+    function Client3(username, password, org, protocol, host, clientProtocolHostname, fetch2, version, agent, requestOptions) {
       if (protocol === void 0) {
         protocol = "https";
       }
@@ -7883,7 +8142,7 @@ var GraphistryModule = (() => {
       if (agent === void 0) {
         agent = "@graphistry/js-upload-api";
       }
-      var _this = _super.call(this, org, protocol, host, clientProtocolHostname, fetch2, version, agent) || this;
+      var _this = _super.call(this, org, protocol, host, clientProtocolHostname, fetch2, version, agent, requestOptions) || this;
       _this.username = username;
       _this._password = password;
       if (_this.isServerConfigured()) {
@@ -7917,12 +8176,12 @@ var GraphistryModule = (() => {
         force = false;
       }
       return __awaiter2(this, void 0, void 0, function() {
-        var response, tok;
+        var response, authStatus, error_1, tok;
         return __generator2(this, function(_a) {
           switch (_a.label) {
             case 0:
               if (!force && this.authTokenValid()) {
-                return [2, this._token || ""];
+                return [2, this.validateToken(this._token, AUTH_API_ENDPOINT)];
               }
               if (!this.isServerConfigured()) {
                 throw new Error("Invalid username or password");
@@ -7933,17 +8192,30 @@ var GraphistryModule = (() => {
             case 1:
               return [2, _a.sent()];
             case 2:
-              return [4, this.postToApi(AUTH_API_ENDPOINT, __assign({ username: this.username, password: this._password }, this.org ? { org_name: this.org } : {}), this.getBaseHeaders())];
+              return [4, this.postToApi(AUTH_API_ENDPOINT, __assign3({ username: this.username, password: this._password }, this.org ? { org_name: this.org } : {}), this.getBaseHeaders())];
             case 3:
               response = _a.sent();
-              return [4, this.readJson(response, AUTH_API_ENDPOINT)];
+              authStatus = response.status;
+              _a.label = 4;
             case 4:
+              _a.trys.push([4, 6, , 7]);
+              return [4, this.readJson(response, AUTH_API_ENDPOINT)];
+            case 5:
               response = _a.sent();
-              tok = response.token;
-              this._token = tok;
-              if (!this.authTokenValid()) {
-                throw Object.assign(new Error("Auth token failure"), { response });
+              return [3, 7];
+            case 6:
+              error_1 = _a.sent();
+              throw this.asAuthError(error_1);
+            case 7:
+              if (!response || !response.token) {
+                throw new GraphistryAuthError("Auth token failure", {
+                  url: AUTH_API_ENDPOINT,
+                  status: authStatus || 200,
+                  response
+                });
               }
+              tok = this.validateToken(response.token, AUTH_API_ENDPOINT, authStatus);
+              this._token = tok;
               return [2, tok];
           }
         });
@@ -7957,17 +8229,33 @@ var GraphistryModule = (() => {
         host = "hub.graphistry.com";
       }
       return __awaiter2(this, void 0, void 0, function() {
-        var response;
+        var response, authStatus, error_2;
         return __generator2(this, function(_a) {
           switch (_a.label) {
             case 0:
-              return [4, this.postToApi(AUTH_API_ENDPOINT, __assign({ username, password }, org ? { org_name: org } : {}), this.getBaseHeaders(), "".concat(protocol, "://").concat(host, "/"))];
+              return [4, this.postToApi(AUTH_API_ENDPOINT, __assign3({ username, password }, org ? { org_name: org } : {}), this.getBaseHeaders(), "".concat(protocol, "://").concat(host, "/"))];
             case 1:
               response = _a.sent();
-              return [4, this.readJson(response, AUTH_API_ENDPOINT)];
+              authStatus = response.status;
+              _a.label = 2;
             case 2:
+              _a.trys.push([2, 4, , 5]);
+              return [4, this.readJson(response, AUTH_API_ENDPOINT)];
+            case 3:
               response = _a.sent();
-              return [2, response.token];
+              return [3, 5];
+            case 4:
+              error_2 = _a.sent();
+              throw this.asAuthError(error_2);
+            case 5:
+              if (!response || !response.token) {
+                throw new GraphistryAuthError("Auth token failure", {
+                  url: AUTH_API_ENDPOINT,
+                  status: authStatus || 200,
+                  response
+                });
+              }
+              return [2, this.validateToken(response.token, AUTH_API_ENDPOINT, authStatus)];
           }
         });
       });
@@ -7976,7 +8264,7 @@ var GraphistryModule = (() => {
   }(AbstractClient);
 
   // ../js-upload-api/dist/ClientPKey.js
-  var __extends2 = function() {
+  var __extends3 = function() {
     var extendStatics2 = function(d, b) {
       extendStatics2 = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(d2, b2) {
         d2.__proto__ = b2;
@@ -7997,8 +8285,8 @@ var GraphistryModule = (() => {
       d.prototype = b === null ? Object.create(b) : (__.prototype = b.prototype, new __());
     };
   }();
-  var __assign2 = function() {
-    __assign2 = Object.assign || function(t) {
+  var __assign4 = function() {
+    __assign4 = Object.assign || function(t) {
       for (var s, i = 1, n = arguments.length; i < n; i++) {
         s = arguments[i];
         for (var p in s)
@@ -8007,7 +8295,7 @@ var GraphistryModule = (() => {
       }
       return t;
     };
-    return __assign2.apply(this, arguments);
+    return __assign4.apply(this, arguments);
   };
   var __awaiter3 = function(thisArg, _arguments, P, generator) {
     function adopt(value) {
@@ -8114,8 +8402,8 @@ var GraphistryModule = (() => {
   };
   var AUTH_API_ENDPOINT2 = "api/v2/auth/pkey/jwt/";
   var ClientPKey = function(_super) {
-    __extends2(ClientPKey3, _super);
-    function ClientPKey3(personalKeyId, personalKeySecret, org, protocol, host, clientProtocolHostname, fetch2, version, agent) {
+    __extends3(ClientPKey3, _super);
+    function ClientPKey3(personalKeyId, personalKeySecret, org, protocol, host, clientProtocolHostname, fetch2, version, agent, requestOptions) {
       if (protocol === void 0) {
         protocol = "https";
       }
@@ -8125,7 +8413,7 @@ var GraphistryModule = (() => {
       if (agent === void 0) {
         agent = "@graphistry/js-upload-api";
       }
-      var _this = _super.call(this, org, protocol, host, clientProtocolHostname, fetch2, version, agent) || this;
+      var _this = _super.call(this, org, protocol, host, clientProtocolHostname, fetch2, version, agent, requestOptions) || this;
       _this.personalKeyId = personalKeyId;
       _this._personalKeySecret = personalKeySecret;
       if (_this.isServerConfigured()) {
@@ -8162,12 +8450,12 @@ var GraphistryModule = (() => {
         force = false;
       }
       return __awaiter3(this, void 0, void 0, function() {
-        var response, tok;
+        var response, authStatus, error_1, tok;
         return __generator3(this, function(_a) {
           switch (_a.label) {
             case 0:
               if (!force && this.authTokenValid()) {
-                return [2, this._token || ""];
+                return [2, this.validateToken(this._token, AUTH_API_ENDPOINT2)];
               }
               if (!this.isServerConfigured()) {
                 throw new Error("Invalid personalKeyId or personalKeySecret");
@@ -8178,7 +8466,7 @@ var GraphistryModule = (() => {
             case 1:
               return [2, _a.sent()];
             case 2:
-              return [4, this.postToApi(AUTH_API_ENDPOINT2, __assign2({}, this.org ? { org_name: this.org } : {}), __assign2({ "Authorization": this.getPKeyString(this.personalKeyId, this._personalKeySecret) }, this.getBaseHeaders()))];
+              return [4, this.postToApi(AUTH_API_ENDPOINT2, __assign4({}, this.org ? { org_name: this.org } : {}), __assign4({ "Authorization": this.getPKeyString(this.personalKeyId, this._personalKeySecret) }, this.getBaseHeaders()))];
             case 3:
               response = _a.sent();
               if (!(response.status === 405))
@@ -8193,14 +8481,27 @@ var GraphistryModule = (() => {
               response = _a.sent();
               _a.label = 5;
             case 5:
-              return [4, this.readJson(response, AUTH_API_ENDPOINT2)];
+              authStatus = response.status;
+              _a.label = 6;
             case 6:
+              _a.trys.push([6, 8, , 9]);
+              return [4, this.readJson(response, AUTH_API_ENDPOINT2)];
+            case 7:
               response = _a.sent();
-              tok = response.token;
-              this._token = tok;
-              if (!this.authTokenValid()) {
-                throw Object.assign(new Error("Auth token failure"), { response });
+              return [3, 9];
+            case 8:
+              error_1 = _a.sent();
+              throw this.asAuthError(error_1);
+            case 9:
+              if (!response || !response.token) {
+                throw new GraphistryAuthError("Auth token failure", {
+                  url: AUTH_API_ENDPOINT2,
+                  status: authStatus || 200,
+                  response
+                });
               }
+              tok = this.validateToken(response.token, AUTH_API_ENDPOINT2, authStatus);
+              this._token = tok;
               return [2, tok];
           }
         });
@@ -8214,11 +8515,11 @@ var GraphistryModule = (() => {
         host = "hub.graphistry.com";
       }
       return __awaiter3(this, void 0, void 0, function() {
-        var response;
+        var response, authStatus, error_2;
         return __generator3(this, function(_a) {
           switch (_a.label) {
             case 0:
-              return [4, this.postToApi(AUTH_API_ENDPOINT2, __assign2({}, org ? { org_name: org } : {}), __assign2({ "Authorization": this.getPKeyString(personalKeyId, personalKeySecret) }, this.getBaseHeaders()), "".concat(protocol, "://").concat(host, "/"))];
+              return [4, this.postToApi(AUTH_API_ENDPOINT2, __assign4({}, org ? { org_name: org } : {}), __assign4({ "Authorization": this.getPKeyString(personalKeyId, personalKeySecret) }, this.getBaseHeaders()), "".concat(protocol, "://").concat(host, "/"))];
             case 1:
               response = _a.sent();
               if (!(response.status === 405))
@@ -8233,10 +8534,26 @@ var GraphistryModule = (() => {
               response = _a.sent();
               _a.label = 3;
             case 3:
-              return [4, this.readJson(response, AUTH_API_ENDPOINT2)];
+              authStatus = response.status;
+              _a.label = 4;
             case 4:
+              _a.trys.push([4, 6, , 7]);
+              return [4, this.readJson(response, AUTH_API_ENDPOINT2)];
+            case 5:
               response = _a.sent();
-              return [2, response.token];
+              return [3, 7];
+            case 6:
+              error_2 = _a.sent();
+              throw this.asAuthError(error_2);
+            case 7:
+              if (!response || !response.token) {
+                throw new GraphistryAuthError("Auth token failure", {
+                  url: AUTH_API_ENDPOINT2,
+                  status: authStatus || 200,
+                  response
+                });
+              }
+              return [2, this.validateToken(response.token, AUTH_API_ENDPOINT2, authStatus)];
           }
         });
       });
@@ -8244,8 +8561,16 @@ var GraphistryModule = (() => {
     return ClientPKey3;
   }(AbstractClient);
 
+  // ../js-upload-api/dist/validation.js
+  function validateResponseID(value, label) {
+    if (typeof value !== "string" || value.length === 0) {
+      throw new Error("Invalid ".concat(label, " response"));
+    }
+    return value;
+  }
+
   // ../js-upload-api/dist/File.js
-  var __extends3 = function() {
+  var __extends4 = function() {
     var extendStatics2 = function(d, b) {
       extendStatics2 = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(d2, b2) {
         d2.__proto__ = b2;
@@ -8266,8 +8591,8 @@ var GraphistryModule = (() => {
       d.prototype = b === null ? Object.create(b) : (__.prototype = b.prototype, new __());
     };
   }();
-  var __assign3 = function() {
-    __assign3 = Object.assign || function(t) {
+  var __assign5 = function() {
+    __assign5 = Object.assign || function(t) {
       for (var s, i = 1, n = arguments.length; i < n; i++) {
         s = arguments[i];
         for (var p in s)
@@ -8276,7 +8601,7 @@ var GraphistryModule = (() => {
       }
       return t;
     };
-    return __assign3.apply(this, arguments);
+    return __assign5.apply(this, arguments);
   };
   var __awaiter4 = function(thisArg, _arguments, P, generator) {
     function adopt(value) {
@@ -8381,6 +8706,9 @@ var GraphistryModule = (() => {
       return { value: op[0] ? op[1] : void 0, done: true };
     }
   };
+  function responseFromError(error) {
+    return error instanceof GraphistryApiError && error.response !== void 0 ? error.response : error;
+  }
   var FileType;
   (function(FileType2) {
     FileType2[FileType2["Node"] = 0] = "Node";
@@ -8505,19 +8833,28 @@ var GraphistryModule = (() => {
         force = false;
       }
       return __awaiter4(this, void 0, void 0, function() {
-        var fileJsonResults;
+        var fileJsonResults, error_1;
         return __generator4(this, function(_a) {
           switch (_a.label) {
             case 0:
               if (!force && this._fileCreated) {
                 return [2, this._fileCreated];
               }
-              return [4, client.post("api/v2/files/", __assign3(__assign3({ file_type: this.fileFormat }, client.org ? { org_name: client.org } : {}), this.createOpts))];
+              _a.label = 1;
             case 1:
+              _a.trys.push([1, 3, , 4]);
+              return [4, client.post("api/v2/files/", __assign5(__assign5({ file_type: this.fileFormat }, client.org ? { org_name: client.org } : {}), this.createOpts))];
+            case 2:
               fileJsonResults = _a.sent();
+              return [3, 4];
+            case 3:
+              error_1 = _a.sent();
+              this._fileCreateResponse = responseFromError(error_1);
+              throw error_1;
+            case 4:
               this._fileCreateResponse = fileJsonResults;
-              this._fileID = fileJsonResults.file_id;
-              this._fileCreated = !!fileJsonResults.file_id;
+              this._fileID = validateResponseID(fileJsonResults.file_id, "file_id");
+              this._fileCreated = true;
               return [2, fileJsonResults];
           }
         });
@@ -8528,7 +8865,7 @@ var GraphistryModule = (() => {
         force = false;
       }
       return __awaiter4(this, void 0, void 0, function() {
-        var results;
+        var results, error_2;
         return __generator4(this, function(_a) {
           switch (_a.label) {
             case 0:
@@ -8536,12 +8873,21 @@ var GraphistryModule = (() => {
                 return [2, this._fileUploaded];
               }
               this.fillMetadata(this._data, client);
-              return [4, client.post("api/v2/upload/files/".concat(this._fileID).concat(this.uploadUrlOpts ? "?".concat(this.uploadUrlOpts) : ""), this._data, this.fileFormat != "json" ? {} : void 0)];
+              _a.label = 1;
             case 1:
+              _a.trys.push([1, 3, , 4]);
+              return [4, client.post("api/v2/upload/files/".concat(this._fileID).concat(this.uploadUrlOpts ? "?".concat(this.uploadUrlOpts) : ""), this._data, this.fileFormat != "json" ? {} : void 0)];
+            case 2:
               results = _a.sent();
+              return [3, 4];
+            case 3:
+              error_2 = _a.sent();
+              this._fileUploadResponse = responseFromError(error_2);
+              throw error_2;
+            case 4:
               this._fileUploadResponse = results;
-              this._fileUploaded = !!results.is_uploaded;
-              this._fileValidated = !!results.is_valid;
+              this._fileUploaded = Boolean(results.is_uploaded);
+              this._fileValidated = Boolean(results.is_valid);
               return [2, results];
           }
         });
@@ -8570,7 +8916,7 @@ var GraphistryModule = (() => {
     return File3;
   }();
   var EdgeFile = function(_super) {
-    __extends3(EdgeFile3, _super);
+    __extends4(EdgeFile3, _super);
     function EdgeFile3(data, fileFormat, name, createOpts, urlOpts) {
       if (data === void 0) {
         data = void 0;
@@ -8592,7 +8938,7 @@ var GraphistryModule = (() => {
     return EdgeFile3;
   }(File);
   var NodeFile = function(_super) {
-    __extends3(NodeFile3, _super);
+    __extends4(NodeFile3, _super);
     function NodeFile3(data, fileFormat, name, createOpts, urlOpts) {
       if (data === void 0) {
         data = void 0;
@@ -8750,7 +9096,7 @@ var GraphistryModule = (() => {
     }
     Privacy2.prototype.upload = function(client) {
       return __awaiter5(this, void 0, void 0, function() {
-        var opts, resp;
+        var opts, resp, error_1, body, message, wrappedError;
         return __generator5(this, function(_a) {
           switch (_a.label) {
             case 0:
@@ -8769,9 +9115,25 @@ var GraphistryModule = (() => {
                 mode_action: this.modeAction,
                 message: this.message
               };
-              return [4, client.post("api/v2/share/link/", opts)];
+              _a.label = 1;
             case 1:
+              _a.trys.push([1, 3, , 4]);
+              return [4, client.post("api/v2/share/link/", opts)];
+            case 2:
               resp = _a.sent();
+              return [3, 4];
+            case 3:
+              error_1 = _a.sent();
+              if (error_1 instanceof GraphistryHttpError) {
+                body = error_1.response;
+                message = typeof body === "object" && body !== null && "message" in body ? body.message : void 0;
+                console.error("Privacy.upload error: ".concat(message));
+                wrappedError = new Error("Privacy upload failed");
+                Object.assign(wrappedError, { cause: error_1 });
+                throw wrappedError;
+              }
+              throw error_1;
+            case 4:
               if (resp.status != "OK") {
                 console.error("Privacy.upload error: ".concat(resp.message));
                 throw new Error("Privacy upload failed");
@@ -8785,8 +9147,8 @@ var GraphistryModule = (() => {
   }();
 
   // ../js-upload-api/dist/Dataset.js
-  var __assign4 = function() {
-    __assign4 = Object.assign || function(t) {
+  var __assign6 = function() {
+    __assign6 = Object.assign || function(t) {
       for (var s, i = 1, n = arguments.length; i < n; i++) {
         s = arguments[i];
         for (var p in s)
@@ -8795,7 +9157,7 @@ var GraphistryModule = (() => {
       }
       return t;
     };
-    return __assign4.apply(this, arguments);
+    return __assign6.apply(this, arguments);
   };
   var __awaiter6 = function(thisArg, _arguments, P, generator) {
     function adopt(value) {
@@ -9004,7 +9366,7 @@ var GraphistryModule = (() => {
                   return file.fileID;
                 })
               };
-              bindings = __assign4(__assign4(__assign4({}, client.org ? { org_name: client.org } : {}), fileBindings), this.bindings);
+              bindings = __assign6(__assign6(__assign6({}, client.org ? { org_name: client.org } : {}), fileBindings), this.bindings);
               return [4, this.createDataset(client, bindings)];
             case 2:
               _a.sent();
@@ -9014,22 +9376,29 @@ var GraphistryModule = (() => {
       });
     };
     Dataset3.prototype.createDataset = function(client, bindings) {
+      var _a;
       return __awaiter6(this, void 0, void 0, function() {
-        var dataJsonResults, datasetID;
-        return __generator6(this, function(_a) {
-          switch (_a.label) {
+        var dataJsonResults, error_1, datasetID;
+        return __generator6(this, function(_b) {
+          switch (_b.label) {
             case 0:
               this.fillMetadata(bindings, client);
-              return [4, client.post("api/v2/upload/datasets/", bindings)];
+              _b.label = 1;
             case 1:
-              dataJsonResults = _a.sent();
+              _b.trys.push([1, 3, , 4]);
+              return [4, client.post("api/v2/upload/datasets/", bindings)];
+            case 2:
+              dataJsonResults = _b.sent();
+              return [3, 4];
+            case 3:
+              error_1 = _b.sent();
+              this._createDatasetResponse = error_1 instanceof GraphistryApiError && error_1.response !== void 0 ? error_1.response : error_1;
+              throw error_1;
+            case 4:
               this._createDatasetResponse = dataJsonResults;
-              datasetID = dataJsonResults && dataJsonResults.data && dataJsonResults.data.dataset_id;
+              datasetID = validateResponseID((_a = dataJsonResults === null || dataJsonResults === void 0 ? void 0 : dataJsonResults.data) === null || _a === void 0 ? void 0 : _a.dataset_id, "dataset_id");
               this._datasetID = datasetID;
               this._usedClientProtocolHostname = client.clientProtocolHostname;
-              if (!datasetID) {
-                throw new Error("Unexpected dataset response, check dataset._createDatasetResponse");
-              }
               return [2, datasetID];
           }
         });
@@ -9128,7 +9497,7 @@ var GraphistryModule = (() => {
     };
     return extendStatics(d, b);
   };
-  function __extends4(d, b) {
+  function __extends5(d, b) {
     if (typeof b !== "function" && b !== null)
       throw new TypeError("Class extends value " + String(b) + " is not a constructor or null");
     extendStatics(d, b);
@@ -9137,8 +9506,8 @@ var GraphistryModule = (() => {
     }
     d.prototype = b === null ? Object.create(b) : (__.prototype = b.prototype, new __());
   }
-  var __assign5 = function() {
-    __assign5 = Object.assign || function __assign6(t) {
+  var __assign7 = function() {
+    __assign7 = Object.assign || function __assign8(t) {
       for (var s, i = 1, n = arguments.length; i < n; i++) {
         s = arguments[i];
         for (var p in s)
@@ -9147,7 +9516,7 @@ var GraphistryModule = (() => {
       }
       return t;
     };
-    return __assign5.apply(this, arguments);
+    return __assign7.apply(this, arguments);
   };
   function __awaiter7(thisArg, _arguments, P, generator) {
     function adopt(value) {
@@ -9632,7 +10001,7 @@ var GraphistryModule = (() => {
 
   // ../../node_modules/rxjs/dist/esm5/internal/Subscriber.js
   var Subscriber = function(_super) {
-    __extends4(Subscriber2, _super);
+    __extends5(Subscriber2, _super);
     function Subscriber2(destination) {
       var _this = _super.call(this) || this;
       _this.isStopped = false;
@@ -9741,7 +10110,7 @@ var GraphistryModule = (() => {
     return ConsumerObserver2;
   }();
   var SafeSubscriber = function(_super) {
-    __extends4(SafeSubscriber2, _super);
+    __extends5(SafeSubscriber2, _super);
     function SafeSubscriber2(observerOrNext, error, complete) {
       var _this = _super.call(this) || this;
       var partialObserver;
@@ -9943,7 +10312,7 @@ var GraphistryModule = (() => {
     return new OperatorSubscriber(destination, onNext, onComplete, onError, onFinalize);
   }
   var OperatorSubscriber = function(_super) {
-    __extends4(OperatorSubscriber2, _super);
+    __extends5(OperatorSubscriber2, _super);
     function OperatorSubscriber2(destination, onNext, onComplete, onError, onFinalize, shouldUnsubscribe) {
       var _this = _super.call(this, destination) || this;
       _this.onFinalize = onFinalize;
@@ -9997,7 +10366,7 @@ var GraphistryModule = (() => {
 
   // ../../node_modules/rxjs/dist/esm5/internal/Subject.js
   var Subject = function(_super) {
-    __extends4(Subject2, _super);
+    __extends5(Subject2, _super);
     function Subject2() {
       var _this = _super.call(this) || this;
       _this.closed = false;
@@ -10126,7 +10495,7 @@ var GraphistryModule = (() => {
     return Subject2;
   }(Observable);
   var AnonymousSubject = function(_super) {
-    __extends4(AnonymousSubject2, _super);
+    __extends5(AnonymousSubject2, _super);
     function AnonymousSubject2(destination, source) {
       var _this = _super.call(this) || this;
       _this.destination = destination;
@@ -10162,7 +10531,7 @@ var GraphistryModule = (() => {
 
   // ../../node_modules/rxjs/dist/esm5/internal/ReplaySubject.js
   var ReplaySubject = function(_super) {
-    __extends4(ReplaySubject2, _super);
+    __extends5(ReplaySubject2, _super);
     function ReplaySubject2(_bufferSize, _windowTime, _timestampProvider) {
       if (_bufferSize === void 0) {
         _bufferSize = Infinity;
@@ -10223,7 +10592,7 @@ var GraphistryModule = (() => {
 
   // ../../node_modules/rxjs/dist/esm5/internal/scheduler/Action.js
   var Action = function(_super) {
-    __extends4(Action2, _super);
+    __extends5(Action2, _super);
     function Action2(scheduler, work) {
       return _super.call(this) || this;
     }
@@ -10258,7 +10627,7 @@ var GraphistryModule = (() => {
 
   // ../../node_modules/rxjs/dist/esm5/internal/scheduler/AsyncAction.js
   var AsyncAction = function(_super) {
-    __extends4(AsyncAction2, _super);
+    __extends5(AsyncAction2, _super);
     function AsyncAction2(scheduler, work) {
       var _this = _super.call(this, scheduler, work) || this;
       _this.scheduler = scheduler;
@@ -10367,7 +10736,7 @@ var GraphistryModule = (() => {
 
   // ../../node_modules/rxjs/dist/esm5/internal/scheduler/AsyncScheduler.js
   var AsyncScheduler = function(_super) {
-    __extends4(AsyncScheduler2, _super);
+    __extends5(AsyncScheduler2, _super);
     function AsyncScheduler2(SchedulerAction, now) {
       if (now === void 0) {
         now = Scheduler.now;
@@ -11769,7 +12138,7 @@ var GraphistryModule = (() => {
   function fromAjax(init) {
     return new Observable(function(destination) {
       var _a, _b;
-      var config2 = __assign5({ async: true, crossDomain: false, withCredentials: false, method: "GET", timeout: 0, responseType: "json" }, init);
+      var config2 = __assign7({ async: true, crossDomain: false, withCredentials: false, method: "GET", timeout: 0, responseType: "json" }, init);
       var queryParams = config2.queryParams, configuredBody = config2.body, configuredHeaders = config2.headers;
       var url = config2.url;
       if (!url) {
@@ -11812,7 +12181,7 @@ var GraphistryModule = (() => {
         }
       }
       var body = extractContentTypeAndMaybeSerializeBody(configuredBody, headers);
-      var _request = __assign5(__assign5({}, config2), {
+      var _request = __assign7(__assign7({}, config2), {
         url,
         headers,
         body

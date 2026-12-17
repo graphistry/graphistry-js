@@ -1,4 +1,4 @@
-import{j as e,M as o}from"./blocks-DlDOWOSx.js";import{useMDXComponents as s}from"./react-Nzjzf6zl.js";import{I as n}from"./Introduction.stories-CsSh6lsC.js";import"./preload-helper-PPVm8Dsz.js";import"./iframe-Ysuj8Re8.js";import"./index-CxPaBxy0.js";function i(t){const r={a:"a",code:"code",h1:"h1",h2:"h2",p:"p",...s(),...t.components};return e.jsxs(e.Fragment,{children:[e.jsx(o,{title:"Introduction",component:n}),`
+import{j as e,M as o}from"./blocks-DGUqErgH.js";import{useMDXComponents as s}from"./react-BSofeD77.js";import{I as n}from"./Introduction.stories-Qgut5vs5.js";import"./preload-helper-PPVm8Dsz.js";import"./iframe-BDi-3vwH.js";import"./index-Dscb8mKv.js";function i(t){const r={a:"a",code:"code",h1:"h1",h2:"h2",p:"p",...s(),...t.components};return e.jsxs(e.Fragment,{children:[e.jsx(o,{title:"Introduction",component:n}),`
 `,e.jsx("style",{children:`
   .subheading {
     --mediumdark: '#999999';
