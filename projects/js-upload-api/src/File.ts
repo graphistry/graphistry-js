@@ -6,6 +6,17 @@ function responseFromError(error: unknown): unknown {
     return error instanceof GraphistryApiError && error.response !== undefined ? error.response : error;
 }
 
+interface FileCreateResponse {
+    file_id?: unknown;
+    [key: string]: unknown;
+}
+
+interface FileUploadResponse {
+    is_uploaded?: unknown;
+    is_valid?: unknown;
+    [key: string]: unknown;
+}
+
 
 /**
  * @internal
@@ -254,7 +265,7 @@ export class File {
             return this._fileCreated;
         }
 
-        let fileJsonResults: any;
+        let fileJsonResults: FileCreateResponse;
         try {
             fileJsonResults = await client.post(
                 'api/v2/files/',
@@ -268,8 +279,8 @@ export class File {
             throw error;
         }
         this._fileCreateResponse = fileJsonResults;
-        this._fileID = fileJsonResults.file_id;
-        this._fileCreated = !!fileJsonResults.file_id;
+        this._fileID = typeof fileJsonResults.file_id === 'string' ? fileJsonResults.file_id : undefined;
+        this._fileCreated = Boolean(fileJsonResults.file_id);
         return fileJsonResults;
     }
 
@@ -290,7 +301,7 @@ export class File {
             return this._fileUploaded;
         }
         this.fillMetadata(this._data, client);
-        let results: any;
+        let results: FileUploadResponse;
         try {
             results = await client.post(
                 `api/v2/upload/files/${this._fileID}${ this.uploadUrlOpts ? `?${this.uploadUrlOpts}` : ''}`,
@@ -302,8 +313,8 @@ export class File {
             throw error;
         }
         this._fileUploadResponse = results;
-        this._fileUploaded = !!results.is_uploaded;
-        this._fileValidated = !!results.is_valid;
+        this._fileUploaded = Boolean(results.is_uploaded);
+        this._fileValidated = Boolean(results.is_valid);
         return results;
     }
 

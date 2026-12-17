@@ -170,10 +170,13 @@ export class Privacy {
             resp = await client.post('api/v2/share/link/', opts);
         } catch (error) {
             if (error instanceof GraphistryHttpError) {
-                const body = error.response as { message?: string } | undefined;
-                console.error(`Privacy.upload error: ${body?.message}`);
+                const body = error.response;
+                const message = typeof body === 'object' && body !== null && 'message' in body
+                    ? (body as { message?: unknown }).message
+                    : undefined;
+                console.error(`Privacy.upload error: ${message}`);
                 const wrappedError = new Error('Privacy upload failed');
-                (wrappedError as Error & { cause?: unknown }).cause = error;
+                Object.assign(wrappedError, { cause: error });
                 throw wrappedError;
             }
             throw error;

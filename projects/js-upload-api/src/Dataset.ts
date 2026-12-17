@@ -4,6 +4,13 @@ import { GraphistryApiError } from './errors.js';
 import { File, FileType, EdgeFile, NodeFile } from './File.js';
 import { Mode, ModeAction, Privacy } from './Privacy.js';
 
+interface DatasetCreateResponse {
+    data?: {
+        dataset_id?: unknown;
+    };
+    [key: string]: unknown;
+}
+
 /**
  * # Dataset examples
  * 
@@ -341,7 +348,7 @@ export class Dataset {
 
     private async createDataset(client: ClientType, bindings: Record<string, unknown>): Promise<string> {
         this.fillMetadata(bindings, client);
-        let dataJsonResults: any;
+        let dataJsonResults: DatasetCreateResponse;
         try {
             dataJsonResults = await client.post('api/v2/upload/datasets/', bindings);
         } catch (error) {
@@ -351,13 +358,13 @@ export class Dataset {
             throw error;
         }
         this._createDatasetResponse = dataJsonResults;
-        const datasetID = dataJsonResults && dataJsonResults.data && dataJsonResults.data.dataset_id;
-        this._datasetID = datasetID;
+        const datasetID = dataJsonResults?.data?.dataset_id;
+        this._datasetID = typeof datasetID === 'string' ? datasetID : undefined;
         this._usedClientProtocolHostname = client.clientProtocolHostname;
         if (!datasetID) {
             throw new Error('Unexpected dataset response, check dataset._createDatasetResponse');
         }
-        return datasetID;
+        return typeof datasetID === 'string' ? datasetID : '';
     }
 
     /**

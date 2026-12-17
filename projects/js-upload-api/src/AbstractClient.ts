@@ -14,6 +14,7 @@ export abstract class AbstractClient {
 
     protected _token?: string;
 
+    // Injected fetches differ across Node, browsers, and test doubles.
     protected fetch: any;  // eslint-disable-line @typescript-eslint/no-explicit-any
     protected readonly requestOptions: RequestOptions;
 
@@ -102,6 +103,7 @@ export abstract class AbstractClient {
      * @returns The response from the server.
      */
     public async post(uri: string, payload: any, baseHeaders: any = undefined, requestOptions?: RequestOptions) { // eslint-disable-line @typescript-eslint/no-explicit-any -- preserve existing TypeScript API signature until next major
+        // Payloads can be JSON or binary and caller headers are heterogeneous.
         // Requests, headers and payloads are never logged: they carry passwords, personal key
         // secrets, JWTs and user data, and console output is stdout in Node.
         const options = this.mergeRequestOptions(requestOptions);
@@ -159,7 +161,7 @@ export abstract class AbstractClient {
      * Parse a JSON response body. A non-JSON body (a proxy error page, an HTML login page) becomes
      * an error naming the HTTP status instead of a JSON SyntaxError.
      */
-    protected async readJson(response: any, uri: string) {  // eslint-disable-line @typescript-eslint/no-explicit-any -- preserve existing TypeScript API signature until next major
+    protected async readJson(response: any, uri: string) {  // eslint-disable-line @typescript-eslint/no-explicit-any -- injected responses and server JSON shapes are heterogeneous
         let body: any; // eslint-disable-line @typescript-eslint/no-explicit-any -- retain the server's JSON response shape
         try {
             body = await response.json();
@@ -178,7 +180,7 @@ export abstract class AbstractClient {
         return (userId || '') !== '' && (secret || '') !== '' && (host || '') !== '';
     }
 
-    protected async getToApi(url: string, headers: any, baseUrl?: string, requestOptions?: RequestOptions) { // eslint-disable-line @typescript-eslint/no-explicit-any -- preserve existing TypeScript API signature until next major
+    protected async getToApi(url: string, headers: any, baseUrl?: string, requestOptions?: RequestOptions) { // eslint-disable-line @typescript-eslint/no-explicit-any -- caller headers and injected fetch init vary by runtime
         const response = await this.executeFetch((baseUrl ?? this.getBaseUrl()) + url, {
             method: 'GET',
             headers,
@@ -186,7 +188,7 @@ export abstract class AbstractClient {
         return response;
     }
 
-    protected async postToApi(url: string, data: any, headers: any, baseUrl?: string, requestOptions?: RequestOptions) { // eslint-disable-line @typescript-eslint/no-explicit-any -- preserve existing TypeScript API signature until next major
+    protected async postToApi(url: string, data: any, headers: any, baseUrl?: string, requestOptions?: RequestOptions) { // eslint-disable-line @typescript-eslint/no-explicit-any -- payload can be JSON or binary; header/init shapes vary
         const response = await this.executeFetch((baseUrl ?? this.getBaseUrl()) + url, {
             method: 'POST',
             headers,
@@ -202,16 +204,21 @@ export abstract class AbstractClient {
         return { ...this.requestOptions, ...requestOptions };
     }
 
+    private abortReason(signal?: AbortSignal): unknown {
+        // AbortSignal.reason is ES2022; older DOM lib targets omit it, but callers can still supply a reason.
+        return (signal as AbortSignal & { reason?: unknown })?.reason;
+    }
+
     private validateRequestOptions(url: string, options: RequestOptions): void {
         if (options.timeoutMs !== undefined && (!Number.isFinite(options.timeoutMs) || options.timeoutMs <= 0)) {
             throw new RangeError('timeoutMs must be a positive finite number');
         }
         if (options.signal && options.signal.aborted) {
-            throw new GraphistryAbortError(url, (options.signal as AbortSignal & { reason?: unknown }).reason);
+            throw new GraphistryAbortError(url, this.abortReason(options.signal));
         }
     }
 
-    private async executeFetch(url: string, init: any, requestOptions?: RequestOptions): Promise<any> { // eslint-disable-line @typescript-eslint/no-explicit-any -- fetch injection preserves the public compatibility seam
+    private async executeFetch(url: string, init: any, requestOptions?: RequestOptions): Promise<any> { // eslint-disable-line @typescript-eslint/no-explicit-any -- injected fetch seams return environment-specific response objects
         const options = this.mergeRequestOptions(requestOptions);
         this.validateRequestOptions(url, options);
 
@@ -222,8 +229,8 @@ export abstract class AbstractClient {
         const abortPromise = new Promise<never>((_resolve, reject) => { rejectAbort = reject; });
         const onAbort = () => {
             const error = timedOut
-                ? new GraphistryTimeoutError(url, options.timeoutMs as number)
-                : new GraphistryAbortError(url, (options.signal as (AbortSignal & { reason?: unknown }) | undefined)?.reason);
+                ? new GraphistryTimeoutError(url, typeof options.timeoutMs === 'number' ? options.timeoutMs : 0)
+                : new GraphistryAbortError(url, this.abortReason(options.signal));
             rejectAbort(error);
             controller.abort();
         };
@@ -243,7 +250,7 @@ export abstract class AbstractClient {
             if (error instanceof GraphistryApiError) throw error;
             if (timedOut && options.timeoutMs !== undefined) throw new GraphistryTimeoutError(url, options.timeoutMs);
             if (options.signal && options.signal.aborted) {
-                const reason = (options.signal as AbortSignal & { reason?: unknown }).reason;
+                const reason = this.abortReason(options.signal);
                 throw new GraphistryAbortError(url, reason !== undefined ? reason : error);
             }
             throw new GraphistryNetworkError(url, error);
@@ -264,7 +271,7 @@ export abstract class AbstractClient {
         return `${this.protocol}://${this.host}/`;
     }
 
-    private async getSecureHeaders(baseHeaders?: any) { // eslint-disable-line @typescript-eslint/no-explicit-any -- preserve existing TypeScript API signature until next major
+    private async getSecureHeaders(baseHeaders?: any) { // eslint-disable-line @typescript-eslint/no-explicit-any -- caller-owned header records are intentionally heterogeneous
         const headers = { ...(baseHeaders || this.getBaseHeaders()) };
         // Without a valid token, concurrent requests (one per file in a dataset upload) share one login.
         const tok = await (this.authTokenValid() || !this.isServerConfigured()
