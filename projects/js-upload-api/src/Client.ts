@@ -151,7 +151,7 @@ export class Client extends AbstractClient {
      */
     protected async getAuthToken(force = false) {
         if (!force && this.authTokenValid()) {
-            return this._token || '';  // workaround ts not recognizing that _token is set
+            return this.validateToken(this._token, AUTH_API_ENDPOINT);
         }
 
         //Throw exception if invalid username or password
@@ -180,14 +180,10 @@ export class Client extends AbstractClient {
         }
 
         if (!response || !response.token) {
-                throw new GraphistryAuthError('Auth token failure', { url: AUTH_API_ENDPOINT, status: 200, response });
-            }
-            const tok : string = response.token;
-        this._token = tok;
-
-        if (!this.authTokenValid()) {
             throw new GraphistryAuthError('Auth token failure', { url: AUTH_API_ENDPOINT, status: 200, response });
         }
+        const tok = this.validateToken(response.token, AUTH_API_ENDPOINT);
+        this._token = tok;
 
         return tok;
     }
@@ -225,6 +221,6 @@ export class Client extends AbstractClient {
         if (!response || !response.token) {
             throw new GraphistryAuthError('Auth token failure', { url: AUTH_API_ENDPOINT, status: 200, response });
         }
-        return response.token;
+        return this.validateToken(response.token, AUTH_API_ENDPOINT);
     }
 }

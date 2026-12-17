@@ -68,6 +68,13 @@ export abstract class AbstractClient {
         return Boolean(this._token);
     }
 
+    protected validateToken(token: unknown, uri: string): string {
+        if (typeof token !== 'string' || token.length === 0) {
+            throw new GraphistryAuthError('Auth token failure', { url: uri, status: 200 });
+        }
+        return token;
+    }
+
     /**
      * @internal
      * Internal helper

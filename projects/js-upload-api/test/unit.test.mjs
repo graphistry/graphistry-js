@@ -550,6 +550,65 @@ test('Client and ClientPKey throw GraphistryAuthError on 200 OK without token or
     }
 });
 
+test('Client and ClientPKey reject truthy non-string tokens before caching and recover', async () => {
+    const invalidTokens = [{ token: 'object' }, 1, true];
+    for (const [name, ClientType, credential] of [
+        ['password', Client, PASSWORD],
+        ['personal key', ClientPKey, PKEY_SECRET]
+    ]) {
+        for (const badToken of invalidTokens) {
+            for (const method of ['getAuthToken', 'fetchToken']) {
+                let respondWithBadToken = true;
+                const fetch = async () => ({
+                    ok: true,
+                    status: 200,
+                    json: async () => ({ token: respondWithBadToken ? badToken : TOKEN })
+                });
+                const client = new ClientType('', '', '', 'https', 'graphistry.test', undefined, fetch);
+                if (name === 'password') {
+                    client.username = 'user';
+                    client._password = credential;
+                } else {
+                    client.personalKeyId = 'pkey-id';
+                    client._personalKeySecret = credential;
+                }
+
+                if (method === 'getAuthToken') {
+                    await assert.rejects(
+                        () => client.getAuthToken(true),
+                        (error) => {
+                            assert.ok(error instanceof GraphistryAuthError);
+                            assert.strictEqual(error.name, 'GraphistryAuthError');
+                            assert.strictEqual(error.message, 'Auth token failure');
+                            return true;
+                        }
+                    );
+                    assert.strictEqual(client._token, undefined, `${name} getAuthToken cached ${typeof badToken}`);
+                    assert.strictEqual(client._getAuthTokenPromise, undefined, `${name} getAuthToken cached a rejected auth promise`);
+
+                    respondWithBadToken = false;
+                    assert.strictEqual(await client.getAuthToken(true), TOKEN);
+                    assert.strictEqual(client._token, TOKEN);
+                } else {
+                    const userId = name === 'password' ? 'user' : 'pkey-id';
+                    await assert.rejects(
+                        () => client.fetchToken(userId, credential, '', 'https', 'graphistry.test'),
+                        (error) => {
+                            assert.ok(error instanceof GraphistryAuthError);
+                            assert.strictEqual(error.name, 'GraphistryAuthError');
+                            assert.strictEqual(error.message, 'Auth token failure');
+                            return true;
+                        }
+                    );
+
+                    respondWithBadToken = false;
+                    assert.strictEqual(await client.fetchToken(userId, credential, '', 'https', 'graphistry.test'), TOKEN);
+                }
+            }
+        }
+    }
+});
+
 test('per-call requestOptions override constructor requestOptions timeoutMs', async () => {
     const client = new Client('', '', '', 'https', 'hub.example', 'https://hub.example', (_url, init) => new Promise((_resolve, reject) => {
         init.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
