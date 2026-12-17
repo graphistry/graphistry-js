@@ -43,6 +43,14 @@ const filter: GraphistryProps['filter'] = 'point:degree > 1';
 const exclusion: GraphistryProps['exclusion'] = 'point:degree < 0';
 const defaultGraphistry: typeof Graphistry = DefaultGraphistryReact.Graphistry;
 const defaultClient: typeof Client = DefaultGraphistryReact.Client;
+type DefaultKeys = keyof typeof DefaultGraphistryReact;
+type NamedRuntimeKeys =
+    | 'Client' | 'ClientPKey' | 'ETLUploader' | 'Graphistry'
+    | 'REACT_SETTING_NAMES' | 'URL_PARAM_NAMES';
+type DefaultHasNoExtras = Exclude<DefaultKeys, NamedRuntimeKeys> extends never ? true : false;
+type NamedHaveNoExtras = Exclude<NamedRuntimeKeys, DefaultKeys> extends never ? true : false;
+type DefaultParity = DefaultHasNoExtras & NamedHaveNoExtras;
+const defaultParity: DefaultParity = true;
 // @ts-expect-error pageSize is numeric or null
 const invalidSelectionOptions: SelectionUpdateOptions = { pageSize: 'all' };
 const ref = React.createRef<GraphistryHandle>();
@@ -66,4 +74,4 @@ const invalidFilterArray: GraphistryProps['filter'] = ['point:degree > 1'];
 const invalidExclusionArray: GraphistryProps['exclusion'] = ['point:degree < 0'];
 // @ts-expect-error plural exclusions reject numeric tokens
 const invalidExclusionNumbers: GraphistryProps['exclusions'] = [1];
-void [axes, filters, exclusions, filter, exclusion, defaultGraphistry, defaultClient, invalidFilters, invalidFilterNumbers, invalidFilterArray, invalidExclusionArray, invalidExclusionNumbers];
+void [axes, filters, exclusions, filter, exclusion, defaultGraphistry, defaultClient, defaultParity, invalidFilters, invalidFilterNumbers, invalidFilterArray, invalidExclusionArray, invalidExclusionNumbers];

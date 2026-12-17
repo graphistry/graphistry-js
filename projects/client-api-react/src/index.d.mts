@@ -124,8 +124,5 @@ declare const GraphistryReact: {
     readonly ETLUploader: typeof ETLUploader;
     readonly REACT_SETTING_NAMES: typeof REACT_SETTING_NAMES;
     readonly URL_PARAM_NAMES: typeof URL_PARAM_NAMES;
-    readonly selectionUpdates: typeof import('@graphistry/client-api').selectionUpdates;
-    readonly subscribeLabels: typeof import('@graphistry/client-api').subscribeLabels;
-    readonly playUpdates: typeof import('@graphistry/client-api').playUpdates;
 };
 export default GraphistryReact;
