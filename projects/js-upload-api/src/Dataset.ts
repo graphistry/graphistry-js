@@ -1,7 +1,16 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { ClientType } from './types.js';
+import { GraphistryApiError } from './errors.js';
 import { File, FileType, EdgeFile, NodeFile } from './File.js';
 import { Mode, ModeAction, Privacy } from './Privacy.js';
+import { validateResponseID } from './validation.js';
+
+interface DatasetCreateResponse {
+    data?: {
+        dataset_id?: unknown;
+    };
+    [key: string]: unknown;
+}
 
 /**
  * # Dataset examples
@@ -340,14 +349,19 @@ export class Dataset {
 
     private async createDataset(client: ClientType, bindings: Record<string, unknown>): Promise<string> {
         this.fillMetadata(bindings, client);
-        const dataJsonResults = await client.post('api/v2/upload/datasets/', bindings);
+        let dataJsonResults: DatasetCreateResponse;
+        try {
+            dataJsonResults = await client.post('api/v2/upload/datasets/', bindings);
+        } catch (error) {
+            this._createDatasetResponse = error instanceof GraphistryApiError && error.response !== undefined
+                ? error.response
+                : error;
+            throw error;
+        }
         this._createDatasetResponse = dataJsonResults;
-        const datasetID = dataJsonResults && dataJsonResults.data && dataJsonResults.data.dataset_id;
+        const datasetID = validateResponseID(dataJsonResults?.data?.dataset_id, 'dataset_id');
         this._datasetID = datasetID;
         this._usedClientProtocolHostname = client.clientProtocolHostname;
-        if (!datasetID) {
-            throw new Error('Unexpected dataset response, check dataset._createDatasetResponse');
-        }
         return datasetID;
     }
 

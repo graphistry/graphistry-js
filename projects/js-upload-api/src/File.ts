@@ -1,5 +1,22 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { ClientType } from './types.js';
+import { GraphistryApiError } from './errors.js';
+import { validateResponseID } from './validation.js';
+
+function responseFromError(error: unknown): unknown {
+    return error instanceof GraphistryApiError && error.response !== undefined ? error.response : error;
+}
+
+interface FileCreateResponse {
+    file_id?: unknown;
+    [key: string]: unknown;
+}
+
+interface FileUploadResponse {
+    is_uploaded?: unknown;
+    is_valid?: unknown;
+    [key: string]: unknown;
+}
 
 
 /**
@@ -249,16 +266,22 @@ export class File {
             return this._fileCreated;
         }
 
-        const fileJsonResults = await client.post(
-            'api/v2/files/',
-            {
-                file_type: this.fileFormat,
-                ...(client.org ? { org_name: client.org } : {}),
-                ...this.createOpts
-            });
+        let fileJsonResults: FileCreateResponse;
+        try {
+            fileJsonResults = await client.post(
+                'api/v2/files/',
+                {
+                    file_type: this.fileFormat,
+                    ...(client.org ? { org_name: client.org } : {}),
+                    ...this.createOpts
+                });
+        } catch (error) {
+            this._fileCreateResponse = responseFromError(error);
+            throw error;
+        }
         this._fileCreateResponse = fileJsonResults;
-        this._fileID = fileJsonResults.file_id;
-        this._fileCreated = !!fileJsonResults.file_id;
+        this._fileID = validateResponseID(fileJsonResults.file_id, 'file_id');
+        this._fileCreated = true;
         return fileJsonResults;
     }
 
@@ -279,14 +302,20 @@ export class File {
             return this._fileUploaded;
         }
         this.fillMetadata(this._data, client);
-        const results = await client.post(
-            `api/v2/upload/files/${this._fileID}${ this.uploadUrlOpts ? `?${this.uploadUrlOpts}` : ''}`,
-            this._data,
-            this.fileFormat != 'json' ? {} : undefined
-        );
+        let results: FileUploadResponse;
+        try {
+            results = await client.post(
+                `api/v2/upload/files/${this._fileID}${ this.uploadUrlOpts ? `?${this.uploadUrlOpts}` : ''}`,
+                this._data,
+                this.fileFormat != 'json' ? {} : undefined
+            );
+        } catch (error) {
+            this._fileUploadResponse = responseFromError(error);
+            throw error;
+        }
         this._fileUploadResponse = results;
-        this._fileUploaded = !!results.is_uploaded;
-        this._fileValidated = !!results.is_valid;
+        this._fileUploaded = Boolean(results.is_uploaded);
+        this._fileValidated = Boolean(results.is_valid);
         return results;
     }
 

@@ -1,4 +1,6 @@
 import { AbstractClient } from './AbstractClient.js';
+import type { RequestOptions } from './types.js';
+import { GraphistryAuthError } from './errors.js';
 
 
 const AUTH_API_ENDPOINT = 'api/v2/auth/pkey/jwt/';
@@ -95,11 +97,12 @@ export class ClientPKey extends AbstractClient {
         personalKeyId: string, personalKeySecret: string, org?: string,
         protocol = 'https', host = 'hub.graphistry.com',
         clientProtocolHostname?: string,
-        fetch?: any, // eslint-disable-line @typescript-eslint/no-explicit-any -- preserve existing TypeScript API signature until next major
+        fetch?: any, // eslint-disable-line @typescript-eslint/no-explicit-any -- public injected-fetch seam across runtime/test doubles
         version?: string,
         agent = '@graphistry/js-upload-api',
+        requestOptions?: RequestOptions,
     ) {
-        super(org, protocol, host, clientProtocolHostname, fetch, version, agent);
+        super(org, protocol, host, clientProtocolHostname, fetch, version, agent, requestOptions);
 
         this.personalKeyId = personalKeyId;
         this._personalKeySecret = personalKeySecret;
@@ -152,7 +155,7 @@ export class ClientPKey extends AbstractClient {
      */
     protected async getAuthToken(force = false) {
         if (!force && this.authTokenValid()) {
-            return this._token || '';  // workaround ts not recognizing that _token is set
+            return this.validateToken(this._token, AUTH_API_ENDPOINT);
         }
 
         //Throw exception if invalid personalKeyId or personalKeySecret
@@ -187,14 +190,20 @@ export class ClientPKey extends AbstractClient {
                 }
             );
         }
-        response = await this.readJson(response, AUTH_API_ENDPOINT);
-
-        const tok : string = response.token;
-        this._token = tok;
-
-        if (!this.authTokenValid()) {
-            throw Object.assign(new Error('Auth token failure'), { response });
+        const authStatus = response.status;
+        try {
+            response = await this.readJson(response, AUTH_API_ENDPOINT);
+        } catch (error) {
+            throw this.asAuthError(error);
         }
+
+        if (!response || !response.token) {
+            throw new GraphistryAuthError('Auth token failure', {
+                url: AUTH_API_ENDPOINT, status: authStatus || 200, response
+            });
+        }
+        const tok = this.validateToken(response.token, AUTH_API_ENDPOINT, authStatus);
+        this._token = tok;
 
         return tok;
     }
@@ -238,8 +247,17 @@ export class ClientPKey extends AbstractClient {
                 `${protocol}://${host}/`
             );
         }
-        response = await this.readJson(response, AUTH_API_ENDPOINT);
-
-        return response.token;
+        const authStatus = response.status;
+        try {
+            response = await this.readJson(response, AUTH_API_ENDPOINT);
+        } catch (error) {
+            throw this.asAuthError(error);
+        }
+        if (!response || !response.token) {
+            throw new GraphistryAuthError('Auth token failure', {
+                url: AUTH_API_ENDPOINT, status: authStatus || 200, response
+            });
+        }
+        return this.validateToken(response.token, AUTH_API_ENDPOINT, authStatus);
     }
 }
