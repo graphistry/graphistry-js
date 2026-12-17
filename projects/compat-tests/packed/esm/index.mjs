@@ -7,9 +7,6 @@ import DefaultGraphistryReact, {
     ETLUploader,
     REACT_SETTING_NAMES,
     URL_PARAM_NAMES,
-    selectionUpdates,
-    subscribeLabels,
-    playUpdates
 } from '@graphistry/client-api-react';
 import { Client } from '@graphistry/js-upload-api';
 import { Client as NodeClient, GraphistryTimeoutError } from '@graphistry/node-api';
@@ -24,7 +21,7 @@ assert.equal(typeof Graphistry, 'object');
 assert.equal(DefaultGraphistryReact.Graphistry, Graphistry);
 assert.deepEqual(Object.keys(DefaultGraphistryReact).sort(), [
     'Client', 'ClientPKey', 'ETLUploader', 'Graphistry', 'REACT_SETTING_NAMES',
-    'URL_PARAM_NAMES', 'playUpdates', 'selectionUpdates', 'subscribeLabels'
+    'URL_PARAM_NAMES'
 ].sort());
 assert.ok(Object.isFrozen(REACT_SETTING_NAMES));
 assert.ok(REACT_SETTING_NAMES.includes('encodePointIcon'));

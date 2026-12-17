@@ -835,7 +835,7 @@ const Graphistry = forwardRef((rawProps, ref) => {
 Graphistry.propTypes = propTypes;
 Graphistry.defaultProps = defaultProps;
 
-export { Graphistry, ETLUploader, REACT_SETTING_NAMES, URL_PARAM_NAMES, selectionUpdates, subscribeLabels, playUpdates };
+export { Graphistry, ETLUploader, REACT_SETTING_NAMES, URL_PARAM_NAMES };
 
 const GraphistryReact = {
   Client,
@@ -843,9 +843,6 @@ const GraphistryReact = {
   Graphistry,
   ETLUploader,
   REACT_SETTING_NAMES,
-  URL_PARAM_NAMES,
-  selectionUpdates,
-  subscribeLabels,
-  playUpdates
+  URL_PARAM_NAMES
 };
 export default GraphistryReact;

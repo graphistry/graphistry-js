@@ -6,9 +6,6 @@ import DefaultGraphistryReact, {
     Graphistry,
     REACT_SETTING_NAMES,
     URL_PARAM_NAMES,
-    selectionUpdates,
-    subscribeLabels,
-    playUpdates
 } from '@graphistry/client-api-react';
 import type { GraphistryHandle, GraphistryLabelUpdate, GraphistryProps, SelectionUpdateOptions } from '@graphistry/client-api-react';
 const props: GraphistryProps = {
@@ -42,9 +39,10 @@ const axes: GraphistryProps['axes'] = [
 ];
 const filters: GraphistryProps['filters'] = ['point:degree > 1', 'point:community_infomap in (4, 5, 6)'];
 const exclusions: GraphistryProps['exclusions'] = ['point:degree < 0'];
+const filter: GraphistryProps['filter'] = 'point:degree > 1';
+const exclusion: GraphistryProps['exclusion'] = 'point:degree < 0';
 const defaultGraphistry: typeof Graphistry = DefaultGraphistryReact.Graphistry;
 const defaultClient: typeof Client = DefaultGraphistryReact.Client;
-const defaultSelectionUpdates: typeof selectionUpdates = DefaultGraphistryReact.selectionUpdates;
 // @ts-expect-error pageSize is numeric or null
 const invalidSelectionOptions: SelectionUpdateOptions = { pageSize: 'all' };
 const ref = React.createRef<GraphistryHandle>();
@@ -62,4 +60,10 @@ void [view, client, uploader, setting, param, unusedChildren, selectionOptions, 
 const invalidFilters: GraphistryProps['filters'] = true;
 // @ts-expect-error filter settings reject numeric tokens
 const invalidFilterNumbers: GraphistryProps['filters'] = [1];
-void [axes, filters, exclusions, defaultGraphistry, defaultClient, defaultSelectionUpdates, invalidFilters, invalidFilterNumbers];
+// @ts-expect-error singular filter settings accept only one expression string
+const invalidFilterArray: GraphistryProps['filter'] = ['point:degree > 1'];
+// @ts-expect-error singular exclusions accept only one expression string
+const invalidExclusionArray: GraphistryProps['exclusion'] = ['point:degree < 0'];
+// @ts-expect-error plural exclusions reject numeric tokens
+const invalidExclusionNumbers: GraphistryProps['exclusions'] = [1];
+void [axes, filters, exclusions, filter, exclusion, defaultGraphistry, defaultClient, invalidFilters, invalidFilterNumbers, invalidFilterArray, invalidExclusionArray, invalidExclusionNumbers];

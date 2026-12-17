@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { existsSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,9 +19,10 @@ const packages = [
     ['js-upload-api', '@graphistry/js-upload-api'],
     ['node-api', '@graphistry/node-api']
 ];
-function run(command, args, cwd) {
-    const result = spawnSync(command, args, { cwd, stdio: 'inherit', env: process.env });
+function run(command, args, cwd, options = {}) {
+    const result = spawnSync(command, args, { cwd, stdio: options.capture ? 'pipe' : 'inherit', encoding: 'utf8', env: process.env });
     if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} failed (${result.status})`);
+    return result.stdout || '';
 }
 if (!process.env.A5_PACK_DIR) {
     for (const [directory] of packages) {
@@ -85,7 +87,22 @@ for (const kind of ['cjs', 'esm']) {
     const reactManifest = JSON.parse(await readFile(join(consumer, 'node_modules/@graphistry/client-api-react/package.json'), 'utf8'));
     assert.equal(reactManifest.peerDependencies.react, '>=16.8.6', 'React peer floor must remain backward compatible');
     assert.ok(reactManifest.exports['./assets/*'] && reactManifest.exports['./dist/*'] && reactManifest.exports['./docs/*'], 'documented package subpaths remain exported');
-    assert.ok(reactManifest.exports['./dist/*.cjs.min'] && reactManifest.exports['./README.md'] && reactManifest.exports['./LICENSE'], 'shipped React compatibility paths remain exported');
+    assert.ok(reactManifest.exports['./dist/*.min'] && reactManifest.exports['./dist/*.esm'] && reactManifest.exports['./dist/*.iife'] && reactManifest.exports['./dist/*.umd'] && reactManifest.exports['./README.md'] && reactManifest.exports['./LICENSE'] && reactManifest.exports['./package'], 'shipped React compatibility paths remain exported');
+    const reactRequire = createRequire(join(consumer, 'package.json'));
+    const reactDist = join(consumer, 'node_modules/@graphistry/client-api-react/dist');
+    const reactBundles = readdirSync(reactDist).filter((file) => file.endsWith('.js')).sort();
+    assert.ok(reactBundles.length > 0, 'React package must ship dist JavaScript bundles');
+    for (const bundle of reactBundles) {
+        const withExtension = '@graphistry/client-api-react/dist/' + bundle;
+        assert.doesNotThrow(() => reactRequire.resolve(withExtension), `unresolvable React dist bundle: ${withExtension}`);
+        if (bundle.endsWith('.js')) {
+            const withoutExtension = withExtension.slice(0, -3);
+            assert.doesNotThrow(() => reactRequire.resolve(withoutExtension), `unresolvable extensionless React alias: ${withoutExtension}`);
+        }
+    }
+    for (const subpath of ['./README.md', './LICENSE', './package.json', './package']) {
+        assert.doesNotThrow(() => reactRequire.resolve('@graphistry/client-api-react' + subpath.slice(1)), `unresolvable React path: ${subpath}`);
+    }
     assert.equal(reactManifest.exports['.'].default, './dist/index.cjs.min.js', 'unaware resolvers retain the CommonJS default');
     const reactEsmEntry = reactManifest.exports['.'].import.default;
     assert.ok(existsSync(join(consumer, 'node_modules/@graphistry/client-api-react', reactEsmEntry)));
@@ -96,7 +113,9 @@ for (const kind of ['cjs', 'esm']) {
     assert.ok(existsSync(join(consumer, 'node_modules/@graphistry/client-api-react', reactManifest.module)));
     run('node', [join(consumer, kind === 'cjs' ? 'index.cjs' : 'index.mjs')], tmpdir());
     run('node', [join(consumer, 'node-api-fetch.mjs'), kind], tmpdir());
-    run(join(consumer, 'node_modules/.bin/tsc'), ['--version'], consumer);
+    const modernVersion = run(join(consumer, 'node_modules/.bin/tsc'), ['--version'], consumer, { capture: true }).trim();
+    assert.equal(modernVersion, 'Version 5.9.3', `unexpected packed compiler version: ${modernVersion}`);
+    console.log(`Packed compiler version verified: ${modernVersion} (${kind})`);
     run(join(consumer, 'node_modules/.bin/tsc'), [
         '--noEmit', '--moduleResolution', 'node', '--module', 'commonjs',
         '--target', 'es2020', '--skipLibCheck', 'false', 'types.ts'

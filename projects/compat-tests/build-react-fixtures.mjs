@@ -82,13 +82,17 @@ for (const fixture of fixtures) {
             '--esModuleInterop', '--moduleResolution', 'bundler', '--module', 'esnext',
             '--target', 'es2020', 's5-types.tsx'
         ], cwd);
-        run(resolve(cwd, 'node_modules/.bin/tsc'), ['--version'], cwd);
-        console.log(`S5 TypeScript node16/bundler PASS (${fixture})`);
+        const modernVersion = run(resolve(cwd, 'node_modules/.bin/tsc'), ['--version'], cwd, { capture: true }).trim();
+        assert.equal(modernVersion, 'Version 5.9.3', `unexpected React ${fixture} compiler version: ${modernVersion}`);
+        console.log(`S5 TypeScript ${modernVersion} node16/bundler PASS (${fixture})`);
         run('npm', ['exec', '--yes', '--package=typescript@4.6.4', '--', 'tsc',
             '--noEmit', '--strict', '--skipLibCheck', 'false', '--jsx', 'react-jsx',
             '--esModuleInterop', '--moduleResolution', 'node', '--module', 'commonjs',
             '--target', 'es2020', 's5-types.tsx'], cwd);
+        const legacyVersion = run('npm', ['exec', '--yes', '--package=typescript@4.6.4', '--', 'tsc', '--version'], cwd, { capture: true }).trim();
+        assert.equal(legacyVersion, 'Version 4.6.4', `unexpected React ${fixture} legacy compiler version: ${legacyVersion}`);
         console.log(`S5 TypeScript 4.6 legacy node floor PASS (${fixture})`);
+        console.log(`S5 legacy compiler version verified: ${legacyVersion} (${fixture})`);
         console.log(`S5 TypeScript compiler coverage enabled for ${fixture}`);
     }
     const importEntry = resolve(cwd, 'import-smoke.mjs');

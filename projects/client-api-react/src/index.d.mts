@@ -71,9 +71,10 @@ export interface GraphistryBaseProps {
     selectionUpdateOptions?: SelectionUpdateOptions;
     queryParamExtra?: Record<string, string | number | boolean | undefined>;
 }
-type GraphistryFilterSettings = Partial<Record<'filters' | 'filter' | 'exclusions' | 'exclusion', GraphistryFilterValue>>;
+type GraphistrySingularFilterSettings = Partial<Record<'filter' | 'exclusion', string>>;
+type GraphistryPluralFilterSettings = Partial<Record<'filters' | 'exclusions', GraphistryFilterValue>>;
 type GraphistryGeneralSettings = Partial<Record<Exclude<GraphistrySettingName, 'filters' | 'filter' | 'exclusions' | 'exclusion'>, GraphistrySettingValue>>;
-export type GraphistryProps = GraphistryBaseProps & GraphistryFilterSettings & GraphistryGeneralSettings;
+export type GraphistryProps = GraphistryBaseProps & GraphistrySingularFilterSettings & GraphistryPluralFilterSettings & GraphistryGeneralSettings;
 export type GraphistryPropsWithSettings = GraphistryProps;
 
 export interface GraphistryHandle {
@@ -116,10 +117,6 @@ export declare const ETLUploader: React.FC<ETLUploaderProps>;
 export declare const REACT_SETTING_NAMES: readonly GraphistrySettingName[];
 export declare const URL_PARAM_NAMES: readonly ['play', 'info', 'menu', 'splashAfter', 'dataset', 'type', 'controls', 'session', 'workbook'];
 
-export declare const selectionUpdates: typeof import('@graphistry/client-api').selectionUpdates;
-export declare const subscribeLabels: typeof import('@graphistry/client-api').subscribeLabels;
-export declare const playUpdates: typeof import('@graphistry/client-api').playUpdates;
-
 declare const GraphistryReact: {
     readonly Client: typeof import('@graphistry/client-api').Client;
     readonly ClientPKey: typeof import('@graphistry/client-api').ClientPKey;
@@ -127,8 +124,8 @@ declare const GraphistryReact: {
     readonly ETLUploader: typeof ETLUploader;
     readonly REACT_SETTING_NAMES: typeof REACT_SETTING_NAMES;
     readonly URL_PARAM_NAMES: typeof URL_PARAM_NAMES;
-    readonly selectionUpdates: typeof selectionUpdates;
-    readonly subscribeLabels: typeof subscribeLabels;
-    readonly playUpdates: typeof playUpdates;
+    readonly selectionUpdates: typeof import('@graphistry/client-api').selectionUpdates;
+    readonly subscribeLabels: typeof import('@graphistry/client-api').subscribeLabels;
+    readonly playUpdates: typeof import('@graphistry/client-api').playUpdates;
 };
 export default GraphistryReact;

@@ -138,9 +138,15 @@
     "./assets/*": "./assets/*",
     "./package.json": "./package.json",
     "./docs/*": "./docs/*",
-    "./dist/*.cjs.min": "./dist/*.cjs.min.js",
     "./README.md": "./README.md",
-    "./LICENSE": "./LICENSE"
+    "./LICENSE": "./LICENSE",
+    "./dist/*.min": "./dist/*.min.js",
+    "./dist/*.esm": "./dist/*.esm.js",
+    "./dist/*.iife": "./dist/*.iife.js",
+    "./dist/*.umd": "./dist/*.umd.js",
+    "./dist/index.cjs": "./dist/index.cjs.js",
+    "./dist/index.full.cjs": "./dist/index.full.cjs.js",
+    "./package": "./package.json"
   },
   "types": "./dist/index.d.ts"
 }
