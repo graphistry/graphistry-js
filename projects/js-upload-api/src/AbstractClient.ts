@@ -265,7 +265,7 @@ export abstract class AbstractClient {
     }
 
     private async getSecureHeaders(baseHeaders?: any) { // eslint-disable-line @typescript-eslint/no-explicit-any -- preserve existing TypeScript API signature until next major
-        const headers = baseHeaders || this.getBaseHeaders();
+        const headers = { ...(baseHeaders || this.getBaseHeaders()) };
         // Without a valid token, concurrent requests (one per file in a dataset upload) share one login.
         const tok = await (this.authTokenValid() || !this.isServerConfigured()
             ? this.getAuthToken()
