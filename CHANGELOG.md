@@ -5,6 +5,115 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 ## Unreleased
 
+### Migration notes: upgrading from npm 5.1.10
+
+When upgrading from 5.1.10, first identify whether you consume the Node API, import package internals, or call request/upload APIs. Keep personal keys, passwords, and issued JWTs on the server. For a browser preview, pass the server-generated dataset ID instead of credentials.
+
+#### Node API: require Node.js 18 and native fetch
+
+`@graphistry/node-api` now requires Node.js 18 or newer and uses the platform `fetch`. The package no longer supplies `node-fetch-commonjs` to itself. If your application also imports that package directly, continue to declare it in your own dependencies; otherwise there is no need to add a fetch compatibility package. Check the runtime boundary before deploying:
+
+```javascript
+import { Client, ClientPKey } from '@graphistry/node-api';
+
+if (typeof fetch !== 'function') {
+  throw new Error('Graphistry Node clients require Node.js 18 with native fetch');
+}
+console.log({ client: Client.name, clientPKey: ClientPKey.name, nativeFetch: typeof fetch });
+```
+
+#### ESM, CJS, and package resolution
+
+`client-api` and `client-api-react` now publish explicit package `exports` maps. Unlisted package files that Node could resolve from 5.1.10 can now fail. Prefer package root imports; use documented durable paths only when selecting a module format. Do not remap `@graphistry/*` imports or mix regular and full bundles.
+
+ESM resolves the named root. Its default export is an object whose `Graphistry` property equals the named export; it is not itself the component. `import` and `require` may load distinct module instances:
+
+```javascript
+import { default as ReactDefault, Graphistry } from '@graphistry/client-api-react';
+
+if (ReactDefault.Graphistry !== Graphistry) {
+  throw new Error('React ESM default/named identity mismatch');
+}
+console.log({ module: 'esm', graphistry: typeof Graphistry });
+```
+
+CJS resolves the package root through its CommonJS condition and exposes the default namespace identity:
+
+```javascript
+const reactNamespace = require('@graphistry/client-api-react');
+
+if (reactNamespace.default?.Graphistry !== reactNamespace.Graphistry) {
+  throw new Error('React CJS default/named identity mismatch');
+}
+console.log({ module: 'cjs', graphistry: typeof reactNamespace.Graphistry });
+```
+
+#### Typed request failures
+
+Data requests that receive a non-2xx response with a JSON body reject with `GraphistryHttpError`; `error.response` contains that parsed body. A non-JSON body rejects with `GraphistryResponseError`. A rejected or aborted fetch rejects with `GraphistryNetworkError`, `GraphistryTimeoutError`, or `GraphistryAbortError`. Authentication failures reject with `GraphistryAuthError` and retain the HTTP error as `cause` when available.
+
+Exercise the ordinary data boundary with a local token and mock response:
+
+```javascript
+import assert from 'node:assert/strict';
+import { ClientPKey, GraphistryHttpError } from '@graphistry/js-upload-api';
+
+const client = new ClientPKey(
+  undefined, undefined, '', 'https', 'graphistry.example',
+  undefined,
+  async () => new Response(JSON.stringify({ message: 'ordinary request diagnostic' }), {
+    status: 503,
+    headers: { 'content-type': 'application/json' }
+  })
+);
+client.setToken('server-issued-jwt');
+
+try {
+  await client.post('api/data', { value: 1 });
+  throw new Error('Expected the 503 data response to fail');
+} catch (error) {
+  assert.ok(error instanceof GraphistryHttpError);
+  assert.equal(error.status, 503);
+  assert.deepEqual(error.response, { message: 'ordinary request diagnostic' });
+}
+```
+
+Exercise the separate authentication boundary with a local credential placeholder and mock response; real credentials stay server-side:
+
+```javascript
+import assert from 'node:assert/strict';
+import { Client, GraphistryAuthError, GraphistryHttpError } from '@graphistry/js-upload-api';
+
+const client = new Client(
+  'credential-id', 'credential-secret', '', 'https', 'graphistry.example',
+  undefined,
+  async () => new Response(JSON.stringify({ message: 'auth diagnostic' }), {
+    status: 503,
+    headers: { 'content-type': 'application/json' }
+  })
+);
+
+try {
+  await client.fetchToken('credential-id', 'credential-secret', '', 'https', 'graphistry.example');
+  throw new Error('Expected the 503 auth response to fail');
+} catch (error) {
+  assert.ok(error instanceof GraphistryAuthError);
+  assert.ok(error.cause instanceof GraphistryHttpError);
+  assert.equal(error.cause.status, 503);
+  assert.deepEqual(error.cause.response, { message: 'auth diagnostic' });
+}
+```
+
+#### Browser clients remain available
+
+The browser-facing `Client` and `ClientPKey` exports remain public on `client-api` and its wrappers. The same named root imports apply in a browser ESM consumer:
+
+```javascript
+import { Client, ClientPKey } from '@graphistry/client-api';
+
+console.log({ client: Client.name, clientPKey: ClientPKey.name });
+```
+
 ### Changed
 
 * `client-api` now binds each embed to its own iframe and validates message source and origin. Callers can pin the visualization origin with `expectedOrigin`.
