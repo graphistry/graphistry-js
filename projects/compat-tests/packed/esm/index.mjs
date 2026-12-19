@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import DefaultGraphistry, * as GraphistryNamespace from '@graphistry/client-api';
 import { graphistryJS, encodeAxis, GraphistryJS } from '@graphistry/client-api';
-import { Graphistry, REACT_SETTING_NAMES, URL_PARAM_NAMES } from '@graphistry/client-api-react/dist/index.esm.js';
+import DefaultGraphistryReact, {
+    Graphistry,
+    ETLUploader,
+    REACT_SETTING_NAMES,
+    URL_PARAM_NAMES,
+} from '@graphistry/client-api-react';
 import { Client } from '@graphistry/js-upload-api';
 import { Client as NodeClient, GraphistryTimeoutError } from '@graphistry/node-api';
 import { GraphistryApiError, GraphistryHttpError } from '@graphistry/js-upload-api';
@@ -13,6 +18,11 @@ assert.deepEqual(Object.keys(DefaultGraphistry).sort(), Object.keys(GraphistryNa
 assert.equal(GraphistryJS, graphistryJS);
 assert.equal(typeof encodeAxis, 'function');
 assert.equal(typeof Graphistry, 'object');
+assert.equal(DefaultGraphistryReact.Graphistry, Graphistry);
+assert.deepEqual(Object.keys(DefaultGraphistryReact).sort(), [
+    'Client', 'ClientPKey', 'ETLUploader', 'Graphistry', 'REACT_SETTING_NAMES',
+    'URL_PARAM_NAMES'
+].sort());
 assert.ok(Object.isFrozen(REACT_SETTING_NAMES));
 assert.ok(REACT_SETTING_NAMES.includes('encodePointIcon'));
 assert.ok(REACT_SETTING_NAMES.includes('encodePointIcons'));

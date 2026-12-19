@@ -18,7 +18,7 @@
   ],
   "description": "Embed a Graphistry visualization via React",
   "scripts": {
-    "build": "npm run build:rollup && npm run build:esbuild",
+    "build": "npm run build:rollup && npm run build:esbuild && npm run build:types",
     "lock:fix": "npm i --package-lock-only",
     "clean": "npm run clean:install && npm run clean:builds && npm run clean:cache && npm run clean:docs",
     "clean:install": "rm -rf node_modules",
@@ -60,7 +60,8 @@
     "test:upload-lifecycle": "esbuild test/upload-lifecycle.test.mjs --bundle --loader:.js=jsx --platform=node --format=esm --external:react --external:react-dom --external:react-test-renderer --outfile=build/upload-lifecycle.test.mjs && node build/upload-lifecycle.test.mjs",
     "test:upload-commit-handoff": "esbuild test/upload-commit-handoff.test.mjs --bundle --loader:.js=jsx --platform=node --format=esm --external:react --external:react-test-renderer --outfile=build/upload-commit-handoff.test.mjs && node build/upload-commit-handoff.test.mjs",
     "test:upload-request-ownership": "esbuild test/upload-request-ownership.test.mjs --bundle --loader:.js=jsx --platform=node --format=esm --external:react --external:react-dom --external:react-test-renderer --outfile=build/upload-request-ownership.test.mjs && node build/upload-request-ownership.test.mjs",
-    "test:client-subscription-ownership": "esbuild test/client-subscription-ownership.test.mjs --bundle --loader:.js=jsx --platform=node --format=esm --external:react --external:react-dom --external:react-test-renderer --outfile=build/client-subscription-ownership.test.mjs && node build/client-subscription-ownership.test.mjs"
+    "test:client-subscription-ownership": "esbuild test/client-subscription-ownership.test.mjs --bundle --loader:.js=jsx --platform=node --format=esm --external:react --external:react-dom --external:react-test-renderer --outfile=build/client-subscription-ownership.test.mjs && node build/client-subscription-ownership.test.mjs",
+    "build:types": "node scripts/build-types.mjs"
   },
   "filesESBuild": [
     "dist",
@@ -120,5 +121,32 @@
     "vite": "^7.3.8",
     "react-test-renderer": "17.0.2"
   },
-  "gitHead": "949ca04aa87b399e0185c64d7a6810780a841deb"
+  "gitHead": "949ca04aa87b399e0185c64d7a6810780a841deb",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.cjs.min.js"
+      },
+      "default": "./dist/index.cjs.min.js"
+    },
+    "./dist/*": "./dist/*",
+    "./assets/*": "./assets/*",
+    "./package.json": "./package.json",
+    "./docs/*": "./docs/*",
+    "./README.md": "./README.md",
+    "./LICENSE": "./LICENSE",
+    "./dist/*.min": "./dist/*.min.js",
+    "./dist/*.esm": "./dist/*.esm.js",
+    "./dist/*.iife": "./dist/*.iife.js",
+    "./dist/*.umd": "./dist/*.umd.js",
+    "./dist/index.cjs": "./dist/index.cjs.js",
+    "./dist/index.full.cjs": "./dist/index.full.cjs.js",
+    "./package": "./package.json"
+  },
+  "types": "./dist/index.d.ts"
 }

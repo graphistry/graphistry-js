@@ -836,3 +836,13 @@ Graphistry.propTypes = propTypes;
 Graphistry.defaultProps = defaultProps;
 
 export { Graphistry, ETLUploader, REACT_SETTING_NAMES, URL_PARAM_NAMES };
+
+const GraphistryReact = {
+  Client,
+  ClientPKey,
+  Graphistry,
+  ETLUploader,
+  REACT_SETTING_NAMES,
+  URL_PARAM_NAMES
+};
+export default GraphistryReact;
