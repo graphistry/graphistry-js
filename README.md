@@ -4,8 +4,8 @@
 ---
 
 [![Latest docs](https://img.shields.io/badge/docs-latest-brightgreen)](https://graphistry.github.io/graphistry-js/)
-[![npm](https://img.shields.io/npm/v/@graphistry/client-api?label=%40graphistry%2Fclient-api&logo=npm)](https://www.npmjs.com/package/ient-api)
-[![npm](https://img.shields.io/npm/v/@graphistry/client-api?label=%40graphistry%2Fclient-api-react&logo=npm)](https://www.npmjs.com/package/@graphistry/client-api-react)
+[![npm](https://img.shields.io/npm/v/@graphistry/client-api?label=%40graphistry%2Fclient-api&logo=npm)](https://www.npmjs.com/package/@graphistry/client-api)
+[![npm](https://img.shields.io/npm/v/@graphistry/client-api-react?label=%40graphistry%2Fclient-api-react&logo=npm)](https://www.npmjs.com/package/@graphistry/client-api-react)
 ![GitHub](https://img.shields.io/github/license/graphistry/graphistry-js)
 
 ![CI main](https://github.com/graphistry/graphistry-js/workflows/CI/badge.svg) ![Security audit](https://github.com/graphistry/graphistry-js/workflows/Audit/badge.svg) ![CI docs](https://github.com/graphistry/graphistry-js/workflows/Storybook/badge.svg)
@@ -77,10 +77,29 @@ React component for manipulating Graphistry visualizations in the browser
 npm install '@graphistry/client-api-react'
 ```
 
-```javascript
-import { Graphistry } from '@graphistry/client-api-react';` // + variants for different bundling formats
-<Graphistry dataset="myDatasetID" />
+React 18/19 quick start (TSX):
+
+```tsx
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { Graphistry } from '@graphistry/client-api-react';
+import '@graphistry/client-api-react/assets/index.css';
+
+const container = document.getElementById('graphistry-root');
+if (!container) throw new Error('Missing #graphistry-root mount');
+
+createRoot(container).render(
+  <StrictMode>
+    <Graphistry
+      dataset="Miserables"
+      graphistryHost="https://hub.graphistry.com"
+      containerStyle={{ width: '100%', height: 640 }}
+    />
+  </StrictMode>
+);
 ```
+
+Use a named root import and include `<div id="graphistry-root"></div>` in the page. See [React getting started and compatibility guide](projects/client-api-react/REACT.md) for runnable JavaScript/Node examples, React 16.8.6–17, ESM/CJS, TypeScript conditions, deep/standalone formats, and duplicate-React checks.
 
 See [@graphistry/client-api-react project](projects/client-api-react/README.md), [interactive storybook docs](https://graphistry.github.io/graphistry-js/)
 
