@@ -13,9 +13,9 @@
 // (C05, C06, C07). A snapshot is a recorded fact, not the live registry; release-gate.mjs reads the live registry.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DIST_TAGS, PACKAGES, checkOrder, compareVersions, deriveDistTag, parseVersion, tarballIntegrity } from './release-gate.mjs';
 
@@ -138,20 +138,33 @@ export function verifyInstalledPackages({ cwd, tarballs, expected = PACKAGES }) 
             rmSync(staging, { recursive: true, force: true });
         }
     }
-    const scan = (directory, depth) => {
-        if (depth > 12) return;
-        for (const entry of readdirSync(directory, { withFileTypes: true })) {
-            if (entry.name.startsWith('.') || (!entry.isDirectory() && !entry.isSymbolicLink())) continue;
-            const scoped = entry.name.startsWith('@');
-            const packages = scoped ? readdirSync(join(directory, entry.name)).map((child) => ({ name: `${entry.name}/${child}`, path: join(directory, entry.name, child) })) : [{ name: entry.name, path: join(directory, entry.name) }];
-            for (const pkg of packages) {
-                if (depth > 0 && PACKAGES.includes(pkg.name)) fail(`nested duplicate of ${pkg.name} at ${pkg.path}`);
-                const inner = join(pkg.path, 'node_modules');
-                if (existsSync(inner)) scan(inner, depth + 1);
+    // Every directory under node_modules is visited, however deep, so the nested-duplicate guarantee has no depth limit. Symlinked
+    // directories are followed, with a realpath visited set so cycles end; a directory that cannot be read or resolved is a finding
+    // because a nested copy can no longer be ruled out there.
+    const releaseDirectory = (path) => dirname(path).endsWith(`${sep}@graphistry`) && PACKAGES.includes(`@graphistry/${basename(path)}`);
+    const topLevel = join(modules, '@graphistry');
+    const visited = new Set();
+    try { visited.add(realpathSync(modules)); } catch (error) { fail(`cannot resolve ${modules} (${error.code || error.message})`); return findings; }
+    const stack = [modules];
+    while (stack.length) {
+        const directory = stack.pop();
+        let entries;
+        try { entries = readdirSync(directory, { withFileTypes: true }); } catch (error) { fail(`cannot traverse ${directory} (${error.code || error.message}); a nested release copy cannot be ruled out there`); continue; }
+        for (const entry of entries) {
+            const path = join(directory, entry.name);
+            let isDirectory = entry.isDirectory();
+            if (entry.isSymbolicLink()) {
+                try { isDirectory = statSync(path).isDirectory(); } catch { isDirectory = false; /* a dangling link holds nothing */ }
             }
+            if (!isDirectory) continue;
+            if (releaseDirectory(path) && dirname(path) !== topLevel) fail(`nested duplicate of @graphistry/${basename(path)} at ${path}`);
+            let target;
+            try { target = realpathSync(path); } catch (error) { fail(`cannot resolve ${path} (${error.code || error.message})`); continue; }
+            if (visited.has(target)) continue;
+            visited.add(target);
+            stack.push(path);
         }
-    };
-    scan(modules, 0);
+    }
     return findings;
 }
 

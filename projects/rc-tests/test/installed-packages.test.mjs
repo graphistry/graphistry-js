@@ -4,7 +4,7 @@
 // contacting anything (it still asks for the packument of an internal dependency before using the local tarball).
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync, rmSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -104,6 +104,63 @@ test('another installed version, a missing package, an extra file, a symlink and
     mkdirSync(nestedDir, { recursive: true });
     cpSync(installed(nested, 'client-api'), join(nestedDir, 'client-api'), { recursive: true });
     assert.match(messages(verify(nested, candidate)), /nested duplicate of @graphistry\/client-api at .*client-api-react\/node_modules\/@graphistry\/client-api/);
+});
+
+test('a nested release copy is found at any depth, with no traversal limit', async () => {
+    const dir = packs();
+    const consumer = await install(dir, SLUGS, ['--no-save', '--package-lock=false']);
+    for (const depth of [12, 13, 40]) {
+        const chain = join(consumer, 'node_modules', ...Array.from({ length: depth }, (_, index) => [`level${index}`, 'node_modules']).flat(), '@graphistry');
+        mkdirSync(chain, { recursive: true });
+        cpSync(installed(consumer, 'js-upload-api'), join(chain, 'js-upload-api'), { recursive: true });
+        assert.match(messages(verify(consumer, dir)), new RegExp(`nested duplicate of @graphistry/js-upload-api at .*level${depth - 1}/node_modules/@graphistry/js-upload-api`), `depth ${depth}`);
+        rmSync(join(consumer, 'node_modules', 'level0'), { recursive: true, force: true });
+    }
+    assert.deepEqual(verify(consumer, dir), [], 'removing the copies leaves a clean install');
+});
+
+test('deep legitimate nesting, including nested non-release @graphistry packages, is not reported', async () => {
+    const dir = packs();
+    const consumer = await install(dir, SLUGS, ['--no-save', '--package-lock=false']);
+    const deep = join(consumer, 'node_modules', ...Array.from({ length: 30 }, (_, index) => [`dep${index}`, 'node_modules']).flat(), '@graphistry', 'falcor-json-graph');
+    mkdirSync(deep, { recursive: true });
+    writeFileSync(join(deep, 'package.json'), '{"name":"@graphistry/falcor-json-graph","version":"2.9.10"}');
+    assert.deepEqual(verify(consumer, dir), []);
+});
+
+test('symlink cycles end, and a symlinked directory that holds a nested release copy is still found', async () => {
+    const dir = packs();
+    const consumer = await install(dir, SLUGS, ['--no-save', '--package-lock=false']);
+    const modules = join(consumer, 'node_modules');
+    mkdirSync(join(modules, 'a', 'node_modules'), { recursive: true });
+    mkdirSync(join(modules, 'b', 'node_modules'), { recursive: true });
+    symlinkSync(modules, join(modules, 'a', 'node_modules', 'up'));
+    symlinkSync(join(modules, 'b'), join(modules, 'a', 'node_modules', 'sibling'));
+    symlinkSync(join(modules, 'a'), join(modules, 'b', 'node_modules', 'sibling'));
+    symlinkSync('.', join(modules, 'self'));
+    const started = Date.now();
+    assert.deepEqual(verify(consumer, dir), [], 'cycles must neither hang nor produce findings');
+    assert.ok(Date.now() - started < 20000, 'the traversal must end quickly');
+    // A release copy reachable only through a symlinked directory outside node_modules.
+    const outside = join(root, `outside-${counter += 1}`);
+    mkdirSync(join(outside, 'node_modules', '@graphistry'), { recursive: true });
+    cpSync(installed(consumer, 'node-api'), join(outside, 'node_modules', '@graphistry', 'node-api'), { recursive: true });
+    symlinkSync(outside, join(modules, 'linked'));
+    assert.match(messages(verify(consumer, dir)), /nested duplicate of @graphistry\/node-api at .*linked\/node_modules\/@graphistry\/node-api/);
+});
+
+test('a directory that cannot be read is an explicit finding, not a skipped part of the scan', async (context) => {
+    if (process.getuid?.() === 0) return context.skip('root can read everything');
+    const dir = packs();
+    const consumer = await install(dir, SLUGS, ['--no-save', '--package-lock=false']);
+    const locked = join(consumer, 'node_modules', 'locked-dep');
+    mkdirSync(join(locked, 'node_modules'), { recursive: true });
+    chmodSync(locked, 0o000);
+    try {
+        assert.match(messages(verify(consumer, dir)), /cannot traverse .*locked-dep/);
+    } finally {
+        chmodSync(locked, 0o755);
+    }
 });
 
 test('unknown evidence fails: no node_modules, an empty expected list, an ambiguous or empty tarball directory', async () => {
