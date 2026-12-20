@@ -28,6 +28,53 @@ function readManifest(tarball) {
     return JSON.parse(execFileSync('tar', ['-xzOf', tarball, 'package/package.json'], { maxBuffer: 1 << 26 }).toString());
 }
 
+// C04: a lock written by a fresh `npm install` of the packed tarballs must resolve every expected @graphistry package from
+// those exact local files: right version, `file:` resolution of the matching tarball, matching integrity, dependencies equal to
+// the manifest, no nested duplicate copy and no registry fallback. `expected` lists the packages the consumer installed
+// (a subset for consumers that install fewer than four); `byName` maps package name to { file, manifest, integrity }.
+export function checkLockProvenance({ lock, byName, candidate, expected = PACKAGES }) {
+    const findings = [];
+    const fail = (message) => findings.push({ id: 'C04', level: 'fail', message });
+    let lockJson = null;
+    try { lockJson = JSON.parse(readFileSync(lock, 'utf8')); } catch (error) { fail(`cannot read lock ${lock}: ${error.message}`); }
+    if (!lockJson) return findings;
+    const packages = lockJson.packages || {};
+    for (const name of expected) {
+        const key = `node_modules/${name}`;
+        const entry = packages[key];
+        const tarball = byName.get(name);
+        if (!entry) { fail(`lock has no ${key}`); continue; }
+        if (candidate && entry.version !== candidate) fail(`lock ${key} is ${entry.version}, expected ${candidate}`);
+        if (!String(entry.resolved || '').startsWith('file:')) fail(`lock ${key} resolved from "${entry.resolved}", not a local file: tarball (registry fallback)`);
+        else if (tarball && basename(entry.resolved) !== tarball.file) fail(`lock ${key} resolves ${basename(entry.resolved)}, expected ${tarball.file}`);
+        if (tarball && entry.integrity !== tarball.integrity) fail(`lock ${key} integrity does not match the tarball`);
+        if (tarball) {
+            const fromLock = JSON.stringify(Object.entries(entry.dependencies || {}).sort());
+            const fromManifest = JSON.stringify(Object.entries(tarball.manifest.dependencies || {}).sort());
+            if (fromLock !== fromManifest) fail(`lock ${key} dependencies differ from the tarball manifest`);
+        }
+    }
+    for (const [key, entry] of Object.entries(packages)) {
+        const match = /node_modules\/(@graphistry\/[^/]+)$/.exec(key);
+        if (match && PACKAGES.includes(match[1]) && key !== `node_modules/${match[1]}`) fail(`lock has nested duplicate ${key}@${entry.version}`);
+    }
+    for (const name of expected) {
+        const spec = packages['']?.dependencies?.[name];
+        if (spec !== undefined && !String(spec).startsWith('file:')) fail(`lock root dependency ${name} is "${spec}", not a file: tarball`);
+    }
+    return findings;
+}
+
+// Reads every .tgz in a directory (any subset of the release set) for consumers that install packed tarballs.
+export function loadTarballs(dir) {
+    const byName = new Map();
+    for (const file of readdirSync(dir).filter((entry) => entry.endsWith('.tgz')).sort()) {
+        byName.set(readManifest(join(dir, file)).name, { file, manifest: readManifest(join(dir, file)), integrity: tarballIntegrity(join(dir, file)) });
+    }
+    const versions = [...new Set([...byName.values()].map((entry) => entry.manifest.version))];
+    return { byName, candidate: versions.length === 1 ? versions[0] : null };
+}
+
 export function runPreflight({ tarballs, version = '', tag = '', lock = '', registry = '', preserveLatest = '' }) {
     const findings = [];
     const fail = (id, message) => findings.push({ id, level: 'fail', message });
@@ -76,35 +123,7 @@ export function runPreflight({ tarballs, version = '', tag = '', lock = '', regi
     }
 
     // C04 lock provenance (optional): the four packages were installed from these exact local tarballs
-    if (lock) {
-        let lockJson = null;
-        try { lockJson = JSON.parse(readFileSync(lock, 'utf8')); } catch (error) { fail('C04', `cannot read lock ${lock}: ${error.message}`); }
-        if (lockJson) {
-            const packages = lockJson.packages || {};
-            for (const name of PACKAGES) {
-                const key = `node_modules/${name}`;
-                const entry = packages[key];
-                const tarball = byName.get(name);
-                if (!entry) { fail('C04', `lock has no ${key}`); continue; }
-                if (candidate && entry.version !== candidate) fail('C04', `lock ${key} is ${entry.version}, expected ${candidate}`);
-                if (!String(entry.resolved || '').startsWith('file:')) fail('C04', `lock ${key} resolved from "${entry.resolved}", not a local file: tarball (registry fallback)`);
-                else if (tarball && basename(entry.resolved) !== tarball.file) fail('C04', `lock ${key} resolves ${basename(entry.resolved)}, expected ${tarball.file}`);
-                if (tarball && entry.integrity !== tarball.integrity) fail('C04', `lock ${key} integrity does not match the tarball`);
-                if (tarball) {
-                    const fromLock = JSON.stringify(Object.entries(entry.dependencies || {}).sort());
-                    const fromManifest = JSON.stringify(Object.entries(tarball.manifest.dependencies || {}).sort());
-                    if (fromLock !== fromManifest) fail('C04', `lock ${key} dependencies differ from the tarball manifest`);
-                }
-            }
-            for (const [key, entry] of Object.entries(packages)) {
-                const match = /node_modules\/(@graphistry\/[^/]+)$/.exec(key);
-                if (match && PACKAGES.includes(match[1]) && key !== `node_modules/${match[1]}`) fail('C04', `lock has nested duplicate ${key}@${entry.version}`);
-            }
-            for (const spec of Object.values(packages['']?.dependencies || {})) {
-                if (!String(spec).startsWith('file:')) fail('C04', `lock root dependency spec "${spec}" is not a file: tarball`);
-            }
-        }
-    }
+    if (lock) findings.push(...checkLockProvenance({ lock, byName, candidate, expected: PACKAGES }));
 
     // C06 explicit dist-tag agreeing with the version (no registry needed)
     if (!tag) fail('C06', 'no dist-tag given; npm would apply latest to a prerelease');

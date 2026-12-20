@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assertExpectedReactVersion } from './react-version-check.mjs';
+import { assertLocalProvenance } from './lock-provenance.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const packDir = process.env.A5_PACK_DIR;
@@ -70,6 +71,7 @@ for (const fixture of fixtures) {
     }
     await writeFile(resolve(cwd, 'Graphistry.cjs'), "module.exports = require('@graphistry/client-api-react');\n");
     run('npm', ['install', '--no-audit', '--no-fund', '--legacy-peer-deps'], cwd);
+    assertLocalProvenance({ cwd, packDir, expected: names, label: `React fixture ${fixture}` });
     verifySingleReact(cwd, expectedReactVersion);
     if (fixture === 'react18-strict' || fixture === 'react19') {
         run(resolve(cwd, 'node_modules/.bin/tsc'), [

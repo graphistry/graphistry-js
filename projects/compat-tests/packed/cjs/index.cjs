@@ -38,6 +38,6 @@ assert.deepEqual(react.URL_PARAM_NAMES, ['play', 'info', 'menu', 'splashAfter', 
 assert.equal(typeof upload.Client, 'function');
 assert.equal(typeof node.Client, 'function');
 const version = require('@graphistry/node-api/package.json').version;
-assert.match(version, /^\d+\.\d+\.\d+$/);
+assert.match(version, /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?$/);  // stable or prerelease SemVer; build metadata is dropped by npm
 assert.equal(new node.Client('', '').version, version);
 console.log('packed CJS imports PASS');
