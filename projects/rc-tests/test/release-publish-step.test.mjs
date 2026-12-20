@@ -72,19 +72,58 @@ test('publishes every unpublished package with an explicit --tag in dependency o
     for (const line of result.publishes) assert.match(line, /--access public --provenance --registry https:\/\/registry\.npmjs\.org --tag latest$/);
 });
 
-test('re-run after a partial publish skips packages published with the same integrity', () => {
+test('re-run after a partial publish skips packages published with the same integrity under the target dist-tag', () => {
     const ctx = setup();
-    published(ctx, 'js-upload-api', ctx.integrity['js-upload-api']);
-    published(ctx, 'client-api', ctx.integrity['client-api']);
+    for (const slug of ['js-upload-api', 'client-api']) {
+        published(ctx, slug, ctx.integrity[slug]);
+        distTag(ctx, slug, 'latest', ctx.candidate);
+    }
     const result = run(ctx, 'latest');
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /Skipping @graphistry\/js-upload-api@1\.4\.0: already published with the tested integrity/);
+    assert.match(result.stdout, /Skipping @graphistry\/js-upload-api@1\.4\.0: already published with the tested integrity under dist-tag latest/);
     assert.deepEqual(files(result), [`graphistry-client-api-react-${version}.tgz`, `graphistry-node-api-${version}.tgz`]);
+});
+
+test('re-run of a prerelease skips identical packages only when next points at the candidate and latest does not', () => {
+    const ctx = setup({ prerelease: true });
+    for (const slug of ['js-upload-api', 'client-api']) {
+        published(ctx, slug, ctx.integrity[slug]);
+        distTag(ctx, slug, 'next', ctx.candidate);
+        distTag(ctx, slug, 'latest', '1.3.9');
+    }
+    const result = run(ctx, 'next');
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(files(result), [`graphistry-client-api-react-${ctx.candidate}.tgz`, `graphistry-node-api-${ctx.candidate}.tgz`]);
+    for (const line of result.publishes) assert.match(line, /--tag next$/);
+});
+
+test('fails closed when identical bytes are published but the target dist-tag is missing or wrong', () => {
+    for (const [label, tags] of [['missing', {}], ['points at another version', { next: '1.3.9' }], ['points at a newer version', { next: '1.4.0-rc.9' }]]) {
+        const ctx = setup({ prerelease: true });
+        published(ctx, 'js-upload-api', ctx.integrity['js-upload-api']);
+        for (const [tag, value] of Object.entries(tags)) distTag(ctx, 'js-upload-api', tag, value);
+        const result = run(ctx, 'next');
+        assert.equal(result.status, 1, label);
+        assert.match(result.stderr, /already published with the tested integrity, but dist-tag next points at/, label);
+        assert.deepEqual(result.publishes, [], `${label}: nothing may be published after the refusal`);
+    }
+});
+
+test('fails closed when a prerelease was published as latest by an earlier attempt', () => {
+    const ctx = setup({ prerelease: true });
+    published(ctx, 'js-upload-api', ctx.integrity['js-upload-api']);
+    distTag(ctx, 'js-upload-api', 'next', ctx.candidate);
+    distTag(ctx, 'js-upload-api', 'latest', ctx.candidate);
+    const result = run(ctx, 'next');
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Prerelease @graphistry\/js-upload-api@1\.4\.0-rc\.1 is the latest dist-tag/);
+    assert.deepEqual(result.publishes, []);
 });
 
 test('fails when a package is published with different bytes', () => {
     const ctx = setup();
     published(ctx, 'js-upload-api', ctx.integrity['js-upload-api']);
+    distTag(ctx, 'js-upload-api', 'latest', ctx.candidate);
     published(ctx, 'client-api', 'sha512-different');
     const result = run(ctx, 'latest');
     assert.equal(result.status, 1);
