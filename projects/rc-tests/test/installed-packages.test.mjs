@@ -149,6 +149,55 @@ test('symlink cycles end, and a symlinked directory that holds a nested release 
     assert.match(messages(verify(consumer, dir)), /nested duplicate of @graphistry\/node-api at .*linked\/node_modules\/@graphistry\/node-api/);
 });
 
+// The duplicate check judges a directory by its logical name (a scope directory called @graphistry), so a store directory that is first
+// reached under a plain name must still be judged when it is reached again as a nested @graphistry scope, in either visit order.
+test('a release copy behind a nested @graphistry symlink is found whichever way the shared store is visited first', async () => {
+    const dir = packs();
+    for (const [depName, storeName] of [['dep', 'z-store'], ['z-dep', 'a-store'], ['a-dep', 'z-store'], ['dep', 'a-store']]) {
+        const consumer = await install(dir, SLUGS, ['--no-save', '--package-lock=false']);
+        const modules = join(consumer, 'node_modules');
+        mkdirSync(join(modules, storeName), { recursive: true });
+        cpSync(installed(consumer, 'client-api'), join(modules, storeName, 'client-api'), { recursive: true });
+        mkdirSync(join(modules, depName, 'node_modules'), { recursive: true });
+        symlinkSync(join(modules, storeName), join(modules, depName, 'node_modules', '@graphistry'));
+        assert.match(messages(verify(consumer, dir)), new RegExp(`nested duplicate of @graphistry/client-api at .*${depName}/node_modules/@graphistry/client-api`), `${depName} -> ${storeName}`);
+    }
+});
+
+test('symlink context does not hide the top-level scope or cause false findings', async () => {
+    const dir = packs();
+    const consumer = await install(dir, SLUGS, ['--no-save', '--package-lock=false']);
+    const modules = join(consumer, 'node_modules');
+    // A nested @graphistry link to the real top-level scope is still a nested layout and is reported, but a link elsewhere to a plain
+    // directory without release copies is not.
+    mkdirSync(join(modules, 'dep', 'node_modules'), { recursive: true });
+    mkdirSync(join(modules, 'plain-store', 'falcor'), { recursive: true });
+    symlinkSync(join(modules, 'plain-store'), join(modules, 'dep', 'node_modules', 'plain-link'));
+    assert.deepEqual(verify(consumer, dir), []);
+    symlinkSync(join(modules, '@graphistry'), join(modules, 'dep', 'node_modules', '@graphistry'));
+    const findings = messages(verify(consumer, dir));
+    assert.match(findings, /nested duplicate of @graphistry\/js-upload-api at .*dep\/node_modules\/@graphistry\/js-upload-api/);
+});
+
+test('stat failures other than a dangling link are findings, and dangling links stay harmless', async (context) => {
+    const dir = packs();
+    const consumer = await install(dir, SLUGS, ['--no-save', '--package-lock=false']);
+    const modules = join(consumer, 'node_modules');
+    symlinkSync(join(modules, 'does-not-exist'), join(modules, 'dangling'));
+    symlinkSync('self-loop', join(modules, 'self-loop'));
+    assert.deepEqual(verify(consumer, dir), [], 'dangling and self-referencing links hold nothing and are not findings');
+    if (process.getuid?.() === 0) return context.skip('root can stat everything');
+    const locked = join(modules, 'locked-store');
+    mkdirSync(join(locked, 'inner'), { recursive: true });
+    symlinkSync(join(locked, 'inner'), join(modules, 'behind-locked'));
+    chmodSync(locked, 0o000);
+    try {
+        assert.match(messages(verify(consumer, dir)), /cannot stat .*behind-locked \(EACCES\)/);
+    } finally {
+        chmodSync(locked, 0o755);
+    }
+});
+
 test('a directory that cannot be read is an explicit finding, not a skipped part of the scan', async (context) => {
     if (process.getuid?.() === 0) return context.skip('root can read everything');
     const dir = packs();

@@ -139,31 +139,44 @@ export function verifyInstalledPackages({ cwd, tarballs, expected = PACKAGES }) 
         }
     }
     // Every directory under node_modules is visited, however deep, so the nested-duplicate guarantee has no depth limit. Symlinked
-    // directories are followed, with a realpath visited set so cycles end; a directory that cannot be read or resolved is a finding
-    // because a nested copy can no longer be ruled out there.
-    const releaseDirectory = (path) => dirname(path).endsWith(`${sep}@graphistry`) && PACKAGES.includes(`@graphistry/${basename(path)}`);
+    // directories are followed. The duplicate check judges a directory by its logical name (a scope directory called @graphistry), so
+    // the visited key is the realpath plus that logical context: the same store directory reached as a plain directory and again as a
+    // nested @graphistry scope is judged both times, in either visit order, while cycles still end because each (realpath, context)
+    // pair is walked once. A directory that cannot be read, resolved or stat'ed is a finding because a nested copy can no longer be
+    // ruled out there; a link whose target does not exist (ENOENT, ENOTDIR, ELOOP) holds nothing and is ignored.
     const topLevel = join(modules, '@graphistry');
+    const contextOf = (path) => (path === topLevel ? 'top-scope' : basename(path) === '@graphistry' ? 'scope' : 'plain');
+    const releaseDirectory = (path) => basename(dirname(path)) === '@graphistry' && PACKAGES.includes(`@graphistry/${basename(path)}`);
     const visited = new Set();
-    try { visited.add(realpathSync(modules)); } catch (error) { fail(`cannot resolve ${modules} (${error.code || error.message})`); return findings; }
+    try { visited.add(`${realpathSync(modules)}|plain`); } catch (error) { fail(`cannot resolve ${modules} (${error.code || error.message})`); return findings; }
     const stack = [modules];
     while (stack.length) {
         const directory = stack.pop();
         let entries;
         try { entries = readdirSync(directory, { withFileTypes: true }); } catch (error) { fail(`cannot traverse ${directory} (${error.code || error.message}); a nested release copy cannot be ruled out there`); continue; }
-        for (const entry of entries) {
+        const children = [];
+        for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
             const path = join(directory, entry.name);
             let isDirectory = entry.isDirectory();
             if (entry.isSymbolicLink()) {
-                try { isDirectory = statSync(path).isDirectory(); } catch { isDirectory = false; /* a dangling link holds nothing */ }
+                try {
+                    isDirectory = statSync(path).isDirectory();
+                } catch (error) {
+                    isDirectory = false;
+                    if (!['ENOENT', 'ENOTDIR', 'ELOOP'].includes(error.code)) fail(`cannot stat ${path} (${error.code || error.message}); a nested release copy cannot be ruled out behind it`);
+                }
             }
             if (!isDirectory) continue;
             if (releaseDirectory(path) && dirname(path) !== topLevel) fail(`nested duplicate of @graphistry/${basename(path)} at ${path}`);
             let target;
             try { target = realpathSync(path); } catch (error) { fail(`cannot resolve ${path} (${error.code || error.message})`); continue; }
-            if (visited.has(target)) continue;
-            visited.add(target);
-            stack.push(path);
+            const key = `${target}|${contextOf(path)}`;
+            if (visited.has(key)) continue;
+            visited.add(key);
+            children.push(path);
         }
+        // Visit in name order: the stack is last in, first out.
+        for (const path of children.reverse()) stack.push(path);
     }
     return findings;
 }
