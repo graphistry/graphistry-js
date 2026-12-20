@@ -181,6 +181,41 @@ export function verifyInstalledPackages({ cwd, tarballs, expected = PACKAGES }) 
     return findings;
 }
 
+// C09: the committed harness lock must keep governing the harness dependencies when candidate tarballs are installed on top of it.
+// `baseLock` is a copy of the committed package-lock.json taken before the overlay install. Every registry package it records (anything
+// that is not a release package, a link or a file: entry) must be installed at exactly the locked version, so an install that re-resolves
+// the tree (for example --package-lock=false after npm ci, which moved playwright to a newer release) is a finding, not a silent drift.
+// A package missing from disk is a finding unless the lock marks it optional or platform specific.
+export function verifyHarnessLock({ cwd, baseLock }) {
+    const findings = [];
+    const fail = (message) => findings.push({ id: 'C09', level: 'fail', message });
+    let lockJson;
+    try { lockJson = JSON.parse(readFileSync(baseLock, 'utf8')); } catch (error) { fail(`cannot read the harness lock ${baseLock}: ${error.message}`); return findings; }
+    const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+    if (!isObject(lockJson) || !isObject(lockJson.packages) || !isObject(lockJson.packages[''])) {
+        fail(`harness lock ${baseLock} is not a lockfile with a packages map and a root entry`);
+        return findings;
+    }
+    const entries = Object.entries(lockJson.packages).filter(([key]) => key.startsWith('node_modules/'));
+    if (!entries.length) { fail(`harness lock ${baseLock} records no installed packages, so nothing can be compared`); return findings; }
+    const isRelease = (key) => PACKAGES.some((name) => key === `node_modules/${name}` || key.endsWith(`/node_modules/${name}`));
+    let compared = 0;
+    for (const [key, entry] of entries) {
+        if (!isObject(entry) || isRelease(key) || entry.link === true || String(entry.resolved || '').startsWith('file:') || typeof entry.version !== 'string') continue;
+        const manifestPath = join(cwd, key, 'package.json');
+        if (!existsSync(manifestPath)) {
+            if (!(entry.optional === true || entry.peerOptional === true || entry.os || entry.cpu)) fail(`harness dependency ${key.replace(/^node_modules\//, '')} is locked at ${entry.version} but is not installed`);
+            continue;
+        }
+        let installed;
+        try { installed = JSON.parse(readFileSync(manifestPath, 'utf8')); } catch (error) { fail(`cannot read ${manifestPath} (${error.message})`); continue; }
+        compared += 1;
+        if (installed.version !== entry.version) fail(`harness dependency drift: ${key.replace(/^node_modules\//, '')} is installed at ${installed.version} but the committed lock says ${entry.version}`);
+    }
+    if (!compared && !findings.length) fail(`harness lock ${baseLock} matched no installed package; the comparison proved nothing`);
+    return findings;
+}
+
 export function runPreflight({ tarballs, version = '', tag = '', lock = '', registry = '', preserveLatest = '' }) {
     const findings = [];
     const fail = (id, message) => findings.push({ id, level: 'fail', message });
@@ -296,9 +331,10 @@ function parseArgs(argv) {
 
 function verifyInstalledMain(argv) {
     const options = parseArgs(argv);
-    if (!options.cwd || !options.tarballs || !options.expect) throw new Error('usage: release-preflight.mjs verify-installed --cwd <consumer-dir> --tarballs <dir> --expect <slug,slug,...> [--require-lock true]');
+    if (!options.cwd || !options.tarballs || !options.expect) throw new Error('usage: release-preflight.mjs verify-installed --cwd <consumer-dir> --tarballs <dir> --expect <slug,slug,...> [--require-lock true] [--harness-lock <committed-lock-copy>]');
     const expected = options.expect.split(',').map((slug) => (slug.startsWith('@') ? slug : `@graphistry/${slug}`));
     const findings = verifyInstalledPackages({ cwd: options.cwd, tarballs: options.tarballs, expected });
+    if (options.harnessLock) findings.push(...verifyHarnessLock({ cwd: options.cwd, baseLock: options.harnessLock }));
     if (options.requireLock === 'true') {
         try {
             const { byName, candidate } = loadTarballs(options.tarballs);

@@ -258,10 +258,10 @@ test('every candidate-only install path verifies the installed package after npm
     };
     const ci = read('.github/workflows/ci.yml');
     stepAfter(ci, 'npm install --no-audit --no-fund "$RUNNER_TEMP"/a5-packages/*.tgz', 'release-preflight.mjs" verify-installed --cwd . --tarballs "$RUNNER_TEMP/a5-packages"', '- name: Install compatibility test dependencies', 'artifact-unit-differential');
-    assert.match(ci, /verify-installed --cwd \. --tarballs "\$RUNNER_TEMP\/a5-packages" --expect js-upload-api,client-api,client-api-react,node-api --require-lock true/, 'the inline install has a lockfile, so it must require one');
-    stepAfter(ci, '--no-save --package-lock=false --no-audit --no-fund "$RUNNER_TEMP"/a5-packages/*.tgz', 'release-preflight.mjs" verify-installed --cwd . --tarballs "$RUNNER_TEMP/a5-packages"', '- name: Install Chromium', 'stub-browser');
+    assert.equal((ci.match(/verify-installed --cwd \. --tarballs "\$RUNNER_TEMP\/a5-packages" --expect js-upload-api,client-api,client-api-react,node-api --require-lock true/g) || []).length, 2, 'the inline install and the stub-browser install both have a lockfile, so both must require one');
+    stepAfter(ci, '--save-exact --package-lock=true --no-audit --no-fund "$RUNNER_TEMP"/a5-packages/*.tgz', 'release-preflight.mjs" verify-installed --cwd . --tarballs "$RUNNER_TEMP/a5-packages"', '- name: Install Chromium', 'stub-browser');
     const rc = read('.github/workflows/release-candidate.yml');
-    stepAfter(rc, '--no-save --package-lock=false --no-audit --no-fund "$RUNNER_TEMP"/rc-packages/*.tgz', 'release-preflight.mjs" verify-installed --cwd . --tarballs "$RUNNER_TEMP/rc-packages"', '- name: Install ${{ matrix.browser }}', 'candidate-live');
+    stepAfter(rc, '--save-exact --package-lock=true --no-audit --no-fund "$RUNNER_TEMP"/rc-packages/*.tgz', 'release-preflight.mjs" verify-installed --cwd . --tarballs "$RUNNER_TEMP/rc-packages"', '- name: Install ${{ matrix.browser }}', 'candidate-live');
     const react = read('projects/rc-tests/run-react-live.mjs');
     const installAt = react.indexOf("run('npm', ['install', '--no-audit', '--no-fund'], app);");
     const gate = react.indexOf("if (variant === 'candidate') {", installAt);

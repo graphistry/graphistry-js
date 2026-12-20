@@ -154,9 +154,16 @@ jobs:
           set -euo pipefail
           cd projects/rc-tests
           npm ci
-          npm install --no-save --package-lock=false --no-audit --no-fund "$RUNNER_TEMP"/rc-packages/*.tgz
-          # No lockfile exists here, so prove by content that node_modules holds the candidate the live suite will load.
-          node "$GITHUB_WORKSPACE/tools/release-preflight.mjs" verify-installed --cwd . --tarballs "$RUNNER_TEMP/rc-packages" --expect js-upload-api,client-api,client-api-react,node-api
+          # Keep the committed lock in charge of the harness: snapshot it, then add the candidate tarballs on top of it. An install that
+          # ignores the lock (--package-lock=false) re-resolves the tree and can move harness dependencies such as playwright.
+          cp package-lock.json "$RUNNER_TEMP/rc-harness-lock.json"
+          npm install --save-exact --package-lock=true --no-audit --no-fund "$RUNNER_TEMP"/rc-packages/*.tgz
+          # Prove the candidate is what the live suite will load (lock resolves local tarballs, files are byte-identical) and that no
+          # harness dependency moved from the committed lock.
+          node "$GITHUB_WORKSPACE/tools/release-preflight.mjs" verify-installed --cwd . --tarballs "$RUNNER_TEMP/rc-packages" --expect js-upload-api,client-api,client-api-react,node-api --require-lock true --harness-lock "$RUNNER_TEMP/rc-harness-lock.json"
+          # The install rewrote the tracked manifest and lock only to record the tarballs; restore them (installed files stay in place).
+          git checkout -- package.json package-lock.json
+          git diff --exit-code -- package.json package-lock.json
       - name: Install ${{ matrix.browser }}
         run: projects/rc-tests/node_modules/.bin/playwright install --with-deps "${{ matrix.browser }}"
       - name: Run live A-E/H suite against candidate and published baseline
