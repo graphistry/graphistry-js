@@ -155,6 +155,8 @@ jobs:
           cd projects/rc-tests
           npm ci
           npm install --no-save --package-lock=false --no-audit --no-fund "$RUNNER_TEMP"/rc-packages/*.tgz
+          # No lockfile exists here, so prove by content that node_modules holds the candidate the live suite will load.
+          node "$GITHUB_WORKSPACE/tools/release-preflight.mjs" verify-installed --cwd . --tarballs "$RUNNER_TEMP/rc-packages" --expect js-upload-api,client-api,client-api-react,node-api
       - name: Install ${{ matrix.browser }}
         run: projects/rc-tests/node_modules/.bin/playwright install --with-deps "${{ matrix.browser }}"
       - name: Run live A-E/H suite against candidate and published baseline

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { assertInstalledCandidate, assertLocalProvenance } from '../compat-tests/lock-provenance.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../..');
@@ -154,6 +155,11 @@ async function buildApp(variant, version) {
         await writeFile(join(app, 'src/main.jsx'), appSource(version));
     }
     run('npm', ['install', '--no-audit', '--no-fund'], app);
+    // Candidate apps only: the baseline variant intentionally installs the published tarballs.
+    if (variant === 'candidate') {
+        assertLocalProvenance({ cwd: app, packDir, expected: packageNames, label: `candidate ${version.name} app` });
+        assertInstalledCandidate({ cwd: app, packDir, expected: packageNames, label: `candidate ${version.name} app` });
+    }
     run('npm', ['run', 'build'], app);
     apps.push({ variant, version: version.name, framework: cra ? 'CRA' : 'Vite', directory: app });
     return join(app, cra ? 'build' : 'dist');

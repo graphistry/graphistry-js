@@ -13,7 +13,8 @@
 // (C05, C06, C07). A snapshot is a recorded fact, not the live registry; release-gate.mjs reads the live registry.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DIST_TAGS, PACKAGES, checkOrder, compareVersions, deriveDistTag, parseVersion, tarballIntegrity } from './release-gate.mjs';
@@ -84,6 +85,74 @@ export function loadTarballs(dir) {
     }
     const versions = [...new Set([...byName.values()].map((entry) => entry.manifest.version))];
     return { byName, candidate: versions.length === 1 ? versions[0] : null };
+}
+
+// C08: what npm actually put in node_modules must be the candidate. For each expected package the installed directory must hold the
+// same version and exactly the files of the packed tarball with identical bytes (no missing, changed or extra file), and no other
+// copy of any release package may be nested anywhere under node_modules. This works for installs that write no lockfile
+// (--package-lock=false) and checks the files a browser or test actually loads, so a registry copy or a substituted package fails.
+export function verifyInstalledPackages({ cwd, tarballs, expected = PACKAGES }) {
+    const findings = [];
+    const fail = (message) => findings.push({ id: 'C08', level: 'fail', message });
+    if (!expected.length) { fail('no expected packages were given'); return findings; }
+    let byName;
+    let candidate;
+    try { ({ byName, candidate } = loadTarballs(tarballs)); } catch (error) { fail(error.message); return findings; }
+    if (!candidate) fail('no single candidate version: the tarballs are missing or disagree');
+    const modules = join(cwd, 'node_modules');
+    if (!existsSync(modules)) { fail(`${modules} does not exist; nothing was installed`); return findings; }
+    const hashFiles = (root) => {
+        const hashes = new Map();
+        const walk = (directory, prefix) => {
+            for (const entry of readdirSync(directory, { withFileTypes: true })) {
+                const path = join(directory, entry.name);
+                const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+                if (entry.isDirectory()) { if (!(prefix === '' && entry.name === 'node_modules')) walk(path, relative); }
+                else if (entry.isFile()) hashes.set(relative, createHash('sha256').update(readFileSync(path)).digest('hex'));
+                else fail(`${path} is a ${lstatSync(path).isSymbolicLink() ? 'symlink' : 'special file'}, not a regular package file`);
+            }
+        };
+        walk(root, '');
+        return hashes;
+    };
+    for (const name of expected) {
+        const tarball = byName.get(name);
+        if (!tarball) { fail(`no tarball for expected package ${name}; the installed copy cannot be verified`); continue; }
+        const installedDir = join(modules, name);
+        if (!existsSync(installedDir) || !statSync(installedDir).isDirectory()) { fail(`${name} is not installed at ${installedDir}`); continue; }
+        if (lstatSync(installedDir).isSymbolicLink()) { fail(`${installedDir} is a symlink (a linked or workspace copy), not an installed tarball`); continue; }
+        let installed;
+        try { installed = JSON.parse(readFileSync(join(installedDir, 'package.json'), 'utf8')); } catch (error) { fail(`${name}: cannot read the installed package.json (${error.message})`); continue; }
+        if (installed.name !== name || (candidate && installed.version !== candidate)) fail(`${name}: installed ${installed.name}@${installed.version}, expected ${name}@${candidate}`);
+        const staging = mkdtempSync(join(tmpdir(), 'verify-installed-'));
+        try {
+            execFileSync('tar', ['-xzf', join(tarballs, tarball.file), '-C', staging]);
+            const packed = hashFiles(join(staging, 'package'));
+            const present = hashFiles(installedDir);
+            for (const [file, digest] of packed) {
+                if (!present.has(file)) fail(`${name}: installed copy is missing ${file}`);
+                else if (present.get(file) !== digest) fail(`${name}: ${file} differs from the packed tarball`);
+            }
+            for (const file of present.keys()) if (!packed.has(file)) fail(`${name}: installed copy has extra file ${file}`);
+        } finally {
+            rmSync(staging, { recursive: true, force: true });
+        }
+    }
+    const scan = (directory, depth) => {
+        if (depth > 12) return;
+        for (const entry of readdirSync(directory, { withFileTypes: true })) {
+            if (entry.name.startsWith('.') || (!entry.isDirectory() && !entry.isSymbolicLink())) continue;
+            const scoped = entry.name.startsWith('@');
+            const packages = scoped ? readdirSync(join(directory, entry.name)).map((child) => ({ name: `${entry.name}/${child}`, path: join(directory, entry.name, child) })) : [{ name: entry.name, path: join(directory, entry.name) }];
+            for (const pkg of packages) {
+                if (depth > 0 && PACKAGES.includes(pkg.name)) fail(`nested duplicate of ${pkg.name} at ${pkg.path}`);
+                const inner = join(pkg.path, 'node_modules');
+                if (existsSync(inner)) scan(inner, depth + 1);
+            }
+        }
+    };
+    scan(modules, 0);
+    return findings;
 }
 
 export function runPreflight({ tarballs, version = '', tag = '', lock = '', registry = '', preserveLatest = '' }) {
@@ -199,7 +268,25 @@ function parseArgs(argv) {
     return options;
 }
 
+function verifyInstalledMain(argv) {
+    const options = parseArgs(argv);
+    if (!options.cwd || !options.tarballs || !options.expect) throw new Error('usage: release-preflight.mjs verify-installed --cwd <consumer-dir> --tarballs <dir> --expect <slug,slug,...> [--require-lock true]');
+    const expected = options.expect.split(',').map((slug) => (slug.startsWith('@') ? slug : `@graphistry/${slug}`));
+    const findings = verifyInstalledPackages({ cwd: options.cwd, tarballs: options.tarballs, expected });
+    if (options.requireLock === 'true') {
+        try {
+            const { byName, candidate } = loadTarballs(options.tarballs);
+            findings.push(...checkLockProvenance({ lock: join(options.cwd, 'package-lock.json'), byName, candidate, expected }));
+        } catch (error) { findings.push({ id: 'C04', level: 'fail', message: error.message }); }
+    }
+    for (const finding of findings) console.error(`FAIL ${finding.id} ${finding.message}`);
+    if (findings.length) { console.error(`Installed-package verification FAILED (${findings.length} finding${findings.length === 1 ? '' : 's'}).`); return 1; }
+    console.log(`Installed-package verification PASS: ${expected.join(', ')} in ${options.cwd} are byte-identical to the packed tarballs.`);
+    return 0;
+}
+
 function main(argv) {
+    if (argv[0] === 'verify-installed') return verifyInstalledMain(argv.slice(1));
     const options = parseArgs(argv);
     if (!options.tarballs) throw new Error('usage: release-preflight.mjs --tarballs <dir> --tag <dist-tag> [--version <semver>] [--lock <file>] [--registry-snapshot <dir>] [--preserve-latest <semver>] [--out <file>]');
     const result = runPreflight({ tarballs: options.tarballs, version: options.version, tag: options.tag, lock: options.lock, registry: options.registrySnapshot, preserveLatest: options.preserveLatest });
