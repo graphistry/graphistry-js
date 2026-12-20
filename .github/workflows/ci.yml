@@ -137,6 +137,8 @@ jobs:
           cd "$RUNNER_TEMP/a5-consumer"
           npm init -y
           npm install --no-audit --no-fund "$RUNNER_TEMP"/a5-packages/*.tgz
+          # The candidate tarballs must be what npm installed: byte-identical files, a local-tarball lock, no nested duplicate.
+          node "$GITHUB_WORKSPACE/tools/release-preflight.mjs" verify-installed --cwd . --tarballs "$RUNNER_TEMP/a5-packages" --expect js-upload-api,client-api,client-api-react,node-api --require-lock true
       - name: Install compatibility test dependencies
         run: npm --prefix projects/compat-tests ci
       - name: Run unit and differential checks against the packed artifact
@@ -164,7 +166,16 @@ jobs:
         run: |
           cd projects/client-api-e2e
           npm ci
-          npm install --no-save --package-lock=false --no-audit --no-fund "$RUNNER_TEMP"/a5-packages/*.tgz
+          # Keep the committed lock in charge of the harness: snapshot it, then add the candidate tarballs on top of it. An install that
+          # ignores the lock (--package-lock=false) re-resolves the tree and moves harness dependencies such as playwright.
+          cp package-lock.json "$RUNNER_TEMP/e2e-harness-lock.json"
+          npm install --save-exact --package-lock=true --no-audit --no-fund "$RUNNER_TEMP"/a5-packages/*.tgz
+          # Prove the candidate is what the browser tests will load (lock resolves local tarballs, files are byte-identical) and that no
+          # harness dependency moved from the committed lock.
+          node "$GITHUB_WORKSPACE/tools/release-preflight.mjs" verify-installed --cwd . --tarballs "$RUNNER_TEMP/a5-packages" --expect js-upload-api,client-api,client-api-react,node-api --require-lock true --harness-lock "$RUNNER_TEMP/e2e-harness-lock.json"
+          # The install rewrote the tracked manifest and lock only to record the tarballs; restore them (installed files stay in place).
+          git checkout -- package.json package-lock.json
+          git diff --exit-code -- package.json package-lock.json
       - name: Install Chromium
         run: npx --yes playwright@1.65.1 install --with-deps chromium
       - name: Run two-origin stub tests against the packed API

@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertLocalProvenance } from './lock-provenance.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../..');
@@ -30,12 +31,13 @@ const consumer = join(work, 'consumer');
 await mkdir(join(consumer, 'test'), { recursive: true });
 await writeFile(join(consumer, 'package.json'), JSON.stringify({ name: 'graphistry-node-runtime-consumer', version: '1.0.0', private: true, type: 'commonjs' }, null, 2));
 run('npm', ['install', '--no-audit', '--no-fund', nodeApiTarball, uploadTarball, 'typescript@4.6.4'], consumer);
+assertLocalProvenance({ cwd: consumer, packDir, expected: ['node-api', 'js-upload-api'], label: 'packed Node runtime consumer' });
 
 const cjs = `const assert = require('node:assert/strict');
 const node = require('@graphistry/node-api');
 const upload = require('@graphistry/js-upload-api');
 const version = require('@graphistry/node-api/package.json').version;
-assert.match(version, /^\\d+\\.\\d+\\.\\d+$/);
+assert.match(version, /^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?$/);
 assert.equal(typeof node.Client, 'function');
 assert.equal(typeof upload.Client, 'function');
 assert.equal(new node.Client('user', 'password').version, version);

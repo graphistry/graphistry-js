@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertLocalProvenance } from './lock-provenance.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../..');
@@ -48,6 +49,7 @@ for (const kind of ['cjs', 'esm']) {
         tarballs.push(join(packDir, matchingTarballs[0]));
     }
     run('npm', ['install', '--no-audit', '--no-fund', '--cache', cache, ...tarballs, 'typescript@5.9.3'], consumer);
+    assertLocalProvenance({ cwd: consumer, packDir, expected: packages.map(([, packageName]) => packageName), label: `packed ${kind} consumer` });
     const source = join(here, 'packed', kind, kind === 'cjs' ? 'index.cjs' : 'index.mjs');
     await copyFile(source, join(consumer, kind === 'cjs' ? 'index.cjs' : 'index.mjs'));
     await copyFile(join(here, 'packed', 'types.ts'), join(consumer, 'types.ts'));

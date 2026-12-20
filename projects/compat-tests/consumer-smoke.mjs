@@ -6,6 +6,7 @@ import { resolve, dirname, relative, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { assertExpectedReactVersion } from './react-version-check.mjs';
+import { assertLocalProvenance } from './lock-provenance.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../..');
@@ -63,6 +64,7 @@ async function installFreshApp(source, cwd) {
     manifest.dependencies = { ...(manifest.dependencies || {}), ...Object.fromEntries(Object.entries(packageTarballs).map(([name, file]) => [name, `file:${file}`])) };
     await writeFile(resolve(cwd, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
     run('npm', ['install', '--no-audit', '--no-fund', '--legacy-peer-deps'], cwd);
+    assertLocalProvenance({ cwd, packDir, expected: packageNames, label: `fresh app ${cwd}` });
     verifySingleReact(cwd, expectedReactVersion);
     run('npm', ['run', 'build'], cwd);
 }
