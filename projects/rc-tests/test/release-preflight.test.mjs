@@ -8,7 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { tarballIntegrity } from '../../../tools/release-gate.mjs';
-import { runPreflight } from '../../../tools/release-preflight.mjs';
+import { checkLockProvenance, loadTarballs, runPreflight } from '../../../tools/release-preflight.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const script = resolve(here, '../../../tools/release-preflight.mjs');
@@ -85,9 +85,9 @@ const CASES = [
     ['workspace protocol', ['C03'], { mutate: { manifests: (m) => { m[CLIENT].dependencies[UPLOAD] = 'workspace:*'; } } }],
     ['file protocol', ['C03'], { mutate: { manifests: (m) => { m[REACT].dependencies[CLIENT] = 'file:../client-api'; } } }],
     ['internal peer dependency left on an old range', ['C03'], { mutate: { manifests: (m) => { m[REACT].peerDependencies = { [CLIENT]: '>=0.9.0' }; } } }],
-    ['missing tarball', ['C01'], { mutate: { after: (dir) => rmSync(join(dir, 'packs', 'graphistry-node-api-1.4.0-rc.1.tgz')) } }],
+    ['missing tarball', ['C01', 'C04'], { mutate: { after: (dir) => rmSync(join(dir, 'packs', 'graphistry-node-api-1.4.0-rc.1.tgz')) } }],
     ['extra tarball', ['C01'], { mutate: { after: (dir) => writeFileSync(join(dir, 'packs', 'graphistry-extra-1.4.0-rc.1.tgz'), readFileSync(join(dir, 'packs', 'graphistry-node-api-1.4.0-rc.1.tgz'))) } }],
-    ['unexpected package name', ['C01'], { mutate: { manifests: (m) => { m[NODE].name = '@graphistry/node-api-fork'; }, file: (name) => (name === NODE ? 'graphistry-node-api-fork-1.4.0-rc.1.tgz' : undefined) } }],
+    ['unexpected package name', ['C01', 'C04'], { mutate: { manifests: (m) => { m[NODE].name = '@graphistry/node-api-fork'; }, file: (name) => (name === NODE ? 'graphistry-node-api-fork-1.4.0-rc.1.tgz' : undefined) } }],
     ['filename does not match its manifest', ['C01'], { mutate: { file: (name) => (name === CLIENT ? 'graphistry-client-api-1.4.0-rc.9.tgz' : undefined) } }],
     ['lock resolved from the registry', ['C04'], { mutate: { lock: (p) => { p[`node_modules/${CLIENT}`].resolved = 'https://registry.npmjs.org/@graphistry/client-api/-/client-api-1.4.0-rc.1.tgz'; } } }],
     ['lock integrity differs', ['C04'], { mutate: { lock: (p) => { p[`node_modules/${UPLOAD}`].integrity = `sha512-${Buffer.alloc(64, 7).toString('base64')}`; } } }],
@@ -134,4 +134,43 @@ test('CLI exits 0 on pass, 1 on findings, 2 on bad usage, and writes the report'
     assert.match(bad.stderr, /FAIL C06 prerelease 1\.4\.0-rc\.1 must use dist-tag next, not latest/);
     const usage = spawnSync('node', [script, '--tag'], { encoding: 'utf8' });
     assert.equal(usage.status, 2);
+});
+
+// Fail-closed lock provenance: unknown evidence is a finding, never a pass.
+const lockCases = (name) => {
+    const fx = fixture();
+    const { byName, candidate } = loadTarballs(fx.tarballs);
+    return { fx, byName, candidate, check: (lockText, overrides = {}) => {
+        const path = join(fx.dir, `${name}.json`);
+        writeFileSync(path, lockText);
+        return checkLockProvenance({ lock: path, byName, candidate, expected: NAMES, ...overrides });
+    } };
+};
+
+test('checkLockProvenance rejects a lock that parses but is not a lockfile', () => {
+    const { check } = lockCases('shapes');
+    for (const text of ['null', '[]', '0', '"x"', 'true', '{}', '{"packages":null}', '{"packages":[]}', '{"packages":"x"}', '{"lockfileVersion":1,"dependencies":{}}', '{"packages":{"node_modules/x":{}}}']) {
+        const findings = check(text);
+        assert.ok(findings.length > 0, `lock ${text} must be rejected`);
+        assert.ok(findings.every((finding) => finding.id === 'C04'), text);
+    }
+    assert.ok(check('not json').some((finding) => /cannot read lock/.test(finding.message)));
+});
+
+test('checkLockProvenance rejects an unknown candidate version, an empty expected list and a missing, duplicated or unreadable artifact', () => {
+    const { fx, byName, candidate, check } = lockCases('artifacts');
+    const good = readFileSync(fx.lock, 'utf8');
+    assert.deepEqual(check(good), []);
+    assert.match(check(good, { candidate: null })[0].message, /no single candidate version/);
+    assert.match(check(good, { expected: [] })[0].message, /no expected packages/);
+    const missing = new Map(byName);
+    missing.delete(CLIENT);
+    assert.ok(check(good, { byName: missing }).some((finding) => finding.message.includes(`no tarball for expected package ${CLIENT}`)));
+    assert.deepEqual(check(good, { expected: [UPLOAD] }), [], 'a subset consumer that installed one package still passes');
+    assert.throws(() => loadTarballs(join(fx.dir, 'does-not-exist')), /ENOENT|cannot read/);
+    writeFileSync(join(fx.tarballs, 'graphistry-junk-1.0.0.tgz'), 'not a tarball');
+    assert.throws(() => loadTarballs(fx.tarballs), /cannot read package\/package\.json/);
+    rmSync(join(fx.tarballs, 'graphistry-junk-1.0.0.tgz'));
+    writeFileSync(join(fx.tarballs, 'graphistry-client-api-0.0.1.tgz'), readFileSync(join(fx.tarballs, `graphistry-client-api-${fx.version}.tgz`)));
+    assert.throws(() => loadTarballs(fx.tarballs), /ambiguous: more than one tarball for @graphistry\/client-api/);
 });

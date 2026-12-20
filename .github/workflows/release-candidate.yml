@@ -304,14 +304,18 @@ jobs:
               if [[ "$published_integrity" == "$local_integrity" ]]; then
                 # Identical bytes are not enough: an earlier attempt may have published under another dist-tag
                 # (for example the npm default latest). Fail closed instead of skipping past a wrong or missing tag.
-                target_tag_version="$(current_tag "$package" "$DIST_TAG")"
+                target_tag_version="$(current_tag "$package" "$DIST_TAG")" || { echo "Cannot read dist-tag $DIST_TAG of @graphistry/$package; refusing to treat an unknown tag as a pass." >&2; exit 1; }
                 if [[ "$target_tag_version" != "$CANDIDATE_VERSION" ]]; then
                   echo "@graphistry/$package@$CANDIDATE_VERSION is already published with the tested integrity, but dist-tag $DIST_TAG points at '${target_tag_version:-nothing}'. Fix the tag by hand (npm dist-tag add) before re-running." >&2
                   exit 1
                 fi
-                if [[ "$CANDIDATE_VERSION" == *-* && "$(current_tag "$package" latest)" == "$CANDIDATE_VERSION" ]]; then
-                  echo "Prerelease @graphistry/$package@$CANDIDATE_VERSION is the latest dist-tag; move latest back by hand before re-running." >&2
-                  exit 1
+                if [[ "$CANDIDATE_VERSION" == *-* ]]; then
+                  # Read the lookup status on its own: inside [[ ]] a failed command substitution would look like an empty tag.
+                  published_latest="$(current_tag "$package" latest)" || { echo "Cannot read dist-tag latest of @graphistry/$package; refusing to treat an unknown tag as a pass." >&2; exit 1; }
+                  if [[ "$published_latest" == "$CANDIDATE_VERSION" ]]; then
+                    echo "Prerelease @graphistry/$package@$CANDIDATE_VERSION is the latest dist-tag; move latest back by hand before re-running." >&2
+                    exit 1
+                  fi
                 fi
                 echo "Skipping @graphistry/$package@$CANDIDATE_VERSION: already published with the tested integrity under dist-tag $DIST_TAG."
                 continue

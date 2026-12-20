@@ -35,14 +35,22 @@ function readManifest(tarball) {
 export function checkLockProvenance({ lock, byName, candidate, expected = PACKAGES }) {
     const findings = [];
     const fail = (message) => findings.push({ id: 'C04', level: 'fail', message });
-    let lockJson = null;
-    try { lockJson = JSON.parse(readFileSync(lock, 'utf8')); } catch (error) { fail(`cannot read lock ${lock}: ${error.message}`); }
-    if (!lockJson) return findings;
-    const packages = lockJson.packages || {};
+    // Unknown evidence is never a pass: every input the checks depend on must be present and well formed.
+    if (!candidate) fail('no single candidate version: the tarballs are missing or disagree');
+    if (!expected.length) fail('no expected packages were given');
+    let lockJson;
+    try { lockJson = JSON.parse(readFileSync(lock, 'utf8')); } catch (error) { fail(`cannot read lock ${lock}: ${error.message}`); return findings; }
+    const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+    if (!isObject(lockJson) || !isObject(lockJson.packages) || !isObject(lockJson.packages[''])) {
+        fail(`lock ${lock} is not a lockfile with a packages map and a root entry (lockfileVersion 1 or a null, empty or hand-made file cannot prove provenance)`);
+        return findings;
+    }
+    const packages = lockJson.packages;
     for (const name of expected) {
         const key = `node_modules/${name}`;
         const entry = packages[key];
         const tarball = byName.get(name);
+        if (!tarball) fail(`no tarball for expected package ${name}; its integrity and manifest cannot be verified`);
         if (!entry) { fail(`lock has no ${key}`); continue; }
         if (candidate && entry.version !== candidate) fail(`lock ${key} is ${entry.version}, expected ${candidate}`);
         if (!String(entry.resolved || '').startsWith('file:')) fail(`lock ${key} resolved from "${entry.resolved}", not a local file: tarball (registry fallback)`);
@@ -69,7 +77,10 @@ export function checkLockProvenance({ lock, byName, candidate, expected = PACKAG
 export function loadTarballs(dir) {
     const byName = new Map();
     for (const file of readdirSync(dir).filter((entry) => entry.endsWith('.tgz')).sort()) {
-        byName.set(readManifest(join(dir, file)).name, { file, manifest: readManifest(join(dir, file)), integrity: tarballIntegrity(join(dir, file)) });
+        let manifest;
+        try { manifest = readManifest(join(dir, file)); } catch (error) { throw new Error(`${file}: cannot read package/package.json (${String(error.message).split('\n')[0]})`); }
+        if (byName.has(manifest.name)) throw new Error(`ambiguous: more than one tarball for ${manifest.name} (${byName.get(manifest.name).file}, ${file})`);
+        byName.set(manifest.name, { file, manifest, integrity: tarballIntegrity(join(dir, file)) });
     }
     const versions = [...new Set([...byName.values()].map((entry) => entry.manifest.version))];
     return { byName, candidate: versions.length === 1 ? versions[0] : null };
@@ -123,7 +134,8 @@ export function runPreflight({ tarballs, version = '', tag = '', lock = '', regi
     }
 
     // C04 lock provenance (optional): the four packages were installed from these exact local tarballs
-    if (lock) findings.push(...checkLockProvenance({ lock, byName, candidate, expected: PACKAGES }));
+    // With an unknown candidate version C02 already fails; the lock check needs a version to compare against.
+    if (lock && candidate) findings.push(...checkLockProvenance({ lock, byName, candidate, expected: PACKAGES }));
 
     // C06 explicit dist-tag agreeing with the version (no registry needed)
     if (!tag) fail('C06', 'no dist-tag given; npm would apply latest to a prerelease');

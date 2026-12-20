@@ -17,13 +17,15 @@ const slugs = ['js-upload-api', 'client-api', 'client-api-react', 'node-api'];
 const version = '1.4.0';
 
 // Fake npm: `view <spec> <field>` answers from $FAKE_REGISTRY/<spec>__<field> with "/" replaced by
-// "_" (missing file -> E404, or ECONNRESET when $FAKE_REGISTRY/network-error exists); every call is
+// "_" (missing file -> E404, or ECONNRESET when $FAKE_REGISTRY/network-error exists, or for one field when
+// $FAKE_REGISTRY/error__<spec>__<field> exists); every call is
 // logged to $FAKE_LOG.
 const fakeNpm = `#!/usr/bin/env bash
 if [[ "$1" == "--version" ]]; then echo fake; exit 0; fi
 echo "$*" >> "$FAKE_LOG"
 if [[ "$1" == "view" ]]; then
   file="$FAKE_REGISTRY/\${2//\\//_}__$3"
+  if [[ -f "$FAKE_REGISTRY/error__\${2//\\//_}__$3" ]]; then echo "npm error code ECONNRESET" >&2; exit 1; fi
   if [[ -f "$file" ]]; then cat "$file"; exit 0; fi
   if [[ -f "$FAKE_REGISTRY/network-error" ]]; then echo "npm error code ECONNRESET" >&2; exit 1; fi
   echo "npm error code E404" >&2; exit 1
@@ -178,4 +180,41 @@ test('re-checks dist-tag order right before each publish', () => {
     assert.equal(nextRace.status, 1);
     assert.match(nextRace.stderr, /dist-tag next moved to 1\.4\.0-rc\.2/);
     assert.deepEqual(nextRace.publishes, []);
+});
+
+const lookupError = (ctx, slug, field) => writeFileSync(join(ctx.registry, `error__@graphistry_${slug}__${field}`), '');
+
+test('a failed latest lookup for an identical prerelease halts instead of being read as no latest tag', () => {
+    const ctx = setup({ prerelease: true });
+    published(ctx, 'js-upload-api', ctx.integrity['js-upload-api']);
+    distTag(ctx, 'js-upload-api', 'next', ctx.candidate);
+    lookupError(ctx, 'js-upload-api', 'dist-tags.latest');
+    const result = run(ctx, 'next');
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /ECONNRESET/);
+    assert.deepEqual(result.publishes, [], 'nothing may be published after an unknown latest tag');
+    assert.doesNotMatch(result.stdout, /Skipping/, 'an unknown tag must not count as a pass');
+});
+
+test('a failed target-tag lookup for an identical package halts before any publish', () => {
+    for (const [prerelease, tag] of [[false, 'latest'], [true, 'next']]) {
+        const ctx = setup({ prerelease });
+        published(ctx, 'js-upload-api', ctx.integrity['js-upload-api']);
+        lookupError(ctx, 'js-upload-api', `dist-tags.${tag}`);
+        const result = run(ctx, tag);
+        assert.equal(result.status, 1, tag);
+        assert.match(result.stderr, /ECONNRESET/, tag);
+        assert.deepEqual(result.publishes, [], tag);
+    }
+});
+
+test('a lookup error on a later package stops the run after only the earlier publishes', () => {
+    const ctx = setup({ prerelease: true });
+    published(ctx, 'client-api', ctx.integrity['client-api']);
+    distTag(ctx, 'client-api', 'next', ctx.candidate);
+    lookupError(ctx, 'client-api', 'dist-tags.latest');
+    const result = run(ctx, 'next');
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /ECONNRESET/);
+    assert.deepEqual(files(result), [`graphistry-js-upload-api-${ctx.candidate}.tgz`], 'only the package before the unknown one may have been published');
 });

@@ -166,3 +166,16 @@ test('every packed-consumer script verifies provenance right after its npm insta
         assert.ok(importAt >= 0 && importAt < source.indexOf('const here'), `${file} must import the helper at the top of the module, not inside a template`);
     }
 });
+
+test('the helper fails closed on an ambiguous or incomplete pack directory and keeps legitimate subset consumers working', async () => {
+    const packs = packDir();
+    served.clear();
+    const consumer = await install(packs, SLUGS, 'subset');
+    assert.doesNotThrow(provenance(consumer, packs, ['node-api', 'js-upload-api']), 'a consumer may expect fewer packages than the pack directory holds');
+    writeFileSync(join(packs, 'graphistry-node-api-0.0.1.tgz'), readFileSync(join(packs, `graphistry-node-api-${VERSION}.tgz`)));
+    assert.throws(provenance(consumer, packs, ['node-api']), /ambiguous: more than one tarball for @graphistry\/node-api/);
+    const empty = join(root, `empty-packs-${counter += 1}`);
+    mkdirSync(empty);
+    assert.throws(provenance(consumer, empty, ['node-api']), /no single candidate version|no tarball for expected package/);
+    assert.throws(provenance(consumer, packDir(), []), /no expected packages/);
+});

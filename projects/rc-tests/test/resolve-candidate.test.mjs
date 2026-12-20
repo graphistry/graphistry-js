@@ -59,8 +59,17 @@ test('a release branch with an invalid prerelease fails closed instead of being 
     }
 });
 
-test('branches that are not release/<semver> use the manifest version', () => {
-    for (const branch of ['', 'feature/x', 'release/1.4', 'release/v1.4.0', 'release/1.4.0+build', 'my-release/1.4.0']) {
+test('a release ref whose first segment looks like a version but is not strictly valid fails closed', () => {
+    for (const branch of ['release/1.4.0+build', 'release/1.4', 'release/v1.4.0', 'release/1.4.0-', 'release/1.4.0-rc.1+build', 'release/01.4.0', 'release/1.4.x', 'release/1.4.0.1', 'release/1.4/fix']) {
+        const result = pr(branch);
+        assert.equal(result.status, 2, `${branch} must not fall back to the manifest`);
+        assert.equal(result.version, '');
+        assert.match(result.stderr, /not valid semver|build metadata|Release branch/);
+    }
+});
+
+test('ordinary non-release branches and release/<non-version> names keep the manifest fallback', () => {
+    for (const branch of ['', 'feature/x', 'my-release/1.4.0', 'releases/1.4.0', 'release/notes', 'release/next-docs', 'release', 'release/']) {
         const result = pr(branch);
         assert.deepEqual([result.status, result.version], [0, '0.9.3'], branch);
     }
