@@ -11,6 +11,10 @@ on:
         description: Published baseline override (defaults to latest published).
         type: string
         required: false
+      dist_tag:
+        description: Optional expected npm dist-tag (latest, next, or backport); the release gate fails if it differs from the derived tag.
+        type: string
+        required: false
       enable_publish:
         description: Enable the protected npm publish job after release approval.
         type: boolean
@@ -30,6 +34,7 @@ jobs:
     outputs:
       candidate_version: ${{ steps.versions.outputs.candidate_version }}
       baseline_version: ${{ steps.versions.outputs.baseline_version }}
+      dist_tag: ${{ steps.gates.outputs.dist_tag }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -59,10 +64,24 @@ jobs:
           echo "candidate_version=$candidate" >> "$GITHUB_OUTPUT"
           echo "baseline_version=$baseline" >> "$GITHUB_OUTPUT"
           echo "Resolved candidate=$candidate baseline=$baseline"
+      - name: Release gates (semver, unpublished, dist-tag, CHANGELOG heading)
+        id: gates
+        env:
+          CANDIDATE_VERSION: ${{ steps.versions.outputs.candidate_version }}
+          REQUESTED_DIST_TAG: ${{ inputs.dist_tag }}
+          # Only a dispatch with enable_publish can publish; every other run is a validation run whose
+          # already-published and CHANGELOG-heading findings are warnings. Semver and dist-tag still fail.
+          GATE_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.enable_publish == true && 'publish' || 'dry-run' }}
+        run: node tools/release-gate.mjs check --version "$CANDIDATE_VERSION" --mode "$GATE_MODE" --tag "${REQUESTED_DIST_TAG:-}" --changelog CHANGELOG.md --github-output "$GITHUB_OUTPUT"
       - name: Build and pack candidate without a tag
         env:
           A5_VERSION: ${{ steps.versions.outputs.candidate_version }}
         run: tools/pack-public-packages.sh "$RUNNER_TEMP/rc-packages"
+      - name: Offline preflight of the packed tarballs (four packages, one version, exact internal pins, explicit dist-tag)
+        env:
+          CANDIDATE_VERSION: ${{ steps.versions.outputs.candidate_version }}
+          DIST_TAG: ${{ steps.gates.outputs.dist_tag }}
+        run: node tools/release-preflight.mjs --tarballs "$RUNNER_TEMP/rc-packages" --version "$CANDIDATE_VERSION" --tag "$DIST_TAG"
       - uses: actions/upload-artifact@v7
         with:
           name: rc-packages-${{ steps.versions.outputs.candidate_version }}
@@ -207,6 +226,10 @@ jobs:
     if: >-
       ${{ vars.NPM_RELEASE_ENABLED == 'true' && github.event_name == 'workflow_dispatch' && inputs.enable_publish == true && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/release/')) }}
     runs-on: ubuntu-latest
+    # One publish at a time across runs; a running publish is never cancelled.
+    concurrency:
+      group: npm-publish-graphistry
+      cancel-in-progress: false
     environment:
       name: npm-release
     permissions:
@@ -229,6 +252,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           name: rc-packages-${{ needs.candidate-pack.outputs.candidate_version }}
@@ -239,15 +265,60 @@ jobs:
           set -euo pipefail
           echo "SHA-256 of package tarballs to publish:"
           sha256sum "$RUNNER_TEMP"/rc-packages/*.tgz
+      - name: Offline preflight of the exact tarballs to publish
+        env:
+          CANDIDATE_VERSION: ${{ needs.candidate-pack.outputs.candidate_version }}
+          DIST_TAG: ${{ needs.candidate-pack.outputs.dist_tag }}
+        run: node tools/release-preflight.mjs --tarballs "$RUNNER_TEMP/rc-packages" --version "$CANDIDATE_VERSION" --tag "$DIST_TAG"
       - name: Publish the exact tested tarballs in dependency order (OIDC Trusted Publishing)
         env:
           CANDIDATE_VERSION: ${{ needs.candidate-pack.outputs.candidate_version }}
+          DIST_TAG: ${{ needs.candidate-pack.outputs.dist_tag }}
         shell: bash
         run: |
           set -euo pipefail
-          echo "Publishing with npm $(npm --version) via OIDC Trusted Publishing"
+          case "$DIST_TAG" in
+            latest|next|backport) ;;
+            *) echo "Release gate dist-tag is missing or unexpected: '$DIST_TAG'." >&2; exit 1 ;;
+          esac
+          if [[ "$CANDIDATE_VERSION" == *-* && "$DIST_TAG" != next ]]; then
+            echo "Prerelease $CANDIDATE_VERSION must publish under dist-tag next, not $DIST_TAG." >&2
+            exit 1
+          fi
+          echo "Publishing with npm $(npm --version) via OIDC Trusted Publishing under dist-tag $DIST_TAG"
+          # Current dist-tag of a package: empty when the package does not exist yet; other errors fail.
+          current_tag() {
+            local out
+            if out="$(npm view "@graphistry/$1" "dist-tags.$2" --registry https://registry.npmjs.org 2>"$RUNNER_TEMP/npm-tag.err")"; then
+              printf '%s' "$out"
+            else
+              grep -q E404 "$RUNNER_TEMP/npm-tag.err" || { cat "$RUNNER_TEMP/npm-tag.err" >&2; return 1; }
+            fi
+          }
+          # Idempotent: re-running this job after a partial publish skips packages already published
+          # with the tested tarball integrity and fails on any other published integrity.
           for package in js-upload-api client-api client-api-react node-api; do
-            npm publish "$RUNNER_TEMP/rc-packages/graphistry-$package-$CANDIDATE_VERSION.tgz" --access public --provenance --registry https://registry.npmjs.org
+            tarball="$RUNNER_TEMP/rc-packages/graphistry-$package-$CANDIDATE_VERSION.tgz"
+            local_integrity="$(node -e 'const c = require("crypto"); process.stdout.write("sha512-" + c.createHash("sha512").update(require("fs").readFileSync(process.argv[1])).digest("base64"))' "$tarball")"
+            published_integrity=""
+            if ! published_integrity="$(npm view "@graphistry/$package@$CANDIDATE_VERSION" dist.integrity --registry https://registry.npmjs.org 2>"$RUNNER_TEMP/npm-view.err")"; then
+              grep -q E404 "$RUNNER_TEMP/npm-view.err" || { cat "$RUNNER_TEMP/npm-view.err" >&2; exit 1; }
+              published_integrity=""
+            fi
+            if [[ -n "$published_integrity" ]]; then
+              if [[ "$published_integrity" == "$local_integrity" ]]; then
+                echo "Skipping @graphistry/$package@$CANDIDATE_VERSION: already published with the tested integrity."
+                continue
+              fi
+              echo "@graphistry/$package@$CANDIDATE_VERSION is published with integrity $published_integrity, not the tested $local_integrity." >&2
+              exit 1
+            fi
+            # Re-check the dist-tag order right before publishing: another release may have moved
+            # latest or next since the gate ran.
+            current_latest="$(current_tag "$package" latest)"
+            current_next="$(current_tag "$package" next)"
+            node tools/release-gate.mjs order --version "$CANDIDATE_VERSION" --tag "$DIST_TAG" --latest "$current_latest" --next "$current_next"
+            npm publish "$tarball" --access public --provenance --registry https://registry.npmjs.org --tag "$DIST_TAG"
           done
 
   post-publish-smoke:

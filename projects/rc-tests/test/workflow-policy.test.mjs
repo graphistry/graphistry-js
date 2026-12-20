@@ -53,6 +53,34 @@ assert.equal(publishStep.env?.NODE_AUTH_TOKEN, undefined, 'publish must not pass
 assert.doesNotMatch(JSON.stringify(publish), /NPM_TOKEN/, 'publish must not reference static NPM_TOKEN secret');
 assert.match(publishStep.run, /--access public --provenance --registry https:\/\/registry\.npmjs\.org/);
 
+// Release safeguards: a prerelease can never fall back to npm's default latest tag, and the gate and preflight run before any publish.
+const pack = workflow.jobs['candidate-pack'];
+const publishCalls = publishStep.run.match(/npm publish[^\n]*/g) || [];
+assert.ok(publishCalls.length > 0, 'publish step must call npm publish');
+for (const call of publishCalls) assert.match(call, /--tag "\$DIST_TAG"$/, `every npm publish must pass the gate-derived dist-tag explicitly: ${call}`);
+assert.equal(publishStep.env?.DIST_TAG, '${{ needs.candidate-pack.outputs.dist_tag }}', 'publish must use the dist-tag derived by the release gate');
+assert.match(publishStep.run, /Prerelease .* must publish under dist-tag next/, 'publish must refuse a prerelease outside next');
+assert.match(publishStep.run, /release-gate\.mjs order/, 'publish must re-check dist-tag order right before publishing');
+assert.equal(pack.outputs?.dist_tag, '${{ steps.gates.outputs.dist_tag }}', 'candidate-pack must expose the derived dist-tag');
+const gateStep = pack.steps.find((step) => step.id === 'gates');
+assert.ok(gateStep, 'candidate-pack must run the release gate');
+assert.match(gateStep.run, /tools\/release-gate\.mjs check/);
+assert.match(gateStep.env.GATE_MODE, /github\.event_name == 'workflow_dispatch' && inputs\.enable_publish == true && 'publish' \|\| 'dry-run'/, 'only a publish dispatch runs the gate in publish mode');
+assert.ok(pack.steps.indexOf(gateStep) < pack.steps.findIndex((step) => String(step.run || '').includes('pack-public-packages.sh')), 'the gate must run before packing');
+const packPreflight = pack.steps.find((step) => String(step.run || '').includes('release-preflight.mjs'));
+assert.ok(packPreflight, 'candidate-pack must preflight the packed tarballs');
+assert.equal(packPreflight.env?.DIST_TAG, '${{ steps.gates.outputs.dist_tag }}');
+assert.ok(pack.steps.indexOf(packPreflight) < pack.steps.findIndex((step) => step.uses === 'actions/upload-artifact@v7'), 'preflight must run before the tarballs are uploaded');
+for (const [label, step] of [['candidate-pack', packPreflight], ['publish', publish.steps.find((step) => String(step.run || '').includes('release-preflight.mjs'))]]) {
+    assert.match(step.run, /--tarballs "\$RUNNER_TEMP\/rc-packages" --version "\$CANDIDATE_VERSION" --tag "\$DIST_TAG"$/, `${label} preflight must check the candidate version and the derived dist-tag`);
+}
+const publishPreflight = publish.steps.find((step) => String(step.run || '').includes('release-preflight.mjs'));
+assert.ok(publishPreflight, 'publish must preflight the exact downloaded tarballs');
+assert.ok(publish.steps.indexOf(publishPreflight) < publish.steps.indexOf(publishStep), 'preflight must run before npm publish');
+const publishCheckout = publish.steps.find((step) => step.uses === 'actions/checkout@v7');
+assert.equal(publishCheckout?.with?.['persist-credentials'], false, 'publish checkout must not persist credentials');
+assert.equal(publish.concurrency?.['cancel-in-progress'], false, 'a running publish must never be cancelled');
+
 const digestStep = publish.steps.find((step) => step.name === 'Identify exact package artifact digests');
 assert.ok(digestStep, 'publish job must identify the exact tarballs');
 assert.match(digestStep.run, /sha256sum/);
