@@ -18,6 +18,11 @@ for (const file of await readdir(workflowDir)) {
         }
     }
 }
+// Test discovery: CI runs only test:workflow-policy, which names its test files explicitly, so a new *.test.mjs that is not listed would never run.
+const packageScripts = JSON.parse(await readFile(resolve(here, '../package.json'), 'utf8')).scripts;
+for (const file of (await readdir(here)).filter((name) => name.endsWith('.test.mjs'))) {
+    assert.ok(packageScripts['test:workflow-policy'].includes(`test/${file}`), `rc-tests/test/${file} must be listed in the test:workflow-policy script that CI runs`);
+}
 const publish = workflow.jobs.publish;
 const smoke = workflow.jobs['post-publish-smoke'];
 const consumers = workflow.jobs['candidate-consumers'];
